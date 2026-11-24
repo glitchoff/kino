@@ -20,7 +20,7 @@ produce the same data shape.
 | [Rendering](#rendering) | `render()`, `compile()`, `exportComposition()`, `RenderOptions` |
 | [Checking a composition](#checking-a-composition) | `inspect()`, `measureText()` — no render |
 | [Live preview](#live-preview) | `Preview.open()` — scrubbing at ~30 ms/frame |
-| [Captions](#captions) | `captions()`, `captionElements()`, `captionImages()` |
+| [Captions](#captions) | `captions()`, `captionElements()`, `captionImages()`, `toSrt()` |
 | [Audio tracks](#audio-tracks) | Tracks, ducking, narration |
 | [Artifacts](#the-kino-artifact-format) | The `.kino` zip format |
 | [Validation](#validatecompositioncomposition) | `validateComposition()`, errors |
@@ -452,6 +452,35 @@ Also accepts the `CaptionOptions` shared with `captions()`: `wordsPerLine`
 
 Pass every timing at once. Lines are grouped and each line's hold is trimmed
 against the following line, so calling this per line stacks captions on screen.
+
+### SRT export
+
+#### `toSrt(elements)`
+
+Formats caption elements as an SRT document — one cue per element, numbered
+sequentially, with `HH:MM:SS,mmm` stamps. Feed it the output of `captions()` /
+`captionsAsync()`; grouping and per-word timing are already resolved there.
+Empty input yields an empty string.
+
+```typescript
+import { toSrt, captionsAsync } from "@glitchoff/kino";
+
+const cap = await captionsAsync(line);
+const srt = toSrt(cap);   // "1\n00:00:00,000 --> 00:00:01,520\nWhere the\n\n…"
+```
+
+#### `exportSrt(elements, out)`
+
+Writes the SRT to `out`, creating parent directories, and returns the document.
+Nothing is written when there are no cues.
+
+```typescript
+exportSrt(cap, "narration.srt");
+```
+
+#### `srtTimestamp(seconds)`
+
+The stamp formatter on its own: `srtTimestamp(61.234)` → `"00:01:01,234"`.
 
 ### Presets
 
