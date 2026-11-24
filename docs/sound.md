@@ -2,7 +2,9 @@
 
 Narration is measured, so a scene can be sized to a line of speech. Music can
 duck under it. Both survive a restart: timings and generated audio are cached on
-disk, not held in memory.
+disk, not held in memory. The cache key covers the engine settings and the spoken
+text; for a `command` engine it also includes the mtime and size of the file the
+command names, so editing a wrapper script invalidates its cached audio.
 
 ## Narration
 

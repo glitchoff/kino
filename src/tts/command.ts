@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -113,9 +113,39 @@ export interface CommandEngineResult {
 /** Stable cache key across engines: two engines must not share a file. */
 export function commandCacheKey(text: string, options: CommandEngineOptions, rate: number): string {
   return createHash("sha256")
-    .update(`command:${options.command}:${options.voice ?? ""}:${options.reference ?? ""}:${rate}:${text}`)
+    .update(`command:${options.command}:${options.voice ?? ""}:${options.reference ?? ""}:${rate}:${scriptStamp(options.command)}:${text}`)
     .digest("hex")
     .slice(0, 32);
+}
+
+/**
+ * Fingerprint of the program a command template points at.
+ *
+ * The key used to hash only the command *string*, so editing the script it names
+ * did not invalidate the cache: a fixed wrapper kept replaying its own broken
+ * output until the spoken text happened to change. Including mtime and size
+ * means an edit to the program produces a new key.
+ *
+ * Best-effort by design. The first token may be an interpreter (`python`) rather
+ * than the script, in which case every later token is tried. When nothing
+ * resolves — a bare `piper` on PATH, say — the stamp is empty and behaviour is
+ * exactly as before.
+ */
+function scriptStamp(command: string): string {
+  const tokens = command.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+  for (const raw of tokens) {
+    const token = raw.replace(/^["']|["']$/g, "");
+    if (token.startsWith("{")) continue; // a template placeholder, not a file
+    try {
+      if (!existsSync(token)) continue;
+      const stat = statSync(token);
+      if (!stat.isFile()) continue;
+      return `${token}:${stat.mtimeMs}:${stat.size}`;
+    } catch {
+      continue;
+    }
+  }
+  return "";
 }
 
 /**
