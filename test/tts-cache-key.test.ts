@@ -25,7 +25,7 @@ describe("commandCacheKey", () => {
     }
   });
 
-  test("a touched script changes the key even when its bytes do not", () => {
+  test("a touched script does NOT change the key when its bytes do not", () => {
     dir = mkdtempSync(join(tmpdir(), "kino-tts-key-"));
     try {
       const script = join(dir, "wrapper.py");
@@ -38,7 +38,9 @@ describe("commandCacheKey", () => {
       const now = new Date();
       utimesSync(script, new Date(now.getTime() + 5000), new Date(now.getTime() + 5000));
       const after = commandCacheKey("hello", options, 1);
-      expect(after).not.toEqual(before);
+      // The stamp hashes CONTENT, not mtime: a touch that changes no bytes is
+      // not an edit, and must not invalidate the bank.
+      expect(after).toEqual(before);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

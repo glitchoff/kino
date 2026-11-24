@@ -123,8 +123,10 @@ export function commandCacheKey(text: string, options: CommandEngineOptions, rat
  *
  * The key used to hash only the command *string*, so editing the script it names
  * did not invalidate the cache: a fixed wrapper kept replaying its own broken
- * output until the spoken text happened to change. Including mtime and size
- * means an edit to the program produces a new key.
+ * output until the spoken text happened to change. Including a hash of the
+ * script's BYTES means any edit to the program produces a new key — and only
+ * an edit: touching, checking out or re-saving identical bytes keeps the key,
+ * because identical bytes are identical behavior.
  *
  * Best-effort by design. The first token may be an interpreter (`python`) rather
  * than the script, in which case every later token is tried. When nothing
@@ -140,7 +142,9 @@ function scriptStamp(command: string): string {
       if (!existsSync(token)) continue;
       const stat = statSync(token);
       if (!stat.isFile()) continue;
-      return `${token}:${stat.mtimeMs}:${stat.size}`;
+      // Content hash, not mtime: mtime re-keys on touches that change nothing.
+      const digest = createHash("sha256").update(readFileSync(token)).digest("hex").slice(0, 16);
+      return `${token}:${digest}`;
     } catch {
       continue;
     }
