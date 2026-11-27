@@ -42,8 +42,11 @@ describe("chroma key", () => {
   test("keyed layers stay RGBA in the scale filter", () => {
     expect(buildMediaScaleFilter({ width: 640, chromaKey: { color: "#0f0" } })).toBe("scale=640:-1,format=rgba");
     expect(buildMediaScaleFilter({ width: 640 })).toBe("scale=640:-1");
+    // `crop` clamps to the scaled size: an element laid out larger than its
+    // source otherwise emits a crop bigger than the input and ffmpeg rejects
+    // the whole graph.
     expect(buildMediaScaleFilter({ width: 640, height: 360, fit: "cover", chromaKey: true })).toBe(
-      "scale=640:360:force_original_aspect_ratio=increase,crop=640:360,format=rgba"
+      "scale=640:360:force_original_aspect_ratio=increase,crop=w='min(iw,640)':h='min(ih,360)',format=rgba"
     );
   });
 

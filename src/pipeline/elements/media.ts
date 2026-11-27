@@ -85,7 +85,10 @@ export function buildMediaScaleFilter(elem: ImageElement | VideoElement | Normal
 
   if (w > 0 && h > 0) {
     if (fit === "cover") {
-      const base = `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}`;
+      // Clamp the crop to the scaled size, as the animated path does: an
+      // element laid out larger than its source (a pan runway) otherwise emits
+      // a crop bigger than the input and ffmpeg rejects the graph.
+      const base = `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=w='min(iw,${w})':h='min(ih,${h})'`;
       return keyed ? `${base},format=rgba` : base;
     }
     if (fit === "contain") {
@@ -218,7 +221,11 @@ export function applyMediaOverlay(
         hasTarget && elem.fit === "contain"
           ? `scale=${targetW}:${targetH}:force_original_aspect_ratio=decrease,format=rgba,pad=${targetW}:${targetH}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`
           : hasTarget && elem.fit === "cover"
-            ? `scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH}`
+            ? // `crop` must clamp to the scaled size. An element laid out larger
+              // than its source (a pan runway, for example) made this emit a
+              // crop bigger than the input and ffmpeg refused the whole graph:
+              // "Invalid too big or non positive size for width '878'".
+              `scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=w='min(iw,${targetW})':h='min(ih,${targetH})'`
             : hasTarget
               ? `scale=${targetW}:${targetH}`
               : "";
