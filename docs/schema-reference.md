@@ -64,6 +64,7 @@ interface KinoScene {
   background?: string | BackgroundConfig;
   elements?: ElementInput[];
   transition?: { type: KinoTransitionType; duration: number | string };
+  align?: "overlap" | "after";                  // default "overlap"
 }
 ```
 
@@ -94,16 +95,27 @@ A scene background is a colour string or a config object:
 
 ## Transitions
 
-A transition belongs to the **entering** scene and overlaps the two, so the
-composition ends up shorter than the sum of its scenes. The first scene cannot
-have one.
+A transition belongs to the **entering** scene. The first scene cannot have one.
 
 ```typescript
 { duration: 2, transition: { type: "fade", duration: 0.5 } }
 ```
 
 Types: `fade`, `slideLeft`, `slideRight`, `slideUp`, `slideDown`, `wipeLeft`,
-`wipeRight`, `wipeUp`, `wipeDown`, `zoomIn`, `zoomOut`.
+`wipeRight`, `wipeUp`, `wipeDown`, `zoomIn`, `zoomOut`. `zoomIn`/`zoomOut` render
+as `circleopen`/`circleclose`.
+
+`align` decides where the transition's time comes from:
+
+| `align` | Composition length | Cue timing |
+| --- | --- | --- |
+| `"overlap"` (default) | sum − transitions | every later cue pulled earlier |
+| `"after"` | sum + transitions | unchanged |
+
+Use `"after"` when narration or captions were timed against the scene plan.
+
+A **layer** transition is a different option on any element — see
+[`transition`](#transition) under compositing.
 
 ---
 
@@ -226,6 +238,23 @@ coordinates. `feather` blurs the mask, not the element.
 
 A sample count, or `{ samples, shutter }` where `shutter` is the open fraction
 of a frame (`0.5` is the film-standard 180°). Off by default.
+
+### `transition`
+
+How the layer enters and leaves, independently at each end. Only `fade` is
+implemented per layer; other types resolve to a fade and log once at compile
+time.
+
+```typescript
+transition?: KinoTransitionType | {
+  in?: KinoTransitionType | "both" | { type: KinoTransitionType; duration?: number | string };
+  out?: KinoTransitionType | "both" | { type: KinoTransitionType; duration?: number | string };
+  duration?: number | string;      // default 0.5
+};
+```
+
+A bare string sets both ends. The ramp covers the element's own window
+(`startAt` to `startAt + duration`) and multiplies with `animation.opacity`.
 
 ---
 

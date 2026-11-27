@@ -182,7 +182,17 @@ function normalizeCompositionFull(comp: KinoComposition): NormalizedComposition 
     const transDuration = i > 0 && scene.transition ? parseDuration(scene.transition.duration, sceneDur) ?? 0 : 0;
 
     if (i > 0) {
-      currentOffset -= transDuration;
+      if (scene.align === "after") {
+        // The transition plays *between* the scenes: the previous one finishes
+        // first, then the blend runs, then this one starts. Nothing before this
+        // point moves, so narration and sfx keep the times they were authored
+        // with. The cost is a composition longer by the transition lengths.
+        currentOffset += transDuration;
+      } else {
+        // Default: the scenes overlap, so this one starts `transDuration`
+        // earlier and every later cue is pulled earlier with it.
+        currentOffset -= transDuration;
+      }
     }
     const sceneStart = currentOffset;
     currentOffset += sceneDur;
@@ -236,6 +246,7 @@ function normalizeCompositionFull(comp: KinoComposition): NormalizedComposition 
             duration: transDuration,
           }
         : undefined,
+      ...(scene.align ? { align: scene.align } : {}),
     });
   }
 

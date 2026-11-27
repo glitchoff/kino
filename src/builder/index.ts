@@ -27,6 +27,7 @@ import type {
   KinoScene,
   KinoTransition,
   KinoTransitionType,
+  SceneAlignment,
   SceneDuration,
 } from "../types/composition.js";
 import type {
@@ -44,7 +45,7 @@ import type {
   ChromaKeyConfig,
 } from "../types/elements.js";
 import type { AnimationValue, Easing, ElementAnimation, AnimatableValue } from "../types/animation.js";
-import type { ColorAdjust, BlendMode, ElementMask } from "../types/elements.js";
+import type { ColorAdjust, BlendMode, ElementMask, ElementTransitionInput } from "../types/elements.js";
 import type { KinoTemplate } from "../types/template.js";
 import { isVoice, tts, type TtsOptions, type TtsSpec, type Voice } from "../tts/piper.js";
 
@@ -151,6 +152,11 @@ export interface ElementOptions {
   mask?: ElementMask;
   /** Sub-frame samples (number) or `{ samples, shutter }`. Off by default. */
   motionBlur?: number | { samples?: number; shutter?: number };
+  /**
+   * How the layer enters and leaves, independently at each end.
+   * `"fade"`, `{ in: "fade" }`, `{ out: "fade", duration: 0.8 }`.
+   */
+  transition?: ElementTransitionInput;
 }
 
 /** Options accepted by `text()` — element options plus text styling. */
@@ -212,6 +218,7 @@ function baseFrom(options: ElementOptions): Record<string, unknown> {
   if (options.blend !== undefined) out.blend = options.blend;
   if (options.mask !== undefined) out.mask = options.mask;
   if (options.motionBlur !== undefined) out.motionBlur = options.motionBlur;
+  if (options.transition !== undefined) out.transition = options.transition;
   return out;
 }
 
@@ -520,6 +527,13 @@ export interface SceneOptions {
   duration: SceneDuration;
   background?: BackgroundInput;
   transition?: KinoTransitionType | KinoTransition;
+  /**
+   * Whether the transition overlaps the two scenes (`"overlap"`, default) or
+   * plays between them (`"after"`). Use `"after"` when narration or captions
+   * are timed against the scene plan — an overlapping transition pulls every
+   * later cue earlier by its own duration.
+   */
+  align?: SceneAlignment;
 }
 
 export class SceneBuilder {
@@ -589,6 +603,7 @@ export class SceneBuilder {
       duration: this.options.duration,
       ...(this.options.background !== undefined ? { background: this.options.background } : {}),
       elements: this.elements,
+      ...(this.options.align !== undefined ? { align: this.options.align } : {}),
       // Normalization lifts these into composition-level audio at the scene's
       // start time, so transitions and offsets stay correct.
       ...(this.narration.length ? { narration: this.narration } : {}),
@@ -736,16 +751,19 @@ export interface SceneProps {
   bg?: BackgroundInput;
   /** How this scene arrives. The first scene of a composition cannot have one. */
   transition?: KinoTransitionType | KinoTransition;
+  /** `"overlap"` (default) or `"after"` — see `SceneOptions.align`. */
+  align?: SceneAlignment;
   id?: string;
 }
 
 export function scene(props: SceneProps, elements: ElementInput[] = []): KinoScene {
-  const { for: duration, bg, transition, id } = props;
+  const { for: duration, bg, transition, id, align } = props;
   return {
     ...(id !== undefined ? { id } : {}),
     duration,
     ...(bg !== undefined ? { background: bg } : {}),
     elements,
+    ...(align !== undefined ? { align } : {}),
     ...(transition !== undefined
       ? {
           transition:

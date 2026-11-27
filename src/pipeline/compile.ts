@@ -17,6 +17,7 @@ import { escapeFFmpegStr } from "./position.js";
 import { buildMediaScaleFilter, applyMediaOverlay, buildChromaKeyFilter } from "./elements/media.js";
 import { applyBlendAndMask, needsBlendPass, hasMask } from "./elements/blend.js";
 import { buildMotionBlurLayer, resolveMotionBlur } from "./elements/motion-blur.js";
+import { resolveLayerTransition, layerFadeExpression, isIdentityFade } from "./elements/transition.js";
 import type { ChromaKey } from "./elements/media.js";
 import type { ColorAdjust } from "../types/elements.js";
 import { renderHtmlBatchSync } from "./elements/html.js";
@@ -436,7 +437,6 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
               preserveAlpha: elem.type === "shape" || undefined,
             }) + (colorFilter ? `,${colorFilter}` : "");
           const ax = buildAnimationExpressions(previewMedia, "t");
-          const hasAnimation = !!(ax.opacity || ax.tx || ax.ty || ax.scale);
           // RGBA from the scale filter onward; never re-format to yuv420p or the
           // alpha is dropped. Shapes need this without a chroma key, so the two
           // concerns are separate.
@@ -496,8 +496,33 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
             startPad = basePad;
           }
 
-          const elemBlend = (elem as { blend?: any; mask?: any; motionBlur?: any });
+          const elemBlend = (elem as { blend?: any; mask?: any; motionBlur?: any; transition?: any });
           const blur = resolveMotionBlur(elemBlend.motionBlur);
+          // A layer transition is an alpha ramp over the element's own window,
+          // so it has to reach the same `geq` pass an animated opacity uses. It
+          // composes with `animation.opacity` by multiplying the two, and it
+          // keeps a blend/mask layer on the full-frame canvas path, because the
+          // ramp has to run where the element sits, not on the raw input.
+          const layerTransition = resolveLayerTransition(elemBlend.transition);
+          if (layerTransition) {
+            const startVal = parseDuration((elem as { startAt?: string | number }).startAt) ?? 0;
+            const elemDur = parseDuration((elem as { duration?: string | number }).duration);
+            const endVal = elemDur !== undefined ? startVal + elemDur : sceneDur;
+            const fade = layerFadeExpression(layerTransition, startVal, endVal);
+            if (!isIdentityFade(fade)) {
+              const prev = ax.opacity;
+              ax.opacity = prev ? `(${prev})*(${fade})` : fade;
+            }
+            const downgraded = layerTransition.downgraded;
+            if (downgraded.length) {
+              const list = downgraded.map((d) => `${d.direction}:${d.from}->${d.to}`).join(", ");
+              console.warn(`[kino] element transition downgraded to fade (${list}). Only "fade" is implemented per layer.`);
+            }
+          }
+          // Computed *after* the transition folds into `ax.opacity`: a layer
+          // with only a transition and no `animation` still has to take the
+          // animated path, or the ramp is never emitted.
+          const hasAnimation = !!(ax.opacity || ax.tx || ax.ty || ax.scale);
           if (blur) {
             // Sample the element's transform across the shutter, average, then
             // composite once. Only this element's layer is sampled, so cost
@@ -532,9 +557,21 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
           // Text element
           const item = elem as NormalizedTextElement;
           const textOutPad = `[v_layer_${elemIdx}]`;
-          const elemBlend = (elem as { blend?: any; mask?: any; motionBlur?: any });
+          const elemBlend = (elem as { blend?: any; mask?: any; motionBlur?: any; transition?: any });
           const textBlur = resolveMotionBlur(elemBlend.motionBlur);
-          const special = needsBlendPass(elemBlend.blend) || hasMask(elemBlend.mask) || !!textBlur;
+          // Text can fade in and out like any layer. `drawtext` paints onto its
+          // input, so the ramp is applied to a painted layer on a transparent
+          // canvas rather than to the frame underneath.
+          const textTransition = resolveLayerTransition(elemBlend.transition);
+          let textFade: string | undefined;
+          if (textTransition) {
+            const tStart = parseDuration((elem as { startAt?: string | number }).startAt) ?? 0;
+            const tDur = parseDuration((elem as { duration?: string | number }).duration);
+            const tEnd = tDur !== undefined ? tStart + tDur : sceneDur;
+            const expr = layerFadeExpression(textTransition, tStart, tEnd);
+            if (!isIdentityFade(expr)) textFade = expr;
+          }
+          const special = needsBlendPass(elemBlend.blend) || hasMask(elemBlend.mask) || !!textBlur || !!textFade;
 
           // `drawtext` paints onto its input, so blending or masking text means
           // giving it a blank transparent frame to paint on and compositing the
@@ -593,6 +630,14 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
             // already full-frame and needs no second placement. Motion blur
             // runs on the painted layer, same as on a media layer.
             let layerPad = textOutPad;
+            if (textFade) {
+              const fadePad = `[txt_fade_${elemIdx}]`;
+              const oExpr = textFade.replace(/\bt\b/g, "T").replace(/,/g, "\\,");
+              filterComplex.push(
+                `${layerPad}format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*(${oExpr})'${fadePad}`
+              );
+              layerPad = fadePad;
+            }
             if (textBlur) {
               const blurPad = `[txt_blur_${elemIdx}]`;
               filterComplex.push(
@@ -609,6 +654,49 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
             lastScenePad = textOutPad;
           }
         }
+      }
+
+      // Under `align: "after"` the next scene's transition runs *past* the end
+      // of this one, so this scene needs material for the blend to read. Freeze
+      // its final frame for the transition's length — that is what "the
+      // transition plays after the scene" means on screen. Without the hold,
+      // xfade's `offset + duration` runs past the end of its first input and
+      // ffmpeg stops early, truncating the video.
+      //
+      // The *incoming* scene needs the same treatment: xfade's output ends with
+      // its second input, so a scene of exactly `duration` caps the whole blend
+      // and the video comes out short. See the matching hold after the
+      // composition loop.
+      const next = norm.scenes[sIdx + 1];
+      if (next?.align === "after" && next.transition && next.transition.duration > 0) {
+        const holdPad = `[scene_hold_${sIdx}]`;
+        const src = lastScenePad.startsWith("[") ? lastScenePad : `[${lastScenePad}]`;
+        // `tpad` freezes whole frames and rounds down, so holding exactly
+        // `duration` leaves the pad short and xfade cannot finish its blend.
+        // Hold one frame beyond the target, then trim back to the exact length.
+        // `trim=end` is half-open — a frame stamped exactly at `end` is dropped —
+        // so the cut sits half a frame past the target and keeps the frame that
+        // starts on it.
+        const holdFrames = Math.ceil(next.transition.duration * fps) + 1;
+        const holdDur = (sceneDur + next.transition.duration + 0.5 / fps).toFixed(3);
+        filterComplex.push(
+          `${src}tpad=stop_mode=clone:stop_duration=${(holdFrames / fps).toFixed(3)},trim=end=${holdDur}${holdPad}`
+        );
+        lastScenePad = holdPad;
+      }
+
+      // A scene that *arrives* under `"after"` also needs a hold at its end:
+      // xfade's output is capped by its second input, so a 1s scene into a
+      // 1.3s blend ends the video at 1s + 1s instead of 1s + 0.3s + 1s.
+      if (scene.align === "after" && scene.transition && scene.transition.duration > 0) {
+        const tailPad = `[scene_tail_${sIdx}]`;
+        const src = lastScenePad.startsWith("[") ? lastScenePad : `[${lastScenePad}]`;
+        const holdFrames = Math.ceil(scene.transition.duration * fps) + 1;
+        const holdDur = (sceneDur + scene.transition.duration + 0.5 / fps).toFixed(3);
+        filterComplex.push(
+          `${src}tpad=stop_mode=clone:stop_duration=${(holdFrames / fps).toFixed(3)},trim=end=${holdDur}${tailPad}`
+        );
+        lastScenePad = tailPad;
       }
 
       sceneCompPads.push(lastScenePad);

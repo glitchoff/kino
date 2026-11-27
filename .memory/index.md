@@ -1,6 +1,6 @@
 # Current state
 
-Last updated: 2026-11-24
+Last updated: 2026-11-28
 
 ## What kino is
 
@@ -17,7 +17,7 @@ frame, and `s.tak()` renders HTML with no browser to install.
 | Path | Purpose |
 | --- | --- |
 | `src/pipeline/` | compile → `.kino` artifact → FFmpeg render |
-| `src/pipeline/elements/` | per-element filters: text, media, html, takumi, shapes, color, blend |
+| `src/pipeline/elements/` | per-element filters: text, media, html, takumi, shapes, color, blend, transition |
 | `src/pipeline/preview.ts` | `Preview` — proxy-backed frame scrubbing |
 | `src/normalize/` | raw input → normalized composition (units, templates, animation, ducking) |
 | `src/validate/` | schema validation with `KinoValidationError` |

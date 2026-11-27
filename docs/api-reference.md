@@ -71,9 +71,16 @@ Returns a `CompositionBuilder`.
 | `.template(t)` | Register a template |
 | `.build()` | Return the `KinoComposition` |
 
-`SceneOptions` accepts `id`, `duration`, `background`, and `transition` (either a
+`SceneOptions` accepts `id`, `duration`, `background`, `transition` (either a
 `KinoTransitionType` string, which expands to `{ type, duration: 0.5 }`, or a full
-`KinoTransition` object).
+`KinoTransition` object), and `align`.
+
+`align` decides where a transition's time comes from: `"overlap"` (default) pulls
+the arriving scene earlier so the two blend, shortening the composition;
+`"after"` keeps every scene at its planned start and runs the transition in the
+gap, lengthening it. Use `"after"` when narration or captions were timed against
+the scene plan — under `"overlap"` every later cue shifts earlier by the sum of
+the transitions before it.
 
 ### Audio tracks
 

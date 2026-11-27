@@ -31,6 +31,11 @@ export type {
   ElementInput,
   TextOverlay,
   ChromaKeyConfig,
+  KinoTransitionType,
+  LayerTransitionDirection,
+  LayerTransitionEnd,
+  LayerTransition,
+  ElementTransitionInput,
 } from "./elements.js";
 
 // Templates
@@ -38,12 +43,12 @@ export type { TemplateProps, KinoTemplate } from "./template.js";
 
 // Composition
 export type {
-  KinoTransitionType,
   KinoTransition,
   KinoScene,
   KinoComposition,
   NarrationFit,
   SceneDuration,
+  SceneAlignment,
 } from "./composition.js";
 
 // Normalized

@@ -1,20 +1,9 @@
 import type { AudioTrack } from "./audio.js";
-import type { ColorAdjust, ElementInput } from "./elements.js";
+import type { ColorAdjust, ElementInput, KinoTransitionType } from "./elements.js";
 import type { BackgroundInput } from "./background.js";
 import type { KinoTemplate } from "./template.js";
 
-export type KinoTransitionType =
-  | "fade"
-  | "slideLeft"
-  | "slideRight"
-  | "slideUp"
-  | "slideDown"
-  | "wipeLeft"
-  | "wipeRight"
-  | "wipeUp"
-  | "wipeDown"
-  | "zoomIn"
-  | "zoomOut";
+export type { KinoTransitionType } from "./elements.js";
 
 export interface KinoTransition {
   type: KinoTransitionType;
@@ -43,12 +32,30 @@ export interface KinoScene {
   elements?: ElementInput[];
   transition?: KinoTransition;
   /**
+   * What a scene transition means for the scene's start time.
+   *
+   * - `"overlap"` (default, unchanged behaviour): the transition overlaps the
+   *   two scenes, so this scene starts `transition.duration` earlier than the
+   *   previous one ended. The composition is shorter than the sum of its scenes.
+   * - `"after"`: the transition plays *between* the scenes. The previous scene
+   *   finishes, then this scene starts — so every element, every `s.say()`
+   *   narration line and every sound effect keeps the absolute time it had
+   *   without transitions. The composition is longer by the transition lengths.
+   *
+   * Use `"after"` when narration or captions are timed against the scene plan:
+   * under `"overlap"` each transition silently pulls all later speech earlier
+   * by its own duration.
+   */
+  align?: SceneAlignment;
+  /**
    * Speech declared for this scene (from `s.say(...)`). Lifted into
    * composition-level audio at the scene's start time during normalization.
    * Builder-only — not part of the JSON schema.
    */
   narration?: unknown[];
 }
+
+export type SceneAlignment = "overlap" | "after";
 
 export interface KinoComposition {
   width?: number | string;

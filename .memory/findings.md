@@ -12,6 +12,65 @@ ticket teaches something that will outlive it, it belongs here.
 
 ---
 
+## 2026-11-28 — `xfade` needs BOTH inputs long enough, and `tpad`/`trim` round against you
+
+Building `align: "after"` (scene transitions that run *between* scenes rather
+than overlapping them) produced a video that was 12 frames long when 23 were
+planned — with exit code 0.
+
+Three separate traps, each measured on a 320x180 10fps composition:
+
+| trap | measured |
+| --- | --- |
+| `xfade` output ends with its **second** input | 1.3s + 1.0s, `offset=1.0 d=0.3` → **20 frames (1.9s)**, not 23 |
+| `tpad=stop_mode=clone:stop_duration=0.3` at 10fps | **13 frames (1.2s)**, not 1.3s — it pads whole frames and rounds down |
+| `trim=end=1.3` at 10fps | **13 frames (1.2s)** — `end` is half-open, the frame stamped exactly at `end` is dropped |
+
+**What works:** hold one frame past the target and trim half a frame past the
+exact length:
+
+```text
+tpad=stop_mode=clone:stop_duration=<ceil(dur*fps)+1 / fps>,trim=end=<target + 0.5/fps>
+```
+
+and apply it to **both** scenes involved — the outgoing one so the blend has
+material at `offset`, the incoming one so the blend is not cut off at the end.
+With both held: **23/23 frames**.
+
+**Also:** `xfade` transitions are a fixed list. `zoomin` and `rectcrop` are not
+in it; `circleopen`/`circleclose` are. A bogus name fails at render time, not at
+validation.
+
+**Why this is worth remembering:** the graph looked right in the text and every
+unit test passed. Only counting frames found it.
+
+---
+
+## 2026-11-28 — `applyBlendAndMask` never applies opacity; a fade must use `applyMediaOverlay`
+
+A layer transition built as an alpha ramp was added to `ax.opacity`, and the
+compiled graph contained **no `geq` at all** — the element rendered at full
+opacity for the whole clip.
+
+Cause: the media branch routes to `applyBlendAndMask` whenever it decides the
+element is "special". That function handles `blend` and `mask` only; it takes an
+`ax` argument and **passes `{}` instead of it** at the call site. Opacity is
+applied exclusively by `applyMediaOverlay`'s `format=rgba,geq=…:a='255*(…)`'`
+pass.
+
+So the rule is: **anything that changes alpha goes through `applyMediaOverlay`**;
+`applyBlendAndMask` is for compositing modes and mattes, not for transparency.
+
+Second trap in the same code: `hasAnimation` was computed from `ax` *before* the
+transition folded into `ax.opacity`, so a transition-only element took the
+static path. Compute it after.
+
+Third: the expression must **not** pre-escape its commas. `applyMediaOverlay`
+escapes them when it writes the `geq`, so escaping here produced `\\,`, which
+ffmpeg parsed as a literal backslash — `Missing ')' or too many args`.
+
+---
+
 ## 2026-11-21 — On Windows, `.EXE` beats `.CMD` on PATH regardless of order
 
 **Claim:** putting a stub directory first on `PATH` does **not** make a `.cmd`

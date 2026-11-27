@@ -3,6 +3,60 @@
 Newest first. Detail lives below each summary; the summaries are what to read if
 you only want the shape of a day.
 
+## 2026-11-28
+
+**Layer transitions (`in` / `out` per element) and a scene `align` option.**
+
+```typescript
+s.image("./panel.jpg", { transition: "fade" });                         // in and out
+s.image("./panel.jpg", { transition: { in: "fade" } });                 // in only
+s.image("./panel.jpg", { transition: { out: { type: "fade", duration: 0.8 } } });
+.scene({ duration: 3, transition: "fade", align: "after" }, …)
+```
+
+- **Layer transitions are an alpha ramp, not `xfade`.** A layer's backdrop is the
+  accumulated frame, not a sibling input, so `xfade` cannot touch it. The ramp
+  folds into the same `geq` alpha pass `animation.opacity` uses and multiplies
+  with it. Works for images, video, text and shapes; composes with `blend`,
+  `mask` and `motionBlur`.
+- **Only `fade` is implemented per layer.** `slide*`/`wipe*`/`zoom*` resolve to
+  fade and log once. Validation rejects an unknown type rather than fading
+  silently.
+- **`align: "after"` keeps narration where it was written.** Under the default
+  `"overlap"`, each transition pulls every later scene (and its `s.say()` line)
+  earlier by its own duration. `"after"` runs the transition in the gap instead
+  and lengthens the composition. Default unchanged — no existing render moves.
+
+**Four bugs found by measuring, not by reasoning** — every one of them exited 0
+or passed the unit tests while rendering the wrong picture:
+
+1. **`zoomIn`/`zoomOut` mapped to `zoomin`/`rectcrop`**, which are not xfade
+   transitions. Now `circleopen`/`circleclose`.
+2. **The fade was routed through `applyBlendAndMask`,** which handles blend and
+   mask but never applies `ax.opacity`. The graph emitted no `geq` at all and the
+   render was flat white. A transition must go through `applyMediaOverlay`.
+3. **Double comma escaping.** The expression escaped its own commas, then the
+   `geq` writer escaped them again, producing `\\,` — ffmpeg read a literal
+   backslash and refused the graph.
+4. **`align: "after"` truncated the video** (12 frames of an expected 23).
+   `xfade` ends with its *second* input and needs `offset + duration` inside its
+   first, so **both** scenes need a held tail. `tpad` freezes whole frames and
+   rounds down, and `trim=end` is half-open, so the hold is one frame long and
+   the trim sits half a frame past the target. Measured 23/23 after the fix.
+
+**Verified by pixel, not by exit code.** 10fps 1s clip, fade-in over 0.5s:
+
+```
+mean luma: 0 → 50 → 101 → 153 → 203 → 255 → 255 …
+```
+
+fade-out ramps the other way, `"both"` does both, no transition stays flat, and
+`align:"after"` (1s + 0.3s + 1s) renders 23 frames.
+
+**Gate:** `tsc --noEmit` clean; 20 unit tests in `test/layer-transition.test.ts`.
+Render tests in `test/layer-transition-render.test.ts` are gated to Linux like
+`motion-blur.test.ts`, so the Windows measurements above were run by hand.
+
 ## 2026-11-11
 
 **Sailor Moon "powers" episode (`episodes/moon.ts`, `anim3d/scenes/moon.html`).**

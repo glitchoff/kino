@@ -223,6 +223,56 @@ const BLEND_MODES = new Set([
   "difference", "exclusion", "darken", "lighten", "add",
 ]);
 
+const TRANSITION_TYPES = new Set([
+  "fade", "slideLeft", "slideRight", "slideUp", "slideDown",
+  "wipeLeft", "wipeRight", "wipeUp", "wipeDown", "zoomIn", "zoomOut",
+]);
+
+function validateTransitionEnd(
+  end: unknown,
+  path: string,
+  issues: ValidationIssue[]
+): void {
+  if (end === undefined) return;
+  const type = typeof end === "string" ? end : isObject(end) ? end.type : undefined;
+  if (typeof type !== "string" || !TRANSITION_TYPES.has(type)) {
+    // A typo would otherwise resolve to `fade` and render something plausible
+    // but not what was asked for.
+    issues.push({
+      path: typeof end === "string" ? path : `${path}.type`,
+      message: `Unknown transition type ${JSON.stringify(type)}. Expected one of: ${[...TRANSITION_TYPES].join(", ")}`,
+    });
+    return;
+  }
+  if (isObject(end) && end.duration !== undefined && !isFlexiblePositiveNumber(end.duration)) {
+    issues.push({ path: `${path}.duration`, message: `Expected a positive number or valid duration, received ${end.duration}` });
+  }
+}
+
+function validateElementTransition(
+  transition: unknown,
+  elemPath: string,
+  issues: ValidationIssue[]
+): void {
+  const path = `${elemPath}.transition`;
+  if (typeof transition === "string") {
+    validateTransitionEnd(transition, path, issues);
+    return;
+  }
+  if (!isObject(transition)) {
+    issues.push({ path, message: "Expected a transition type or { in, out, duration } object" });
+    return;
+  }
+  if (transition.in === undefined && transition.out === undefined) {
+    issues.push({ path, message: "An element transition needs `in`, `out` or both" });
+  }
+  validateTransitionEnd(transition.in, `${path}.in`, issues);
+  validateTransitionEnd(transition.out, `${path}.out`, issues);
+  if (transition.duration !== undefined && !isFlexiblePositiveNumber(transition.duration)) {
+    issues.push({ path: `${path}.duration`, message: `Expected a positive number or valid duration, received ${transition.duration}` });
+  }
+}
+
 function validateBlend(
   blend: unknown,
   elemPath: string,
@@ -507,6 +557,9 @@ export function validateElement(
   }
   if (elem.mask !== undefined) {
     validateMask(elem.mask, elemPath, issues);
+  }
+  if (elem.transition !== undefined) {
+    validateElementTransition(elem.transition, elemPath, issues);
   }
 
   if (elem.animation !== undefined) {

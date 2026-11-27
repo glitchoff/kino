@@ -172,6 +172,7 @@ export function normalizeElement(elem: any, options: NormalizeElementOptions = {
     ...(elem.blend ? { blend: elem.blend } : {}),
     ...(elem.mask ? { mask: { ...elem.mask } } : {}),
     ...(elem.motionBlur !== undefined ? { motionBlur: elem.motionBlur } : {}),
+    ...(elem.transition !== undefined ? { transition: elem.transition } : {}),
   };
 
   const rawWidth = parsePixels(elem.width, canvasWidth);

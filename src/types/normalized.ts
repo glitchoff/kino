@@ -1,6 +1,7 @@
 import type { ColorAdjust, MediaFit } from "./elements.js";
 import type { ChromaKey } from "../pipeline/elements/media.js";
 import type { BackgroundConfig } from "./background.js";
+import type { SceneAlignment } from "./composition.js";
 import type { Easing } from "./animation.js";
 
 export interface NormalizedAnimationValue {
@@ -167,6 +168,8 @@ export interface NormalizedScene {
   background: BackgroundConfig;
   elements: NormalizedElement[];
   transition?: NormalizedTransition;
+  /** How the transition affects this scene's start. Default `"overlap"`. */
+  align?: SceneAlignment;
 }
 
 export interface NormalizedComposition {

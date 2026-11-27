@@ -2,6 +2,24 @@ import type { AudioTrack } from "./audio.js";
 import type { ElementAnimation } from "./animation.js";
 
 /**
+ * The transition types kino names. Declared here so element transitions can use
+ * them without importing `composition.ts`, which imports this file.
+ */
+export type KinoTransitionType =
+  | "fade"
+  | "slideLeft"
+  | "slideRight"
+  | "slideUp"
+  | "slideDown"
+  | "wipeLeft"
+  | "wipeRight"
+  | "wipeUp"
+  | "wipeDown"
+  | "zoomIn"
+  | "zoomOut";
+
+
+/**
  * Per-element colour adjustment, applied before the element is composited.
  *
  * Ranges follow the usual conventions: `brightness` and `saturation` are
@@ -140,7 +158,44 @@ export interface BaseElement {
    * frame the shutter is open for — `0.5` is the film-standard 180°.
    */
   motionBlur?: number | { samples?: number; shutter?: number };
+  /**
+   * How this layer enters and leaves the frame, independently at each end.
+   *
+   * ```ts
+   * transition: "fade"                       // fade in and out
+   * transition: { in: "fade" }               // fade in only, hard cut out
+   * transition: { out: "fade", duration: 0.8 }
+   * ```
+   *
+   * Only `fade` is implemented at layer level; the movement types resolve to a
+   * fade and are reported in the validation warnings.
+   */
+  transition?: ElementTransitionInput;
 }
+
+/**
+ * The ends a layer transition can be set on. `"both"` is shorthand for setting
+ * the same type on each end.
+ */
+export type LayerTransitionDirection = KinoTransitionType | "both";
+
+export interface LayerTransitionEnd {
+  type: KinoTransitionType;
+  /** Seconds. Falls back to the enclosing `duration`, then 0.5. */
+  duration?: number | string;
+}
+
+export interface LayerTransition {
+  /** How the layer arrives. Omit for a hard cut in. */
+  in?: LayerTransitionDirection | LayerTransitionEnd;
+  /** How the layer leaves. Omit for a hard cut out. */
+  out?: LayerTransitionDirection | LayerTransitionEnd;
+  /** Default length for both ends that do not set their own. */
+  duration?: number | string;
+}
+
+/** Shorthand accepted by the `transition` element option. */
+export type ElementTransitionInput = KinoTransitionType | LayerTransition;
 
 /** One word inside a caption line, timed relative to the element's start. */
 export interface CaptionWord {

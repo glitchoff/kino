@@ -233,6 +233,15 @@ stationary element costs the same and looks identical.
 
 ## Transitions
 
+Two independent things share the name, and they are not interchangeable.
+
+| | Applies to | Implemented types | Built with |
+| --- | --- | --- | --- |
+| **Scene transition** | a scene arriving after another | all eleven | `xfade` between two scene pads |
+| **Layer transition** | any single element | `fade` | an alpha ramp on the element's own layer |
+
+### Scene transitions
+
 Set on the scene that is arriving:
 
 ```typescript
@@ -240,8 +249,7 @@ Set on the scene that is arriving:
 .scene({ duration: 3, transition: { type: "slideLeft", duration: 1 } }, …)
 ```
 
-A transition overlaps the two scenes, so the composition is shorter than the sum
-of its scene durations. The first scene cannot have one.
+The first scene cannot have one.
 
 **Supported types**
 
@@ -251,6 +259,73 @@ of its scene durations. The first scene cannot have one.
 | `slideUp` | `slideDown` | `wipeLeft` |
 | `wipeRight` | `wipeUp` | `wipeDown` |
 | `zoomIn` | `zoomOut` | |
+
+`zoomIn` and `zoomOut` render as `circleopen` and `circleclose`. The names they
+used before (`zoomin`, `rectcrop`) were not xfade transitions at all and failed
+at render time.
+
+#### Overlap or after — where the transition time comes from
+
+A transition takes time, and that time has to come from somewhere. `align` says
+where from:
+
+```typescript
+.scene({ duration: 3, transition: { type: "fade", duration: 0.5 } }, …)              // "overlap" (default)
+.scene({ duration: 3, transition: { type: "fade", duration: 0.5 }, align: "after" }, …)
+```
+
+| `align` | Scene start | Composition length | Cue timing |
+| --- | --- | --- | --- |
+| `"overlap"` (default) | previous end − duration | sum − transitions | every later cue pulled earlier |
+| `"after"` | previous end + duration | sum + transitions | **unchanged** |
+
+Under `"overlap"` the scenes blend into each other, so the second starts before
+the first has finished, and everything after it moves earlier by that amount. A
+`s.say()` line or caption timed against the scene plan drifts by the sum of every
+transition before it.
+
+Under `"after"` the previous scene plays out in full, the transition runs in the
+gap, then the next scene starts. Absolute times are preserved, at the cost of a
+longer video. **Use `"after"` whenever audio was timed against the plan.**
+
+Both sides of an `"after"` transition are held on their last frame for the
+transition's length, so the blend reads from real picture rather than cutting to
+black. This matters for the output length: `xfade` ends with its *second* input,
+so without the hold on both sides the video comes out short.
+
+### Layer transitions
+
+Any element — image, video, text, shape — can fade in, out, or both, with each
+end controlled separately:
+
+```typescript
+s.image("./panel.jpg", { transition: "fade" });                          // in and out
+s.image("./panel.jpg", { transition: { in: "fade" } });                  // in only, hard cut out
+s.image("./panel.jpg", { transition: { out: "fade", duration: 0.8 } });  // out only
+s.text("…", { transition: { in: "fade", out: { type: "fade", duration: 0.2 } } });
+```
+
+| Value | Meaning |
+| --- | --- |
+| `"fade"` | shorthand for `{ in: "fade", out: "fade" }` |
+| `{ in }` / `{ out }` | that end only; the other end is a hard cut |
+| `{ duration }` | default length for ends that set none (0.5s) |
+| `{ in: { type, duration } }` | per-end length |
+
+The ramp runs over the element's own window — `startAt` to `startAt + duration`.
+If the element is shorter than both ramps, each is halved so they meet; it still
+reaches full opacity at the midpoint rather than never arriving.
+
+It **composes with `animation.opacity`** — the two multiply, so a `fadeIn()`
+animation plus a transition fade both apply. It works alongside `blend`, `mask`
+and `motionBlur`.
+
+> **Only `fade` is implemented per layer.** `slide*`, `wipe*` and `zoom*` need a
+> moving clip against a per-frame keyed mask. `xfade` cannot do it, because it
+> needs two sibling inputs and a layer's backdrop is the accumulated frame. An
+> unsupported type resolves to `fade` and logs one line at compile time naming
+> what was asked for, so a wipe never ships as a silent fade.
+
 
 ## Option aliases
 
