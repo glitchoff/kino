@@ -295,13 +295,14 @@ so without the hold on both sides the video comes out short.
 
 ### Layer transitions
 
-Any element — image, video, text, shape — can fade in, out, or both, with each
-end controlled separately:
+Any element — image, video, text, shape — can transition in, out, or both, with
+each end controlled separately:
 
 ```typescript
 s.image("./panel.jpg", { transition: "fade" });                          // in and out
 s.image("./panel.jpg", { transition: { in: "fade" } });                  // in only, hard cut out
 s.image("./panel.jpg", { transition: { out: "fade", duration: 0.8 } });  // out only
+s.image("./panel.jpg", { transition: { in: "pageFlip" } });              // turns in like a page
 s.text("…", { transition: { in: "fade", out: { type: "fade", duration: 0.2 } } });
 ```
 
@@ -311,20 +312,55 @@ s.text("…", { transition: { in: "fade", out: { type: "fade", duration: 0.2 } }
 | `{ in }` / `{ out }` | that end only; the other end is a hard cut |
 | `{ duration }` | default length for ends that set none (0.5s) |
 | `{ in: { type, duration } }` | per-end length |
+| `{ anchor }` | what the ramps are measured against, see below |
 
-The ramp runs over the element's own window — `startAt` to `startAt + duration`.
-If the element is shorter than both ramps, each is halved so they meet; it still
-reaches full opacity at the midpoint rather than never arriving.
+#### Types
+
+| Type | How it looks |
+| --- | --- |
+| `fade` | alpha ramp |
+| `slideLeft` / `slideRight` / `slideUp` / `slideDown` | the layer travels in from that edge, or out to it |
+| `pushLeft` / `pushRight` / `pushUp` / `pushDown` | as `slide`, with a fast shove that settles |
+| `wipeLeft` / `wipeRight` / `wipeUp` / `wipeDown` | a straight edge sweeps across the layer |
+| `zoomIn` / `zoomOut` | a circle opens from the centre, or closes to it |
+| `pageFlip` | turns on its **bottom-right corner**, like a sheet being lifted and turned |
+| `pageFlipUp` | turns on its **bottom edge**, like a sheet lifted upwards |
+
+Every type is implemented per layer. They are built from the layer's own alpha
+and position, not from `xfade` — a layer's backdrop is the accumulated frame, not
+a second input — so all of it rides the one `geq` pass the compositor already
+emits and costs nothing extra.
+
+A page flip is a flat approximation, not a 3D remap: the fold line runs from the
+layer's bottom-right corner, and the layer is revealed on the far side of it, so
+the visible region grows from that corner as the page turns over. It darkens as
+it swings away. The mask *reveals* the layer rather than resampling it, so panel
+pixels stay sharp instead of squashing into a smear at edge-on.
+
+#### Timing
+
+By default the ramp runs over the element's own window — `startAt` to
+`startAt + duration`. If the element is shorter than both ramps, each is halved
+so they meet; it still reaches full opacity at the midpoint rather than never
+arriving.
+
+`anchor: "scene"` measures the ramps from the scene instead:
+
+```typescript
+s.image("./panel.jpg", { duration: 2, transition: { in: "fade", out: "fade", anchor: "scene" } });
+```
+
+Without it, a 2s element in a 4s scene finishes its fade-out at 2s and then
+vanishes. With it the layer stays to the scene's end and fades out with it. The
+element's `startAt` still decides when it appears.
 
 It **composes with `animation.opacity`** — the two multiply, so a `fadeIn()`
-animation plus a transition fade both apply. It works alongside `blend`, `mask`
-and `motionBlur`.
+animation plus a transition fade both apply. Slides and pushes add to any
+authored `animation.x`/`y` rather than replacing it. It works alongside `blend`,
+`mask` and `motionBlur`.
 
-> **Only `fade` is implemented per layer.** `slide*`, `wipe*` and `zoom*` need a
-> moving clip against a per-frame keyed mask. `xfade` cannot do it, because it
-> needs two sibling inputs and a layer's backdrop is the accumulated frame. An
-> unsupported type resolves to `fade` and logs one line at compile time naming
-> what was asked for, so a wipe never ships as a silent fade.
+> **Text layers fade, but do not move.** `drawtext` has no offset-animation path,
+> so a `slide*` on text applies its alpha ramp and not its travel.
 
 
 ## Option aliases

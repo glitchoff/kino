@@ -5,6 +5,50 @@ you only want the shape of a day.
 
 ## 2026-11-28
 
+**Every layer transition type, including a page flip.**
+
+```typescript
+s.image("./panel.jpg", { transition: { in: "pageFlip", duration: 0.7 } });
+s.image("./panel.jpg", { transition: { in: "slideLeft", out: "fade" } });
+s.image("./panel.jpg", { transition: { in: "fade", out: "fade", anchor: "scene" } });
+```
+
+`fade`, `slideLeft|Right|Up|Down`, `pushLeft|Right|Up|Down`,
+`wipeLeft|Right|Up|Down`, `zoomIn`, `zoomOut`, `pageFlip`, `pageFlipUp` — all
+implemented per layer, each independent on `in` and `out`.
+
+- **`pageFlip` hinges on the bottom-right corner**, the way a sheet is actually
+  turned. The fold's distance is `(W-X)+(H-Y)`, so the reveal grows diagonally
+  from that corner. Measured quadrant coverage: BR 13% → 40% → 50% while TL stays
+  0% until the turn is half done. `pageFlipUp` hinges on the bottom edge.
+- **A flip also shades.** The mask alone reads as a wipe, so the same `geq` pass
+  multiplies r/g/b by `0.35 + 0.65·|cos|`. Peak luma stays 42–64 through the turn
+  against 255 when settled.
+- **`anchor: "scene"`** extends the layer's window to the scene end, so a panel
+  with its own `duration` still fades out *with* the scene. Without it a 2s
+  element in a 4s scene faded out at 2s and then vanished.
+- **All of it rides the existing `geq` alpha pass.** No extra filter passes; slides
+  and pushes reuse the overlay's `eval=frame` offset path.
+
+**Bugs found by rendering, not reasoning:**
+
+1. **`geq` sees `T`, `overlay` sees `t`.** Emitting `T` in an `x=` expression
+   failed with exit −22 and "Undefined constant or missing '('".
+2. **`easeOutBack` overshoots**, so a push travelled past its mark and reversed
+   (90 → 40 → 50 → 60). Slides ease `easeInOut`, pushes `easeOut`.
+3. **`anchor: "scene"` first shipped as a no-op** — it measured the ramps from the
+   scene then clamped them back inside the element window, producing byte-identical
+   output. Only caught by printing both variants side by side.
+4. **The render tests were Linux-only**, so the machine they were written on never
+   ran the only tests that sample frames. Now `KINO_SKIP_RENDER_TESTS=1` is the
+   opt-out instead of a platform guess.
+
+Tests: 33 unit + 14 render (geometry, monotonicity, flip dimming, anchor).
+Docs: `look.md`, `schema-reference.md`, `api-reference.md`.
+Memory: `guide/layer-transitions.md` is new.
+
+---
+
 **Layer transitions (`in` / `out` per element) and a scene `align` option.**
 
 ```typescript
@@ -19,9 +63,10 @@ s.image("./panel.jpg", { transition: { out: { type: "fade", duration: 0.8 } } })
   folds into the same `geq` alpha pass `animation.opacity` uses and multiplies
   with it. Works for images, video, text and shapes; composes with `blend`,
   `mask` and `motionBlur`.
-- **Only `fade` is implemented per layer.** `slide*`/`wipe*`/`zoom*` resolve to
-  fade and log once. Validation rejects an unknown type rather than fading
-  silently.
+- **Only `fade` was implemented per layer at the time.** (Superseded later the
+  same day: every type is now built — see the entry above.) `slide*`/`wipe*`/`zoom*`
+  resolved to fade and logged once. Validation rejects an unknown type rather than
+  fading silently.
 - **`align: "after"` keeps narration where it was written.** Under the default
   `"overlap"`, each transition pulls every later scene (and its `s.say()` line)
   earlier by its own duration. `"after"` runs the transition in the gap instead

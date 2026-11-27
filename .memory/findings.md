@@ -12,6 +12,107 @@ ticket teaches something that will outlive it, it belongs here.
 
 ---
 
+## 2026-11-28 — layer transitions: `T` and `t` are not interchangeable
+
+Layer transitions (slide, wipe, zoom, page flip) emit ffmpeg expressions in two
+different places, and each place has its own time variable:
+
+| Where the expression lands | Time variable | Set by |
+| --- | --- | --- |
+| the `geq` alpha pass | `T` | the geq filter |
+| `overlay`'s `x=` / `y=` | `t` | the overlay filter |
+
+Emitting `T` in an overlay expression fails at render time with
+
+    [Eval] Undefined constant or missing '(' in 'T-0.0000)/0.7500,0),1))))))'
+    Error when evaluating the expression … for x
+
+and the process exits **4294967274** (i.e. −22, `EINVAL`), which looks like a
+crash rather than a filter error. `progress()` therefore takes a `timeVar`
+argument and slides/pushes pass `"t"`; everything else passes `"T"`.
+
+Also: `overlay` escapes commas itself (`escapeExpr`), so a geometry expression
+must contain **no** pre-escaped commas. The `geq` path is the opposite — the
+writer escapes once, so its input must be unescaped. Both directions of that
+mistake have now bitten once.
+
+---
+
+## 2026-11-28 — `anchor: "scene"` first shipped as a no-op
+
+The first implementation measured the ramps from the scene but then **clamped
+them back inside the element window**, so `anchor: "scene"` and `"element"`
+produced byte-identical output. The probe caught it only because it printed both
+variants side by side: identical numbers.
+
+The bug it was meant to fix: an element with `duration: 2` in a 4s scene has its
+whole window inside the scene, so "fade out with the scene" is meaningless
+unless the **window** moves, not just the ramp. Scene anchoring now extends the
+element's effective window to the scene end.
+
+That has a second half. The overlay's `enable='between(t,…)'` and the `trim` are
+computed from the element's own `startAt`/`duration`, so extending the ramp
+alone leaves the layer cut off at its authored end and the fade never renders.
+The compiler now computes one effective window and passes it down as
+`transitionWindow`, which the overlay reads. **Two places that must agree should
+read one value, not each recompute it.**
+
+---
+
+## 2026-11-28 — a page flip is a corner hinge, not a centred band
+
+`xfade` has no page flip. A real 3D turn needs `perspective` or `remap` per
+frame, which is far too slow for a per-layer filtergraph, and squashing the
+layer with `scale` turns the panel into an unreadable smear at edge-on.
+
+The first version revealed the layer as a **centred** band — `|cos(π·t)|` about
+the middle. It measured correctly and looked wrong: a band in the middle of the
+screen is a wipe, not a sheet of paper. The human asked for the corner.
+
+It is now hinged on the **bottom-right corner**. The fold's normal is
+`(-1,-1)/√2`, so the distance past it is `(W-X)+(H-Y)` — 0 at that corner,
+`W+H` at the top-left — and the layer is revealed where that is below
+`(W+H)·e`. The visible region therefore grows diagonally from the corner.
+
+Measured coverage of the layer's four quadrants across the ramp:
+
+| frame | BR | TR | BL | TL |
+| --- | --- | --- | --- | --- |
+| 2 | 13% | 0 | 0 | 0 |
+| 3 | 40% | 15% | 0 | 0 |
+| 4 | 50% | 43% | 19% | 1% |
+| 6 | 50% | 50% | 50% | 45% |
+
+The mask alone still reads as a wipe, so the same `geq` pass multiplies r/g/b by
+`0.35 + 0.65·|cos|`. Peak luma stays at 42–64 through the turn against 255 when
+settled.
+
+`pageFlipUp` hinges on the bottom edge for a sheet lifted upward.
+
+---
+
+## 2026-11-28 — `easeOutBack` is wrong for a push
+
+A push eased with `easeOutBack` overshoots and comes back. Measured on the
+leftmost lit column: `90 → 40 → 50 → 60` — it travelled past its mark and
+reversed, reading as a bounce. Slides use `easeInOut`, pushes `easeOut`. The
+render test now asserts monotonicity, because "it moves" and "it moves the right
+way" are different claims.
+
+---
+
+## 2026-11-28 — render tests were Linux-only, which is why they never ran
+
+`layer-transition-render.test.ts` was gated `skipIf(process.platform !== "linux")`.
+The transitions were developed on Windows, so the only tests that sample frames —
+the only ones that catch a wrong picture — were skipped on every run that
+mattered. Three bugs passed the unit tests that way.
+
+The gate is now `KINO_SKIP_RENDER_TESTS=1`, an explicit opt-out for machines
+without ffmpeg, rather than a platform guess.
+
+---
+
 ## 2026-11-28 — `isAlignmentAvailable()` downloaded the model it was asking about
 
 `isAlignmentAvailable()` is documented as "true when word alignment is usable (the

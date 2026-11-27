@@ -5,7 +5,9 @@ import { validateElement } from "./element.js";
 
 const VALID_TRANSITION_TYPES = [
   "fade", "slideLeft", "slideRight", "slideUp", "slideDown",
+  "pushLeft", "pushRight", "pushUp", "pushDown",
   "wipeLeft", "wipeRight", "wipeUp", "wipeDown", "zoomIn", "zoomOut",
+  "pageFlip", "pageFlipUp",
 ] as const;
 
 function validateBackground(

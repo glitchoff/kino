@@ -241,20 +241,37 @@ of a frame (`0.5` is the film-standard 180°). Off by default.
 
 ### `transition`
 
-How the layer enters and leaves, independently at each end. Only `fade` is
-implemented per layer; other types resolve to a fade and log once at compile
-time.
+How the layer enters and leaves, independently at each end. Every
+`KinoTransitionType` is implemented per layer.
 
 ```typescript
 transition?: KinoTransitionType | {
   in?: KinoTransitionType | "both" | { type: KinoTransitionType; duration?: number | string };
   out?: KinoTransitionType | "both" | { type: KinoTransitionType; duration?: number | string };
   duration?: number | string;      // default 0.5
+  anchor?: "element" | "scene";    // default "element"
 };
 ```
 
 A bare string sets both ends. The ramp covers the element's own window
 (`startAt` to `startAt + duration`) and multiplies with `animation.opacity`.
+
+`anchor: "scene"` measures the ramps from the scene instead, so a layer with its
+own `duration` still fades out with the scene rather than early. It extends the
+layer's effective window to the scene end; `startAt` still decides when it
+appears.
+
+| Type | Effect |
+| --- | --- |
+| `fade` | alpha ramp |
+| `slideLeft`/`Right`/`Up`/`Down` | travels in from, or out to, that edge |
+| `pushLeft`/`Right`/`Up`/`Down` | as `slide`, with a fast shove that settles |
+| `wipeLeft`/`Right`/`Up`/`Down` | a straight edge sweeps across the layer |
+| `zoomIn` / `zoomOut` | a circle opens from, or closes to, the centre |
+| `pageFlip` / `pageFlipUp` | turns about the vertical or horizontal axis, edge-on at the midpoint, dimming as it goes |
+
+Slides and pushes need an offset-animation path, which text layers do not have:
+on text they apply the alpha ramp and not the travel.
 
 ---
 

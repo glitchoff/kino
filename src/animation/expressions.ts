@@ -127,11 +127,11 @@ export function keyframeExpression(
 export function buildAnimationExpressions(
   elem: NormalizedElement | any,
   timeVar: string
-): { opacity?: string; tx?: string; ty?: string; scale?: string } {
+): { opacity?: string; tx?: string; ty?: string; scale?: string; shade?: string } {
   const anim = elem.animation;
   if (!anim) return {};
   const startAt = parseDuration(elem.startAt) ?? 0;
-  const out: { opacity?: string; tx?: string; ty?: string; scale?: string } = {};
+  const out: { opacity?: string; tx?: string; ty?: string; scale?: string; shade?: string } = {};
   if (anim.opacity) out.opacity = animationValueExpression(anim.opacity, startAt, timeVar);
   if (anim.x) out.tx = animationValueExpression(anim.x, startAt, timeVar);
   if (anim.y) out.ty = animationValueExpression(anim.y, startAt, timeVar);

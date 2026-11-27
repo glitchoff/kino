@@ -82,6 +82,20 @@ gap, lengthening it. Use `"after"` when narration or captions were timed against
 the scene plan — under `"overlap"` every later cue shifts earlier by the sum of
 the transitions before it.
 
+### Layer transitions
+
+Every element accepts `transition`, which is independent of the scene transition:
+
+```typescript
+s.image("./panel.jpg", { transition: { in: "pageFlip", duration: 0.6 } });
+```
+
+Types: `fade`, `slideLeft|Right|Up|Down`, `pushLeft|Right|Up|Down`,
+`wipeLeft|Right|Up|Down`, `zoomIn`, `zoomOut`, `pageFlip`, `pageFlipUp`. Each end
+is set separately (`in` / `out`), and a bare string sets both. `anchor: "scene"`
+measures the ramps from the scene rather than the element's own window. See
+[look.md](./look.md#layer-transitions) for how each one reads.
+
 ### Audio tracks
 
 ```typescript

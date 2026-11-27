@@ -11,12 +11,18 @@ export type KinoTransitionType =
   | "slideRight"
   | "slideUp"
   | "slideDown"
+  | "pushLeft"
+  | "pushRight"
+  | "pushUp"
+  | "pushDown"
   | "wipeLeft"
   | "wipeRight"
   | "wipeUp"
   | "wipeDown"
   | "zoomIn"
-  | "zoomOut";
+  | "zoomOut"
+  | "pageFlip"
+  | "pageFlipUp";
 
 
 /**
@@ -165,10 +171,12 @@ export interface BaseElement {
    * transition: "fade"                       // fade in and out
    * transition: { in: "fade" }               // fade in only, hard cut out
    * transition: { out: "fade", duration: 0.8 }
+   * transition: { in: "pageFlip" }          // the layer turns in like a page
    * ```
    *
-   * Only `fade` is implemented at layer level; the movement types resolve to a
-   * fade and are reported in the validation warnings.
+   * Every `KinoTransitionType` is implemented per layer. A transition runs over
+   * the element's own window unless `anchor: "scene"` is set, which measures the
+   * ramps from the scene's start and end instead.
    */
   transition?: ElementTransitionInput;
 }
@@ -192,6 +200,16 @@ export interface LayerTransition {
   out?: LayerTransitionDirection | LayerTransitionEnd;
   /** Default length for both ends that do not set their own. */
   duration?: number | string;
+  /**
+   * What the ramps are measured against.
+   *
+   * `"element"` (the default) runs them over the element's own window,
+   * `startAt` to `startAt + duration`. `"scene"` measures them from the scene's
+   * start and end instead, so a panel that appears partway through a scene fades
+   * out with the scene rather than early. Either way a ramp never exceeds the
+   * element's window: it is clamped to what is actually on screen.
+   */
+  anchor?: "element" | "scene";
 }
 
 /** Shorthand accepted by the `transition` element option. */

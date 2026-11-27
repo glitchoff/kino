@@ -17,7 +17,7 @@ import { escapeFFmpegStr } from "./position.js";
 import { buildMediaScaleFilter, applyMediaOverlay, buildChromaKeyFilter } from "./elements/media.js";
 import { applyBlendAndMask, needsBlendPass, hasMask } from "./elements/blend.js";
 import { buildMotionBlurLayer, resolveMotionBlur } from "./elements/motion-blur.js";
-import { resolveLayerTransition, layerFadeExpression, isIdentityFade } from "./elements/transition.js";
+import { resolveLayerTransition, layerFadeExpression, layerTransitionFilters, isIdentityFade } from "./elements/transition.js";
 import type { ChromaKey } from "./elements/media.js";
 import type { ColorAdjust } from "../types/elements.js";
 import { renderHtmlBatchSync } from "./elements/html.js";
@@ -508,21 +508,37 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
             const startVal = parseDuration((elem as { startAt?: string | number }).startAt) ?? 0;
             const elemDur = parseDuration((elem as { duration?: string | number }).duration);
             const endVal = elemDur !== undefined ? startVal + elemDur : sceneDur;
-            const fade = layerFadeExpression(layerTransition, startVal, endVal);
-            if (!isIdentityFade(fade)) {
-              const prev = ax.opacity;
-              ax.opacity = prev ? `(${prev})*(${fade})` : fade;
+            const tf = layerTransitionFilters(layerTransition, startVal, endVal, 0, sceneDur);
+            // A scene-anchored transition keeps the layer alive to the scene's
+            // end. The overlay's `enable` and the trim both have to agree with
+            // the ramps, so the effective window is computed once and handed to
+            // the media layer rather than each recomputing it from the element.
+            if (layerTransition.anchor === "scene" && endVal < sceneDur) {
+              (elem as { transitionWindow?: { start: number; end: number } }).transitionWindow = {
+                start: startVal,
+                end: sceneDur,
+              };
             }
+            if (!isIdentityFade(tf.alpha)) {
+              const prev = ax.opacity;
+              ax.opacity = prev ? `(${prev})*(${tf.alpha})` : tf.alpha;
+            }
+            // Slides and pushes move the layer. They add to any authored
+            // `animation.x`/`y` rather than replacing it, so a panel can slide
+            // in and still drift.
+            if (tf.dx) ax.tx = ax.tx ? `(${ax.tx})+(${tf.dx})` : tf.dx;
+            if (tf.dy) ax.ty = ax.ty ? `(${ax.ty})+(${tf.dy})` : tf.dy;
+            if (tf.shade) ax.shade = tf.shade;
             const downgraded = layerTransition.downgraded;
             if (downgraded.length) {
               const list = downgraded.map((d) => `${d.direction}:${d.from}->${d.to}`).join(", ");
-              console.warn(`[kino] element transition downgraded to fade (${list}). Only "fade" is implemented per layer.`);
+              console.warn(`[kino] element transition downgraded to fade (${list}).`);
             }
           }
           // Computed *after* the transition folds into `ax.opacity`: a layer
           // with only a transition and no `animation` still has to take the
           // animated path, or the ramp is never emitted.
-          const hasAnimation = !!(ax.opacity || ax.tx || ax.ty || ax.scale);
+          const hasAnimation = !!(ax.opacity || ax.tx || ax.ty || ax.scale || ax.shade);
           if (blur) {
             // Sample the element's transform across the shutter, average, then
             // composite once. Only this element's layer is sampled, so cost
@@ -568,8 +584,11 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
             const tStart = parseDuration((elem as { startAt?: string | number }).startAt) ?? 0;
             const tDur = parseDuration((elem as { duration?: string | number }).duration);
             const tEnd = tDur !== undefined ? tStart + tDur : sceneDur;
-            const expr = layerFadeExpression(textTransition, tStart, tEnd);
-            if (!isIdentityFade(expr)) textFade = expr;
+            const tf = layerTransitionFilters(textTransition, tStart, tEnd, 0, sceneDur);
+            // Text has no offset-animation path, so a slide cannot move it. Its
+            // alpha mask still applies, so a `slide*` on text degrades to the
+            // fade it is built from rather than to nothing.
+            if (!isIdentityFade(tf.alpha)) textFade = tf.alpha;
           }
           const special = needsBlendPass(elemBlend.blend) || hasMask(elemBlend.mask) || !!textBlur || !!textFade;
 

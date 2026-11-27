@@ -167,6 +167,13 @@ export interface MediaLayerLike {
   startAt?: number | string;
   startTime?: number;
   duration?: number | string;
+  /**
+   * Window override in scene seconds, set by the compiler when a layer
+   * transition re-anchors the element to the scene. The overlay's `enable` and
+   * the transition ramps must agree, so both read this rather than the element's
+   * own `startAt`/`duration`.
+   */
+  transitionWindow?: { start: number; end: number };
 }
 
 export interface MediaAnimation {
@@ -174,6 +181,12 @@ export interface MediaAnimation {
   tx?: string;
   ty?: string;
   scale?: string;
+  /**
+   * Multiplier for the colour channels, 0..1, written by a page-flip layer
+   * transition. It rides the same `geq` pass as `opacity`, so a shaded layer
+   * costs nothing beyond the pass it already needed.
+   */
+  shade?: string;
 }
 
 export function applyMediaOverlay(
@@ -257,11 +270,16 @@ export function applyMediaOverlay(
       transPad = np;
     }
 
-    if (ax.opacity) {
+    if (ax.opacity || ax.shade) {
       const np = `[img_alpha_${elemIdx}]`;
-      const oExpr = ax.opacity.replace(/\bt\b/g, "T").replace(/,/g, "\\,");
+      const oExpr = ax.opacity ? ax.opacity.replace(/\bt\b/g, "T").replace(/,/g, "\\,") : "1";
+      // A page flip darkens the layer as it turns away. `geq` writes r/g/b as
+      // well as a, so the shading rides this pass instead of a separate
+      // `colorlevels` chain.
+      const sExpr = ax.shade ? ax.shade.replace(/\bt\b/g, "T").replace(/,/g, "\\,") : undefined;
+      const rgb = (ch: string) => (sExpr ? `${ch}(X,Y)*(${sExpr})` : `${ch}(X,Y)`);
       filterComplex.push(
-        `${transPad}format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*(${oExpr})'${np}`
+        `${transPad}format=rgba,geq=r='${rgb("r")}':g='${rgb("g")}':b='${rgb("b")}':a='255*(${oExpr})'${np}`
       );
       transPad = np;
     }
@@ -280,10 +298,11 @@ export function applyMediaOverlay(
     }
 
     let overlayFilter = `overlay=x='${escapeExpr(ox)}':y='${escapeExpr(oy)}':eval=frame`;
-    const hasTiming = elem.startAt !== undefined || elem.duration !== undefined;
+    const win = elem.transitionWindow;
+    const hasTiming = !!win || elem.startAt !== undefined || elem.duration !== undefined;
     if (hasTiming) {
-      const s = startVal;
-      const e = itemDur !== undefined ? s + itemDur : duration;
+      const s = win ? win.start : startVal;
+      const e = win ? win.end : itemDur !== undefined ? s + itemDur : duration;
       overlayFilter += `:enable='between(t\\,${s}\\,${e})'`;
     }
     filterComplex.push(`${inPad}${transPad}${overlayFilter}${outPad}`);
@@ -292,10 +311,11 @@ export function applyMediaOverlay(
     const xExpr = formatBasePosition(elem.x, elem.offsetX, "(main_w-overlay_w)/2");
     const yExpr = formatBasePosition(elem.y, elem.offsetY, "(main_h-overlay_h)/2");
     let overlayFilter = `overlay=x=${xExpr}:y=${yExpr}`;
-    const hasTiming = elem.startAt !== undefined || elem.duration !== undefined;
+    const hasTiming = !!elem.transitionWindow || elem.startAt !== undefined || elem.duration !== undefined;
     if (hasTiming) {
-      const s = startVal;
-      const e = itemDur !== undefined ? s + itemDur : duration;
+      const win2 = elem.transitionWindow;
+      const s = win2 ? win2.start : startVal;
+      const e = win2 ? win2.end : itemDur !== undefined ? s + itemDur : duration;
       overlayFilter += `:enable='between(t\\,${s}\\,${e})'`;
     }
     filterComplex.push(`${inPad}${startPad}${overlayFilter}${outPad}`);

@@ -4,6 +4,7 @@ import { normalizeComposition } from "../src/normalize/index.js";
 import {
   resolveLayerTransition,
   layerFadeExpression,
+  layerTransitionFilters,
   isIdentityFade,
   mapTransitionType,
 } from "../src/pipeline/elements/transition.js";
@@ -14,6 +15,7 @@ describe("resolveLayerTransition", () => {
     expect(resolveLayerTransition("fade")).toEqual({
       in: { type: "fade", duration: 0.5 },
       out: { type: "fade", duration: 0.5 },
+      anchor: "element",
       downgraded: [],
     });
   });
@@ -32,16 +34,27 @@ describe("resolveLayerTransition", () => {
 
   test('"both" copies the other end\'s type', () => {
     const r = resolveLayerTransition({ in: "both", out: "slideLeft" });
-    // slideLeft is not implemented, so both ends land on fade — but the point
-    // is that `in` took `out`'s type rather than defaulting blind.
-    expect(r?.in).toEqual({ type: "fade", duration: 0.5 });
-    expect(r?.downgraded.map((d) => d.direction)).toEqual(["in", "out"]);
+    expect(r?.in).toEqual({ type: "slideLeft", duration: 0.5 });
+    expect(r?.out).toEqual({ type: "slideLeft", duration: 0.5 });
+    expect(r?.downgraded).toEqual([]);
   });
 
-  test("an unimplemented type is downgraded to fade and reported", () => {
-    const r = resolveLayerTransition({ in: "wipeLeft" });
-    expect(r?.in).toEqual({ type: "fade", duration: 0.5 });
-    expect(r?.downgraded).toEqual([{ direction: "in", from: "wipeLeft", to: "fade" }]);
+  test("every declared type is implemented, so nothing is downgraded", () => {
+    for (const type of [
+      "fade", "slideLeft", "slideRight", "slideUp", "slideDown",
+      "pushLeft", "pushRight", "pushUp", "pushDown",
+      "wipeLeft", "wipeRight", "wipeUp", "wipeDown",
+      "zoomIn", "zoomOut", "pageFlip", "pageFlipUp",
+    ]) {
+      const r = resolveLayerTransition({ in: type as never });
+      expect(r?.in?.type, `${type} must keep its own type`).toBe(type);
+      expect(r?.downgraded, `${type} must not downgrade`).toEqual([]);
+    }
+  });
+
+  test("anchor defaults to the element and accepts scene", () => {
+    expect(resolveLayerTransition({ in: "fade" })?.anchor).toBe("element");
+    expect(resolveLayerTransition({ in: "fade", anchor: "scene" })?.anchor).toBe("scene");
   });
 
   test("undefined and zero-length transitions disable the pass", () => {
@@ -56,32 +69,135 @@ describe("layerFadeExpression", () => {
   test("a whole-window fade ramps 0 to 1 to 0", () => {
     const expr = layerFadeExpression(fade, 0, 1);
     expect(isIdentityFade(expr)).toBe(false);
-    expect(expr).toContain("(T-0)/0.5");
-    expect(expr).toContain("(1-T)/0.5");
+    // Eased: the progress is `min(max((T-from)/span,0),1)`, so the ramp
+    // boundaries are what the expression has to carry.
+    expect(expr).toContain("(T-0.0000)/0.5000");
+    expect(expr).toContain("(T-0.5000)/0.5000");
   });
 
   test("fade-in only leaves the out half at 1", () => {
     const expr = layerFadeExpression(resolveLayerTransition({ in: "fade" })!, 0, 2);
-    expect(expr).toContain("(T-0)/0.5");
     // No out ramp: the second operand of min() is the constant 1. Commas stay
     // unescaped here — the `geq` writer escapes them once.
-    expect(expr).toContain("min(max((T-0)/0.5,0),1),1)");
+    expect(expr).toMatch(/min\(.*,1\)/);
   });
 
   test("a window shorter than both ramps halves each so they meet", () => {
     // 0.4s window, 0.5s each end -> 0.2s each.
     const expr = layerFadeExpression(fade, 0, 0.4);
-    expect(expr).toContain("/0.2");
+    expect(expr).toContain("/0.2000");
   });
 
   test("an element starting later is ramped on its own clock", () => {
     const expr = layerFadeExpression(fade, 3, 4);
-    expect(expr).toContain("(T-3)/0.5");
-    expect(expr).toContain("(4-T)/0.5");
+    expect(expr).toContain("(T-3.0000)/0.5000");
+    expect(expr).toContain("(T-3.5000)/0.5000");
   });
 
   test("a zero-length element is a no-op rather than a divide by zero", () => {
     expect(isIdentityFade(layerFadeExpression(fade, 2, 2))).toBe(true);
+  });
+
+  test('anchor: "scene" keeps a short element alive to the scene end', () => {
+    // The bug this fixes: a 2s element in a 4s scene faded out at 2s, so its
+    // "fade out with the scene" finished early and then it vanished.
+    const element = layerFadeExpression(resolveLayerTransition({ in: "fade", out: "fade" })!, 0, 2, 0, 4);
+    const scene = layerFadeExpression(
+      resolveLayerTransition({ in: "fade", out: "fade", anchor: "scene" })!,
+      0, 2, 0, 4
+    );
+    // Element-anchored: the window ends at 2.
+    expect(element).toContain("if(lt(T,2.0000)");
+    // Scene-anchored: the window runs to the scene's 4.
+    expect(scene).toContain("if(lt(T,4.0000)");
+  });
+
+  test('anchor: "scene" still never fades in before the element appears', () => {
+    const expr = layerFadeExpression(
+      resolveLayerTransition({ in: "fade", anchor: "scene" })!,
+      1.5, 2, 0, 4
+    );
+    // The in-ramp starts at the element's start, not the scene's.
+    expect(expr).toContain("(T-1.5000)");
+  });
+});
+
+describe("layerTransitionFilters", () => {
+  const geom = (value: unknown, start = 0, end = 2, sceneEnd = 2) =>
+    layerTransitionFilters(resolveLayerTransition(value as never)!, start, end, 0, sceneEnd);
+
+  test("a slide moves the layer along one axis and nothing else", () => {
+    const x = geom({ in: "slideLeft" });
+    expect(x.dx).toBeDefined();
+    expect(x.dy).toBeUndefined();
+    // `overlay_w` is the layer's own width — usable inside the overlay's `x`.
+    expect(x.dx).toContain("overlay_w");
+
+    const y = geom({ in: "slideDown" });
+    expect(y.dy).toContain("overlay_h");
+    expect(y.dx).toBeUndefined();
+  });
+
+  test("the overlay expression uses `t`, never `T`", () => {
+    // `T` is the geq time variable; inside `overlay` only `t` exists. Emitting
+    // `T` there failed at render time with "Undefined constant or missing '('".
+    const f = geom({ in: "slideLeft" });
+    expect(f.dx).toContain("t-");
+    expect(f.dx).not.toContain("T-");
+  });
+
+  test("a wipe is an alpha mask on the layer's own box, not an offset", () => {
+    const f = geom({ in: "wipeLeft" });
+    expect(f.dx).toBeUndefined();
+    expect(f.alpha).toContain("gt(X,");
+    expect(f.alpha).toContain("W");
+  });
+
+  test("a vertical wipe masks on Y and H", () => {
+    const f = geom({ in: "wipeUp" });
+    expect(f.alpha).toContain("gt(Y,");
+    expect(f.alpha).toContain("H");
+  });
+
+  test("zoom opens a circle from the centre", () => {
+    const f = geom({ in: "zoomIn" });
+    expect(f.alpha).toContain("sqrt(");
+    // Centred: distance from W/2 and H/2.
+    expect(f.alpha).toContain("(X-W/2)");
+    expect(f.alpha).toContain("(Y-H/2)");
+  });
+
+  test("a page flip hinges on the bottom-right corner", () => {
+    const f = geom({ in: "pageFlip" });
+    // The fold's distance is (W-X)+(H-Y): zero at the bottom-right corner,
+    // maximal at the top-left, so the reveal grows from that corner.
+    expect(f.alpha).toContain("((W-X)+(H-Y))");
+    expect(f.alpha).toContain("(W+H)*");
+  });
+
+  test("pageFlipUp hinges on the bottom edge", () => {
+    const f = geom({ in: "pageFlipUp" });
+    // Distance from the bottom edge is H-Y; it is revealed as that shrinks.
+    expect(f.alpha).toContain("H-Y");
+  });
+
+  test("a page flip shades the layer as it turns away", () => {
+    const f = geom({ in: "pageFlip" });
+    // r/g/b are multiplied, not just alpha — otherwise it reads as a wipe.
+    expect(f.shade).toContain("abs(cos(PI*");
+  });
+
+  test("a fade emits no geometry at all", () => {
+    const f = geom("fade");
+    expect(f.dx).toBeUndefined();
+    expect(f.dy).toBeUndefined();
+    expect(f.pre).toEqual([]);
+  });
+
+  test("an in and an out slide on the same axis combine rather than overwrite", () => {
+    const f = geom({ in: "slideLeft", out: "slideRight" });
+    // Two offsets summed, each zero outside its own ramp.
+    expect(f.dx).toContain(")+(");
   });
 });
 

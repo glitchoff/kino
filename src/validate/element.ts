@@ -225,7 +225,9 @@ const BLEND_MODES = new Set([
 
 const TRANSITION_TYPES = new Set([
   "fade", "slideLeft", "slideRight", "slideUp", "slideDown",
+  "pushLeft", "pushRight", "pushUp", "pushDown",
   "wipeLeft", "wipeRight", "wipeUp", "wipeDown", "zoomIn", "zoomOut",
+  "pageFlip", "pageFlipUp",
 ]);
 
 function validateTransitionEnd(
@@ -270,6 +272,9 @@ function validateElementTransition(
   validateTransitionEnd(transition.out, `${path}.out`, issues);
   if (transition.duration !== undefined && !isFlexiblePositiveNumber(transition.duration)) {
     issues.push({ path: `${path}.duration`, message: `Expected a positive number or valid duration, received ${transition.duration}` });
+  }
+  if (transition.anchor !== undefined && transition.anchor !== "element" && transition.anchor !== "scene") {
+    issues.push({ path: `${path}.anchor`, message: `Expected "element" or "scene", received ${JSON.stringify(transition.anchor)}` });
   }
 }
 

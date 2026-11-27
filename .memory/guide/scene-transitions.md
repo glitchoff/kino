@@ -67,5 +67,13 @@ here and nowhere else.
 
 ## Layer transitions are separate
 
-`transition` on an *element* is not this. It is an alpha ramp over that element's
-own window, it cannot shorten the composition, and it is currently `fade` only.
+`transition` on an *element* is not this. It animates that layer alone — it
+cannot shorten the composition and it never moves the timeline.
+
+Every type is implemented per layer: `fade`, `slide*`, `push*`, `wipe*`,
+`zoomIn`/`zoomOut`, `pageFlip`/`pageFlipUp`. They are built from the layer's own
+alpha and position rather than `xfade`, because a layer's backdrop is the
+accumulated frame, not a second input. See `guide/layer-transitions.md`.
+
+Two traps live in that path and both are recorded in `findings.md`: the `geq`
+pass sees `T` while `overlay` sees `t`, and the two escape commas differently.
