@@ -201,6 +201,12 @@ describe("captions: elements", () => {
 });
 
 describe("captions: optional aligner", () => {
+  // The aligner is an optional 317 MB download. CI must never be asked for it,
+  // and a machine that happens to have it installed must not change what CI
+  // asserts. The path test below is pure (no package needed); everything that
+  // needs the model is gated on an explicit opt-in instead.
+  const hasAligner = process.env.KINO_TEST_ALIGNER === "1";
+
   test("the aligner lives in Kino's cache, not the project", async () => {
     const { alignerInstallDir, defaultCaptionCacheDir } = await import("../src/captions/index.js");
     // Never the project's node_modules: installing there would mean editing a
@@ -211,23 +217,38 @@ describe("captions: optional aligner", () => {
     expect(alignerInstallDir().replace(/\\/g, "/")).toContain(".cache/kino/captions");
   });
 
-  test("timing: auto falls back to even timing when nothing is installed", async () => {
+  test("availability is a filesystem check, not a model load", async () => {
     const { isAlignmentAvailable } = await import("../src/captions/index.js");
-    if (await isAlignmentAvailable()) return; // installed here; covered by the align test
+    // It must answer without downloading anything. On CI the answer is false;
+    // here it may be either, but it must be fast and must not throw.
+    const started = Date.now();
+    const available = await isAlignmentAvailable();
+    expect(typeof available).toBe("boolean");
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
 
-    const timings = await timeWords("one two three", 3, "/nonexistent.wav", { timing: "auto" });
+  // Neither of these needs the aligner installed, so neither is gated on it.
+  // `auto` with no audio file cannot align, and `align` with no audio file must
+  // refuse rather than guess — both are the documented contract, and both hold
+  // on a machine with the package and on CI without it.
+  test("timing: auto falls back to even timing when there is nothing to align", async () => {
+    const timings = await timeWords("one two three", 3, undefined, { timing: "auto" });
     expect(timings).toHaveLength(3);
     expect(timings[2].end).toBeCloseTo(3, 5);
   });
 
   test("timing: align explains how to install rather than guessing", async () => {
-    const { isAlignmentAvailable } = await import("../src/captions/index.js");
-    if (await isAlignmentAvailable()) return;
-
-    await expect(timeWords("one two", 2, "/nonexistent.wav", { timing: "align" })).rejects.toThrow(
+    await expect(timeWords("one two", 2, undefined, { timing: "align" })).rejects.toThrow(
       /setup captions/
     );
   });
+
+  // The only test that needs the model. Opt in with KINO_TEST_ALIGNER=1; CI
+  // never sets it, so CI never downloads 317 MB to check a caption path.
+  test.skipIf(!hasAligner)("timing: align uses the real model when opted in", async () => {
+    const timings = await timeWords("one two three", 3, "/nonexistent.wav", { timing: "align" });
+    expect(timings).toHaveLength(3);
+  }, 300_000);
 
   test("captionsAsync produces the same element shape as captions", async () => {
     const line = fakeVoice("Where the mind is without fear.", 3);

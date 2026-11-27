@@ -281,27 +281,16 @@ async function loadAligner(): Promise<any | undefined> {
     let createAligner: ((options?: Record<string, unknown>) => Promise<any>) | undefined;
 
     // A project-local install is used when present, so a user who added it to
-    // their own dependencies keeps control of the version.
-    try {
-      ({ createAligner } = await import("mms-forced-align" as string));
-    } catch {
-      createAligner = undefined;
-    }
-
-    // Otherwise fall back to the copy `kino setup captions` installed in the
-    // shared cache. It is not on the normal resolution path, so it is loaded
-    // by absolute path.
-    if (!createAligner) {
+    // their own dependencies keeps control of the version. Otherwise the copy
+    // `kino setup captions` installed in the shared cache is loaded by absolute
+    // path, because it is not on the normal resolution path.
+    const entry = await resolveAlignerEntry();
+    if (entry) {
       const { pathToFileURL } = await import("node:url");
-      const { join } = await import("node:path");
-      const { existsSync } = await import("node:fs");
-      const entry = join(alignerInstallDir(), "mms-forced-align", "dist", "index.js");
-      if (existsSync(entry)) {
-        try {
-          ({ createAligner } = await import(pathToFileURL(entry).href));
-        } catch {
-          createAligner = undefined;
-        }
+      try {
+        ({ createAligner } = await import(pathToFileURL(entry).href));
+      } catch {
+        createAligner = undefined;
       }
     }
 
@@ -317,7 +306,39 @@ async function loadAligner(): Promise<any | undefined> {
 
 /** True when word alignment is usable (the package is installed). */
 export async function isAlignmentAvailable(): Promise<boolean> {
-  return (await loadAligner()) !== undefined;
+  // Deliberately a *filesystem* check, not `loadAligner()`.
+  //
+  // `createAligner()` downloads the 317 MB model on first call, so using it
+  // here made a cheap predicate start a multi-minute fetch — and every caller
+  // that only wanted to know "is this installed?" stalled. The test suite hit
+  // this as a 5 s timeout with no output, and a caller checking availability
+  // before deciding what to do paid for the download it was trying to avoid.
+  return resolveAlignerEntry() !== undefined;
+}
+
+/**
+ * The installed `mms-forced-align` entry point, or `undefined`.
+ *
+ * Project-local first, so a user who added it to their own dependencies keeps
+ * control of the version; otherwise the copy `kino setup captions` installed in
+ * the shared cache, which is not on the normal resolution path and so has to be
+ * loaded by absolute path.
+ */
+async function resolveAlignerEntry(): Promise<string | undefined> {
+  const { existsSync } = await import("node:fs");
+  try {
+    // `import.meta.resolve` throws when the package is absent; it does not
+    // load it, so this stays cheap. It may return the package directory rather
+    // than a file depending on the `exports` map, so the result is checked
+    // before it is used as an import target.
+    const resolved = import.meta.resolve?.("mms-forced-align");
+    if (resolved && existsSync(resolved)) return resolved;
+  } catch {
+    /* not installed locally */
+  }
+  const { join } = await import("node:path");
+  const entry = join(alignerInstallDir(), "mms-forced-align", "dist", "index.js");
+  return existsSync(entry) ? entry : undefined;
 }
 
 /**

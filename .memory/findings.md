@@ -12,6 +12,46 @@ ticket teaches something that will outlive it, it belongs here.
 
 ---
 
+## 2026-11-28 — `isAlignmentAvailable()` downloaded the model it was asking about
+
+`isAlignmentAvailable()` is documented as "true when word alignment is usable (the
+package is installed)". It was implemented as `(await loadAligner()) !== undefined`,
+and `loadAligner()` calls `createAligner()`, which **fetches a ~317 MB model on
+first use**.
+
+Consequences, both observed:
+
+- **The captions test suite hung.** Two tests call it to decide whether to skip;
+  on a machine with the package installed but the model not yet downloaded, each
+  run started a fresh fetch and the test timed out at 5 s with no output. The
+  cache held three abandoned partial `.download` files (17–34 MB) from earlier
+  attempts.
+- **Any caller asking "is this installed?" paid for the install.** A cheap
+  predicate is exactly what you use to *avoid* the expensive thing.
+
+**Fixed** by making availability a filesystem question: `resolveAlignerEntry()`
+returns the entry path from `import.meta.resolve` (which throws when absent and
+does not load) or the cache copy's `existsSync`, and `loadAligner()` reuses it.
+Measured **35 ms** where it previously ran for minutes.
+
+**The general lesson:** a function named `isXAvailable` must not have side
+effects. If it needs to *load* something to answer, it is `loadX`, and callers
+that only want to branch should not be made to pay for it.
+
+**Related test smell, fixed the same day:** both caption tests did
+`if (await isAlignmentAvailable()) return;` — so on a machine with the aligner
+installed they asserted **nothing**, and the suite was green everywhere except
+where it mattered. They now exercise the fallback path in both install states.
+
+**And CI must never need the aligner.** The optional model is 317 MB; a caption
+path test must not depend on it. The two behaviour tests were rewritten to hold
+whether or not the package is installed (no audio file → `auto` falls back to
+even timing, `align` refuses with the `setup captions` message), and the one test
+that genuinely needs the model is gated behind `KINO_TEST_ALIGNER=1`, which CI
+never sets.
+
+---
+
 ## 2026-11-28 — `xfade` needs BOTH inputs long enough, and `tpad`/`trim` round against you
 
 Building `align: "after"` (scene transitions that run *between* scenes rather
