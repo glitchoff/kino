@@ -56,6 +56,12 @@ export function parseRenderArgs(argv: string[]): ParsedArgs {
       options.ytdlp = true;
     } else if (arg === "--ytdlp-cookies") {
       options.ytdlpCookies = argv[++i];
+    } else if (arg === "--cache") {
+      options.cache = true;
+    } else if (arg === "--no-cache") {
+      options.cache = false;
+    } else if (arg === "--cache-dir") {
+      options.cacheDir = argv[++i];
     } else if (arg === "--scene") {
       options.scene = argv[++i];
     } else if (arg === "--unsafe-inline-text") {
@@ -99,6 +105,9 @@ export const RENDER_FLAGS: ReadonlyArray<readonly [string, string]> = [
   ["--ffmpeg-path <path>", "Use a specific ffmpeg binary instead of the bundled one"],
   ["--browser-path <path>", "Chrome/Chromium executable for HTML elements"],
   ["--scene <id>", "Render only this scene (its timeline is rebased to zero)"],
+  ["--cache", "Incremental render: cache each scene segment and re-encode only what changed"],
+  ["--no-cache", "Disable the segment cache even if enabled elsewhere"],
+  ["--cache-dir <p>", "Segment cache location (default: .kino-cache beside the output)"],
   ["--preview [height]", "Fast preview: downscale output to <height>px tall (default 144) with ultrafast"],
   ["--dry-run", "Compile to a .kino artifact and print the FFmpeg command without rendering"],
   ["--no-asset-cache", "Re-download remote assets instead of using the on-disk cache"],
