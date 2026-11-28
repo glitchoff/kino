@@ -15,6 +15,8 @@ exactly without a render (`measureText`), and scrub one at ~30 ms a frame
 - [Getting started](./getting-started.md) — install, first video, then the
   guide in reading order: compositions, content, look, sound, checking,
   rendering.
+- [Rendering](./rendering.md) — the CLI, incremental renders, **post-render
+  passes** (`loudnorm`), and low-level `ffmpeg()`.
 - [Programmatic API](./api-reference.md) — every exported function and option.
 - [Composition shape](./schema-reference.md) — the underlying data shape:
   scenes, elements, compositing, grading, animation, audio.

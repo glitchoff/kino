@@ -209,6 +209,16 @@ async function main() {
     return;
   }
 
+  if (args[0] === "docs") {
+    const { runDocs } = await import("./cli-docs.js");
+    const topic = args.slice(1).find((a) => !a.startsWith("-"));
+    const sectionIdx = args.findIndex((a) => a === "--section" || a === "-s");
+    const section = sectionIdx !== -1 ? args[sectionIdx + 1] : undefined;
+    const result = runDocs(topic, section);
+    console.log(result.output);
+    process.exit(result.exitCode);
+  }
+
   if (args[0] === "preview" || args[0] === "serve") {
     const file = args.slice(1).find((a) => !a.startsWith("-"));
     if (!file) {
@@ -238,9 +248,11 @@ async function main() {
     npx kino <file> [options]
     npx kino render <file> [options]
     npx kino preview <file> [--port <number>] [--height <px>]
+    npx kino docs [topic] [--section <name>]
     npx kino setup [browser|ffmpeg|tts|captions|gpucap]
 
   Commands:
+    docs [topic]           Print a documentation page; no topic lists them all
     preview <file>         Serve a live preview: scrub by seeking a proxy, or render a playable mp4
     setup [browser]        Download Chrome for HTML elements (no-op if already installed; also happens automatically on first HTML render)
     setup ffmpeg           Install/verify the bundled ffmpeg (downloads the drawtext-enabled Linux build; verifies ffmpeg-static elsewhere)

@@ -38,6 +38,22 @@ npx kino preview composition.ts --height 480
 
 `serve` is an alias for `preview`.
 
+## Reading the docs from the terminal
+
+The documentation ships with the package, so it can be read without a browser:
+
+```bash
+npx kino docs                          # list every topic
+npx kino docs rendering                # print a page
+npx kino docs rendering --section "Incremental renders"
+npx kino docs sound --section ducking  # case-insensitive, prefix match
+```
+
+This is the fastest way to check an option's exact shape — `kino docs api-reference`
+answers questions that guessing from memory gets wrong. A missing topic exits
+non-zero and lists the topics that do exist; a missing section lists the sections
+on that page.
+
 There is a second, different "preview": `--preview [height]` on a **render**
 downscales the output and switches to the ultrafast preset, so you get a rough
 MP4 in a fraction of the time. Use `preview` while composing, `--preview` when
@@ -57,6 +73,9 @@ npx kino composition.ts --preview 144     # rough and fast
 | `--crf <n>` | Quality, `0`–`51`, lower is better (default `20`) |
 | `--gpu` | Alias for `--encoder auto`, with CPU fallback |
 | `--scene <id>` | Render one scene only, rebased to zero |
+| `--cache` | Incremental render: cache each scene segment, re-encode only what changed |
+| `--no-cache` | Turn the segment cache off |
+| `--cache-dir <path>` | Segment cache location (default `.kino-cache` beside the output) |
 | `--preview [height]` | Fast downscaled preview (default `144`) |
 | `--dry-run` | Compile and print the FFmpeg command without rendering |
 | `--ffmpeg-path <path>` | Use a specific ffmpeg binary |
