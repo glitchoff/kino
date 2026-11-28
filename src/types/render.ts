@@ -1,6 +1,8 @@
 /** Engine that rasterises `type: "html"` elements. */
 export type BrowserEngine = "chrome" | "obscura" | "auto";
 
+import type { Pass } from "../pipeline/passes.js";
+
 export type VideoEncoder =
   | "libx264"
   | "h264_nvenc"
@@ -113,6 +115,24 @@ export interface RenderOptions {
   cache?: boolean;
   /** Where segments live. Default `.kino-cache/` beside the output. */
   cacheDir?: string;
+  /**
+   * Post-render passes, applied in order to the finished file.
+   *
+   * A pass never re-encodes the picture — video is stream-copied and only the
+   * audio is filtered — so a pass costs seconds. See {@link Pass}.
+   *
+   * ```ts
+   * await render(comp, {
+   *   output: "out.mp4",
+   *   passes: [{ type: "loudnorm", i: -16, tp: -1.5 }],
+   * });
+   * ```
+   *
+   * With `cache: true` the passes run on the joined file, not per segment:
+   * normalising each segment separately would give every scene its own
+   * loudness target.
+   */
+  passes?: Pass[];
   /**
    * Allow `yt:` sources, fetched with the `yt-dlp` binary on PATH. Off by
    * default; Kino never installs yt-dlp.

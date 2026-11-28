@@ -1,6 +1,18 @@
 export { render, compile, exportComposition } from "./pipeline/index.js";
 export { serve } from "./pipeline/serve.js";
 export type { ServeOptions, ServeHandle } from "./pipeline/serve.js";
+export { ffmpeg, buildFfmpegArgs } from "./pipeline/ffmpeg.js";
+export type { FfmpegOptions, FfmpegResult } from "./pipeline/ffmpeg.js";
+export { applyPasses } from "./pipeline/apply-passes.js";
+export type { ApplyPassesOptions, ApplyPassesResult } from "./pipeline/apply-passes.js";
+export { describePass, parseLoudnormJson } from "./pipeline/passes.js";
+export type {
+  Pass,
+  LoudnormPass,
+  AudioFilterPass,
+  RawPass,
+  LoudnessMeasurement,
+} from "./pipeline/passes.js";
 export { getFFmpegBinaryPath } from "./encoder/probe.js";
 export { Preview, previewFrames } from "./pipeline/preview.js";
 export type { PreviewOptions, PreviewFrame } from "./pipeline/preview.js";

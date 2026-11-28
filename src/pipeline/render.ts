@@ -8,6 +8,8 @@ import { renderTakumiElements } from "./elements/takumi-elements.js";
 import { renderGpuCaptions } from "./elements/gpu-text.js";
 import { extractKino, readKinoManifest } from "../artifact/index.js";
 import { renderSegmented } from "./render-segmented.js";
+import { applyPasses } from "./apply-passes.js";
+import type { Pass } from "./passes.js";
 import {
   getFFmpegBinaryPath,
   detectBestEncoder,
@@ -50,6 +52,29 @@ export interface RenderResult {
   reused?: number;
   /** Segments rendered this run. */
   rendered?: number;
+  /** How many post-render passes ran. Absent when none were requested. */
+  passesApplied?: number;
+}
+
+/**
+ * Runs the requested post-render passes, if any.
+ *
+ * Returns the number applied so `RenderResult` can report it, or `undefined`
+ * when the caller asked for none — an absent field means "did not ask", which
+ * is different from "asked and ran zero".
+ */
+async function runPasses(
+  outputPath: string,
+  options: RenderOptions,
+  ffmpegBin: string
+): Promise<number | undefined> {
+  const passes = options.passes;
+  if (!passes || passes.length === 0) return undefined;
+  await applyPasses(outputPath, outputPath, passes as Pass[], {
+    ffmpegBin,
+    verbose: options.verbose,
+  });
+  return passes.length;
 }
 
 export async function render(
@@ -97,7 +122,10 @@ export async function render(
       console.log(
         `[kino] cached render: ${result.reused} segment(s) reused, ${result.rendered} rendered`
       );
-      return { output: result.output, reused: result.reused, rendered: result.rendered };
+      // Passes run on the joined file, not per segment: normalising each
+      // segment separately would make every scene its own loudness target.
+      const passesApplied = await runPasses(result.output, options, ffmpegBin);
+      return { output: result.output, reused: result.reused, rendered: result.rendered, passesApplied };
     }
 
     // `tak:` markup is rendered here because compile() is synchronous and
@@ -144,7 +172,8 @@ export async function render(
 
     try {
       await spawnWith(args);
-      return { output: options.output };
+      const passesApplied = await runPasses(finalOutput, options, ffmpegBin);
+      return { output: options.output, passesApplied };
     } catch (err: any) {
       const reqEncoder = renderOptions.encoder;
       if (reqEncoder && reqEncoder !== "libx264") {

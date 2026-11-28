@@ -26,6 +26,8 @@ npx kino out.kino -o out.mp4               # a pre-compiled artifact
 | `--browser <engine>` | `chrome`, `obscura`, or `auto` for `html` elements |
 | `--browser-url <url>` | CDP endpoint for Obscura |
 | `--asset-cache [dir]` | Cache downloaded assets |
+| `--cache` | Incremental render — see [Incremental renders](#incremental-renders) |
+| `--cache-dir <path>` | Where cached scene segments live |
 | `--ytdlp` | Allow `yt:` sources |
 | `--verbose` | Show the ffmpeg command and its output |
 
@@ -40,15 +42,20 @@ Fine detail (a 1.5px stroke, a sub-pixel text offset) can round differently.
 
 ## Incremental renders
 
+```bash
+npx kino composition.ts --cache              # cache each scene segment
+npx kino composition.ts --cache --cache-dir .segments
+```
+
 ```typescript
 await render(comp, { output: "out.mp4", cache: true });
 // second run after editing one scene:
 // [kino] cached render: 1 segment(s) reused, 2 rendered
 ```
 
-`cache: true` renders each scene as its own segment, keyed by a hash of that
-scene's content, and joins the segments with `-f concat -c copy`. Re-running
-after an edit re-encodes only the segments that changed.
+`cache: true` (or `--cache`) renders each scene as its own segment, keyed by a
+hash of that scene's content, and joins the segments with `-f concat -c copy`.
+Re-running after an edit re-encodes only the segments that changed.
 
 **A transition makes a scene and its neighbour one unit.** A fade draws from
 both scenes, so segment N renders scenes N-1 and N together and keeps only the
@@ -66,6 +73,60 @@ Costs:
 
 `render()` returns `{ output, reused, rendered }` so a caller can report what
 was skipped.
+
+## Post-render passes
+
+A pass is an extra FFmpeg run applied to the finished file. Video is
+stream-copied, so a pass costs seconds, not a re-encode.
+
+```typescript
+await render(comp, {
+  output: "out.mp4",
+  passes: [{ type: "loudnorm", i: -16, tp: -1.5 }],
+});
+```
+
+Passes run in order, each reading the previous pass's output. A failed pass
+leaves the original render untouched: every pass writes to scratch and the
+result is moved into place only on success.
+
+| Pass | What it does |
+| --- | --- |
+| `{ type: "loudnorm", i?, tp?, lra? }` | EBU R128 loudness normalisation, **two-pass** |
+| `{ type: "audioFilter", filter }` | Any audio-only filter chain, e.g. `alimiter=limit=0.9` |
+| `{ type: "raw", args }` | Arbitrary FFmpeg arguments — the escape hatch |
+| `{ type: "speed", factor }` | Retimes the whole file — **the only pass that re-encodes video** |
+
+**`loudnorm` measures before it applies.** Single-pass loudnorm guesses from the
+start of the file and drifts; that is how a clip ships 19 dB quiet while its
+duration and peak both look right. The pass runs `-f null` first, reads the
+measured I/TP/LRA/threshold, then applies them with `linear=true`.
+
+**With `cache: true`, passes run on the joined file**, not per segment.
+Normalising each segment separately would give every scene its own target.
+
+## Low-level FFmpeg
+
+`ffmpeg()` runs arbitrary FFmpeg arguments through kino's own binary — the
+bundled, drawtext-enabled build — so a command that works here works in a
+composition.
+
+```typescript
+import { ffmpeg } from "@glitchoff/kino";
+
+await ffmpeg({ input: "in.mp4", output: "out.mp4", args: ["-c:v", "libx264", "-crf", "18"] });
+
+// A command that only measures has no output.
+const { stderr } = await ffmpeg({ input: "in.mp4", args: ["-af", "ebur128", "-f", "null", "-"] });
+
+// Print the command instead of running it.
+const { command } = await ffmpeg({ input: "in.mp4", output: "out.mp4", args: ["-c", "copy"], dryRun: true });
+```
+
+Order is fixed: `-hide_banner`, `-y`, input, your args, output. It does not
+compile, validate or cache — it is a spawn with kino's conventions attached. If
+you reach for it on every render, that is a signal the feature belongs in
+`passes`.
 
 ## From code
 
