@@ -156,7 +156,7 @@ function sourceKey(src: string): string {
 }
 
 /** Runs a command, resolving with stderr. Rejects on a non-zero exit. */
-function run(bin: string, args: string[]): Promise<string> {
+export function run(bin: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     const proc = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
     let stderr = "";

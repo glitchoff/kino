@@ -95,6 +95,105 @@ different files.
 For video, use `cuts`/`keep` on the element instead — see
 [Composition Reference](./schema-reference.md#removing-part-of-a-clip).
 
+## Splitting a track into stems
+
+A song is one file with everything mixed together. `isolate` separates it and
+keeps one part:
+
+```typescript
+composition().audio([
+  { src: "./song.mp3", isolate: "instrumental" },   // the band, no singer
+  { src: "./source.mp4", isolate: "vocals" },       // the voice, no music
+]);
+```
+
+`"instrumental"` is everything that is not voice. One pass produces all the
+model's stems, so `"drums"`, `"bass"`, `"other"`, `"guitar"` and `"piano"` cost
+nothing extra to ask for.
+
+| `isolate` | Keeps |
+| --- | --- |
+| `"vocals"` | the voice |
+| `"instrumental"` | everything else |
+| `"drums"`, `"bass"`, `"other"`, `"guitar"`, `"piano"` | that one stem |
+| `"split"` | the source, unchanged. Use it to write the stems out |
+
+The track's other fields still describe the source. `offset`, `duration` and
+`speed` apply to the stem, which runs the same length as the file it came from.
+
+FFmpeg cannot do this. Removing a voice from a mix is a learned task, so it
+needs a model. The first track you isolate downloads one (105 MB) to
+`KINO_CACHE/separate`, and every render after that reuses it.
+
+### The model
+
+[HTDemucs](https://github.com/facebookresearch/demucs) run through ONNX
+Runtime, so there is no PyTorch dependency. `htdemucs_6s` is the one kino uses:
+
+| model | size | 90 s track | stems |
+| --- | --- | --- | --- |
+| `htdemucs` | 161 MB | 92 s | 4 |
+| **`htdemucs_6s`** | **105 MB** | **35 s** | **6** |
+| `htdemucs_ft` | 644 MB | does not fit | 4 |
+
+6s is smaller and faster than the 4-stem model, adds guitar and piano, and
+separates vocals to the same level. The fine-tuned `htdemucs_ft` is the better
+model but holds four networks in memory at once and fails on a 4 GB card, so
+kino does not ship it.
+
+It runs on the CPU. Benchmarked on an RTX 3050, DirectML, the usual Windows GPU
+path, is slower than the CPU here (24 s against 17 s for 30 s of audio) because
+the model does not fit in 4 GB and spills. WebGPU is fastest (10 s), but Node
+has no WebGPU device, so it would mean driving a browser for an audio pass.
+
+### Writing the stems out
+
+`save` writes every stem to a directory, so a separated song can feed several
+clips instead of being separated again:
+
+```typescript
+{ src: "./song.mp3", isolate: { mode: "split", save: "./stems" } }
+```
+
+Files are named after the stem. They are MP3 by default, at 320 kb/s, about a
+fifth of the size. A null test showed why that is not a compromise: the encoder
+discards content 50 dB below the signal, and what it discards is the
+separation's own low-level residue. On real material the MP3 was preferred by
+ear over the float WAV it came from.
+
+Ask for WAV when the stem will be processed again:
+
+```typescript
+{ src: "./song.mp3", isolate: { mode: "instrumental", save: "./stems", format: "wav" } }
+```
+
+The cache is always WAV. The mixer decodes the stem on every render, so
+compressing it there would pay a lossy round-trip each time; only the copy
+written for you is compressed.
+
+### Restoring the top end
+
+Separation over-subtracts in the vocal's harmonic range, and the instruments
+sharing that band go with it. On a dense J-pop mix, everything above 6 kHz came
+out 4.7 dB down, which reads as dull.
+
+```typescript
+{ src: "./song.mp3", isolate: { mode: "instrumental", restoreHighs: true } }
+```
+
+A +5 dB high shelf at 6 kHz recovers 3.1 dB of it and was judged better by ear.
+It is off by default because the loss depends on the material: a cleaner English
+pop track lost only 1.5 dB, where the shelf would overshoot.
+
+It restores what survived, not what was removed. It is a corrective EQ, so it
+also lifts whatever artifacts sit in that band.
+
+### Choosing a device
+
+`device` picks the ONNX Runtime execution provider. The default is `"cpu"` and
+it is the right one; see the benchmark above. `"directml"` and `"webgpu"` are
+there for hardware where they win.
+
 ## Speed
 
 `speed` retimes a track. It is **time stretching, not resampling**: duration

@@ -438,10 +438,13 @@ they were added after templates and take properties directly.
 ```typescript
 interface AudioTrack {
   src: string | TtsSpec;    // file, URL, `yt:` source, or tts() spec
+  segments?: AudioSegment[]; // several cuts joined into one track
   id?: string;              // names the track so another can duck under it
   startTime?: number | string;
   offset?: number | string;
   duration?: number | string;
+  speed?: number;           // time-stretch: shorter, same pitch
+  isolate?: IsolateConfig;  // split into stems and keep one
   volume?: number | string;
   loop?: boolean;
   fadeIn?: number | string;
@@ -464,3 +467,32 @@ form picks which tracks and how hard:
 | `release` | `0.4` | Seconds to ramp back up |
 | `attack` | `0.02` | Seconds to ramp down |
 | `threshold` | `0.02` | Sidechain level that counts as speech |
+
+`segments` joins pieces of one or more files into a single track, so a bed
+assembled from two cuts is still one track for ducking:
+
+```typescript
+audio({
+  segments: [
+    { src: "bed.mp3", offset: "00:30", duration: "00:15" },
+    { src: "bed.mp3", offset: "00:50", duration: "00:05" },
+  ],
+  volume: 0.5,
+  duck: true,
+})
+```
+
+`speed` retimes a track by time stretching rather than resampling, so duration
+changes and pitch does not. It applies after `segments` are joined and after
+`offset`/`duration`, so those still describe the source.
+
+`isolate` splits a mixed track into stems and keeps one:
+
+```typescript
+{ src: "./song.mp3", isolate: "instrumental" }
+{ src: "./song.mp3", isolate: { mode: "split", save: "./stems", format: "mp3" } }
+```
+
+The stems are `"vocals"`, `"instrumental"`, `"drums"`, `"bass"`, `"other"`,
+`"guitar"`, `"piano"`, or `"split"` to keep the source and write the stems out.
+It needs a model, downloaded once. See [Sound](./sound.md#splitting-a-track-into-stems).

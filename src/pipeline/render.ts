@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { compile } from "./compile.js";
 import { scratchDir } from "./scratch.js";
 import { resolveTtsTracks, compositionHasTts } from "../tts/resolve.js";
+import { resolveIsolateTracks, compositionHasIsolate } from "./resolve-isolate.js";
 import { renderTakumiElements } from "./elements/takumi-elements.js";
 import { renderGpuCaptions } from "./elements/gpu-text.js";
 import { extractKino, readKinoManifest } from "../artifact/index.js";
@@ -109,6 +110,11 @@ export async function render(
     // real WAV paths.
     if (compositionHasTts(composition)) {
       composition = await resolveTtsTracks(composition);
+    }
+    // Separation runs after TTS: a track is either a voice (already one source)
+    // or a file to split, and a synthesised line never needs splitting.
+    if (compositionHasIsolate(composition)) {
+      composition = await resolveIsolateTracks(composition, { ffmpegBin, verbose: options.verbose });
     }
     resolvedComposition = composition;
     await assertDrawtextSupport(ffmpegBin, composition);

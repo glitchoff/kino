@@ -82,11 +82,11 @@ export type IsolateConfig =
        * Demucs removes the vocal's harmonics, and the instruments sharing that
        * band go with them. Measured on a bright J-pop mix, everything above
        * 6 kHz came out 4.7 dB down, which reads as dull. A +5 dB high shelf at
-       * 6 kHz recovered 3.1 dB of it and was judged clearly better by ear.
+       * 6 kHz recovered 3.1 dB of it and was judged better by ear.
        *
-       * **This restores what survived, not what was removed** — it is a
-       * corrective EQ, not a reconstruction. Off by default, because it is a
-       * taste call and because a mix that is already bright does not need it.
+       * A corrective EQ, so it lifts what survived and also whatever artifacts
+       * sit in that band. Off by default: the loss depends on the material, and
+       * a mix that is already bright does not need it.
        *
        * Applies to the kept stem. Ignored by `"split"`, which is the source.
        */
