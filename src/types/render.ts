@@ -33,6 +33,23 @@ export interface RenderOptions {
    */
   scaleCuda?: boolean;
   /**
+   * Force the smooth path for scale animations. **Default off** (automatic).
+   *
+   * By default `zoompan` is used for a scale ramp only when the total delta is
+   * at least `0.12`; smaller ramps go through `scale=…:eval=frame`, because
+   * `zoompan`'s integer crop offsets make a slow push stutter.
+   *
+   * - `false` — never use `zoompan`; every scale animation uses the fractional
+   *   `scale` path. Slowest, smoothest, and the right choice when a clip is all
+   *   gentle pushes.
+   * - `true` — prefer `zoompan` whenever it qualifies (old behaviour: fastest,
+   *   but slow ramps judder).
+   * - unset — the automatic rule above.
+   *
+   * `KINO_ZOOM_MODE=scale|zoompan` overrides it from the environment.
+   */
+  zoomMode?: "auto" | "scale" | "zoompan";
+  /**
    * Encoder quality, 0–51 for libx264 where lower is better. Default 20, which
    * keeps text crisp; the previous default had no quality target at all and
    * crushed text-heavy frames. Hardware encoders map this to their own quality

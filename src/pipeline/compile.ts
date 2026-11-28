@@ -14,7 +14,7 @@ import { buildAnimationExpressions } from "../animation/index.js";
 import { buildSceneBackground } from "./background.js";
 import { buildTextFilter, buildKaraokeFilters, hasCaptionWords } from "./elements/text.js";
 import { escapeFFmpegStr } from "./position.js";
-import { buildMediaScaleFilter, applyMediaOverlay, buildChromaKeyFilter } from "./elements/media.js";
+import { buildMediaScaleFilter, applyMediaOverlay, buildChromaKeyFilter, setZoomMode, resolveZoomMode } from "./elements/media.js";
 import { applyBlendAndMask, needsBlendPass, hasMask } from "./elements/blend.js";
 import { buildMotionBlurLayer, resolveMotionBlur } from "./elements/motion-blur.js";
 import { resolveLayerTransition, layerFadeExpression, layerTransitionFilters, isIdentityFade } from "./elements/transition.js";
@@ -339,6 +339,11 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
     // chain — a pure still compositing pipeline, for instance.
     const useScaleCuda =
       options?.scaleCuda === true && hasScaleCuda(getFFmpegBinaryPath(options?.ffmpegPath));
+
+    // Which filter a scale ramp uses. `zoompan`'s integer crop offsets judder on
+    // a slow push, so small deltas go through `scale=…:eval=frame` instead. See
+    // `zoompanExpression` in elements/media.ts.
+    setZoomMode(resolveZoomMode(options?.zoomMode));
 
     // ── Stage 1: Per-scene backgrounds ──────────────────────────────────────
     const sceneBgPads: string[] = [];

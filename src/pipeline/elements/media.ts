@@ -109,7 +109,46 @@ export function buildMediaScaleFilter(elem: ImageElement | VideoElement | Normal
  * cannot use it. The bounds are computed from the animation's own `from`/`to`
  * rather than guessed from the compiled string, because a wrong guess would
  * clamp the motion silently instead of failing.
+ *
+ * ## Slow pushes deliberately do NOT use `zoompan`
+ *
+ * `zoompan`'s `x`/`y` are integer crop offsets, recomputed per frame. A gentle
+ * push moves well under one pixel per frame: the offset rounds to the same
+ * value for several frames and then jumps one. That reads as a stutter, not a
+ * move — measured on a 1.00→1.08 push over 5 s at 30 fps.
+ *
+ * `zoompan` also re-crops from the source every frame (`d=1` with `z` varying),
+ * so a slow ramp re-samples instead of interpolating one pre-scaled image,
+ * which softens the picture on top of the judder.
+ *
+ * The `scale=…:eval=frame` fallback scales fractionally and has neither
+ * problem. So anything with a small total delta is left to it, and `zoompan` is
+ * kept only for ramps big enough that the sub-pixel step is not visible.
  */
+const ZOOM_MIN_DELTA = 0.12;
+
+/**
+ * Which filter a qualifying scale ramp uses. Set once per render.
+ *
+ * `auto` applies `ZOOM_MIN_DELTA`; `scale` never uses `zoompan` (smoothest);
+ * `zoompan` always prefers it (fastest, judders on slow ramps).
+ */
+export type ZoomMode = "auto" | "scale" | "zoompan";
+
+let zoomMode: ZoomMode = "auto";
+
+/** Set the zoom strategy for the compile run. Called by `compile()`. */
+export function setZoomMode(mode: ZoomMode | undefined): void {
+  zoomMode = mode ?? "auto";
+}
+
+/** Resolve the mode, letting `KINO_ZOOM_MODE` override the caller. */
+export function resolveZoomMode(explicit?: ZoomMode): ZoomMode {
+  const env = (typeof process !== "undefined" ? process.env?.KINO_ZOOM_MODE : undefined)?.trim().toLowerCase();
+  if (env === "scale" || env === "zoompan" || env === "auto") return env;
+  return explicit ?? "auto";
+}
+
 export function zoompanExpression(
   anim: { from?: unknown; to?: unknown; duration?: unknown; delay?: unknown; easing?: unknown; keyframes?: unknown } | undefined,
   fps: number,
@@ -124,6 +163,10 @@ export function zoompanExpression(
   const from = typeof anim.from === "number" ? anim.from : Number(anim.from);
   const to = typeof anim.to === "number" ? anim.to : Number(anim.to);
   if (!Number.isFinite(from) || !Number.isFinite(to)) return undefined;
+
+  // A slow push is smoother through `scale=…:eval=frame` (see above).
+  if (zoomMode === "scale") return undefined;
+  if (zoomMode === "auto" && Math.abs(to - from) < ZOOM_MIN_DELTA) return undefined;
 
   // Easing curves overshoot (easeOutBack, easeOutElastic), so the endpoint
   // values alone do not bound the range. Only `linear` is provably monotonic
