@@ -48,6 +48,7 @@ import type { AnimationValue, Easing, ElementAnimation, AnimatableValue } from "
 import type { ColorAdjust, BlendMode, ElementMask, ElementTransitionInput } from "../types/elements.js";
 import type { KinoTemplate } from "../types/template.js";
 import { isVoice, tts, type TtsOptions, type TtsSpec, type Voice } from "../tts/piper.js";
+import { parseDuration } from "../normalize/unit-parser.js";
 
 /** Position helpers: `"center"` or ffmpeg-style expressions are both accepted. */
 export type Position = number | string;
@@ -88,6 +89,78 @@ export function slideIn(
 ): AnimationValue {
   const from = axis === "x" ? `-${distance}` : `-${distance}`;
   return { from, to: 0, duration, easing };
+}
+
+export interface StaggerOptions {
+  /** Seconds between one element and the next. Default `0.08`. */
+  step?: number | string;
+  /**
+   * Which channels are staggered. Default is every channel the element
+   * already animates, which is what you usually want: one list of helpers,
+   * and each one starts a beat after the one before it.
+   */
+  channels?: readonly StaggerChannel[];
+}
+
+export type StaggerChannel = "opacity" | "x" | "y" | "scale";
+
+/**
+ * Give each element in a list its own delay, so a row of them arrives in turn.
+ *
+ * ```ts
+ * s.addAll(captions(line, CAP), { stagger: 0.12 });
+ * s.addAll(rows.map(r => image(r)), { stagger: { step: 0.2, channels: ["opacity"] } });
+ * ```
+ *
+ * The delay is added to whatever the element already had, so an element with
+ * `delay: 0.5` in its own animation starts at `0.5 + i * step`. Elements with
+ * no animation are left alone; there is nothing to stagger.
+ *
+ * Returns new elements and does not mutate the input, so the same list can be
+ * staggered twice with different steps.
+ */
+export function stagger(elements: ElementInput[], step?: number | string): ElementInput[];
+export function stagger(elements: ElementInput[], options?: StaggerOptions): ElementInput[];
+export function stagger(
+  elements: ElementInput[],
+  options: number | string | StaggerOptions = 0.08
+): ElementInput[] {
+  const opts: StaggerOptions = typeof options === "object" ? options : { step: options };
+  const stepSeconds = parseDuration(opts.step ?? 0.08);
+  if (stepSeconds === undefined) {
+    throw new Error(`stagger: step "${opts.step}" is not a duration.`);
+  }
+
+  return elements.map((element, i) => {
+    const anim = element.animation;
+    if (!anim) return element;
+    const offset = i * stepSeconds;
+    if (offset === 0) return element;
+
+    const channels: readonly StaggerChannel[] =
+      opts.channels ?? (["opacity", "x", "y", "scale"] as const);
+
+    const next: ElementAnimation = { ...anim };
+    for (const channel of channels) {
+      const value = anim[channel];
+      if (value) next[channel] = delayValue(value, offset);
+    }
+    return { ...element, animation: next };
+  });
+}
+
+/** Shift one animatable value later by `offset` seconds, keeping its shape. */
+function delayValue(value: AnimatableValue, offset: number): AnimatableValue {
+  if ("keyframes" in value) {
+    return {
+      ...value,
+      keyframes: value.keyframes.map((k) => ({
+        ...k,
+        at: (parseDuration(k.at) ?? 0) + offset,
+      })),
+    };
+  }
+  return { ...value, delay: (parseDuration(value.delay) ?? 0) + offset };
 }
 
 export function popIn(duration: number | string = 0.4, easing: Easing = "easeOut"): AnimationValue {
@@ -606,9 +679,22 @@ export class SceneBuilder {
     return this;
   }
 
-  /** Append many elements at once — handy with `map`/`flatMap`. */
-  addAll(elements: ElementInput[]): this {
-    for (const element of elements) this.add(element);
+  /**
+   * Append many elements at once, handy with `map`/`flatMap`.
+   *
+   * Pass `stagger` to start each element a beat after the one before it:
+   *
+   * ```ts
+   * s.addAll(captions(line, CAP), { stagger: 0.12 });
+   * ```
+   *
+   * A number is the step in seconds; `{ step, channels }` narrows it to
+   * particular channels. See `stagger()` for the details.
+   */
+  addAll(elements: ElementInput[], options?: { stagger?: number | string | StaggerOptions }): this {
+    const s = options?.stagger;
+    const list = s === undefined ? elements : typeof s === "object" ? stagger(elements, s) : stagger(elements, s);
+    for (const element of list) this.add(element);
     return this;
   }
 

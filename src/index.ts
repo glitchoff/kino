@@ -75,6 +75,7 @@ export {
   fadeOut,
   slideIn,
   popIn,
+  stagger,
   withDefaults,
   withOptions,
   preset,
@@ -96,6 +97,8 @@ export type {
   HtmlOptions,
   ShapeOptions,
   AnimateOptions,
+  StaggerOptions,
+  StaggerChannel,
   Position,
 } from "./builder/index.js";
 export {

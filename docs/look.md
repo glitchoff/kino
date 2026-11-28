@@ -144,6 +144,7 @@ element sits.
 | `fadeOut(duration?, easing?)` | `opacity` 1 → 0 |
 | `slideIn("x" \| "y", distance, duration?, easing?)` | Position offset → 0 |
 | `popIn(duration?, easing?)` | `scale` 0.8 → 1 |
+| `stagger(elements, step)` | Adds a growing `delay` to each element |
 
 ### Keyframes
 
@@ -166,6 +167,36 @@ s.text("Title", {
 `at` is seconds from the element's `startAt`. `easing` on a keyframe describes
 the segment *arriving* at it, so the first one is unused and the last applies on
 the way in. Omit it to inherit the track's `easing`, defaulting to `easeInOut`.
+
+### Stagger
+
+A list of elements that all appear at once reads as a block. `stagger` starts
+each one a beat after the one before it:
+
+```typescript
+s.addAll(captions(line, CAP), { stagger: 0.12 });
+```
+
+A number is the step in seconds. It applies to every channel the element already
+animates, so a caption that fades and slides does both, one caption at a time.
+The delay is added to whatever the element already had: an element with
+`delay: 0.5` starts at `0.5 + i * step`.
+
+Narrow it to particular channels when the others should still move together:
+
+```typescript
+s.addAll(rows.map((r) => image(r)), { stagger: { step: 0.2, channels: ["opacity"] } });
+```
+
+`stagger(elements, step)` returns the shifted list, so it also works outside the
+builder:
+
+```typescript
+s.addAll(stagger(badges, 0.15));
+```
+
+Elements without an animation are left alone. The input is not mutated, so the
+same list can be staggered twice with different steps.
 
 A `scale` track is clamped to a floor of 1% and both rendered dimensions to a
 minimum of 2px, so animating from `0` is safe even for wide, thin elements —
