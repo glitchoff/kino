@@ -3,6 +3,7 @@ import type { ChromaKey } from "../pipeline/elements/media.js";
 import type { BackgroundConfig } from "./background.js";
 import type { SceneAlignment } from "./composition.js";
 import type { Easing } from "./animation.js";
+import type { IsolateStem } from "./audio.js";
 
 export interface NormalizedAnimationValue {
   from: number;
@@ -29,6 +30,12 @@ export interface NormalizedAudioTrack {
   segments?: { src: string; offset?: number; duration?: number }[];
   /** Playback rate; the track's audible length shrinks by this factor. */
   speed?: number;
+  /** Keep one stem of a separated track. Resolved to a file before compile. */
+  isolate?: IsolateStem;
+  /** Execution provider for separation; CPU when absent. */
+  isolateDevice?: string;
+  /** Where `save` writes stems, and in what form. */
+  isolateSave?: { dir: string; format: "mp3" | "wav"; bitrate?: number };
   /** Names this track so another can duck under it. */
   id?: string;
   startTime: number;

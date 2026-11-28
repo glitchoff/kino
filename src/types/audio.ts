@@ -20,6 +20,87 @@ export interface AudioSegment {
   duration?: number | string;
 }
 
+/**
+ * Which stem of a separated track to keep.
+ *
+ * A source file is usually one mixed track: singing over a band, dialogue over
+ * music. Separation splits it into stems so one can be kept and the other
+ * dropped — the music without the singer, or the voice without the music.
+ */
+export type IsolateStem = "vocals" | "instrumental" | "split";
+
+/**
+ * Run source separation on this track's audio before mixing it.
+ *
+ * ```ts
+ * // Keep the band, drop the singer.
+ * audio({ src: "./song.mp3", isolate: "instrumental" })
+ *
+ * // Keep the voice, drop the music — reusing dialogue from a source clip.
+ * audio({ src: "./source.mp4", isolate: "vocals" })
+ * ```
+ *
+ * `"split"` writes both stems and keeps the original track unmixed from
+ * either — useful only with `save`, since a mix of both stems is the source
+ * again. It is the mode to use when the same file feeds two tracks:
+ *
+ * ```ts
+ * audio({ src: "./song.mp3", isolate: { mode: "split", save: "./stems" } })
+ * ```
+ *
+ * **This is not a filter.** It needs a model, so the first run downloads one
+ * (see the Sound docs). It is cached under `KINO_CACHE` and reused after that.
+ */
+export type IsolateConfig =
+  | IsolateStem
+  | {
+      /** Which stem to keep. */
+      mode: IsolateStem;
+      /**
+       * Directory to write the stems to. They are named
+       * `<basename>.<stem>.wav`, so a second run finds and reuses them.
+       */
+      save?: string;
+      /**
+       * Format for the files `save` writes. **Default `"mp3"`.**
+       *
+       * Measured: a 320 kb/s MP3 of a separated stem was preferred by ear over
+       * the float WAV it came from. The encoder discards content 50 dB below
+       * the signal, and what it discards is the separation's own residue — the
+       * loss acts as a cleanup. Five times smaller as well.
+       *
+       * Use `"wav"` for a stem that will be processed again: a file headed into
+       * another encoder should not start life compressed. The render cache is
+       * always WAV regardless — this only affects the copy written for you.
+       */
+      format?: "mp3" | "wav";
+      /** MP3 bitrate in kb/s. Default 320. Ignored for `"wav"`. */
+      bitrate?: number;
+      /**
+       * Put back the top end the separation over-subtracts.
+       *
+       * Demucs removes the vocal's harmonics, and the instruments sharing that
+       * band go with them. Measured on a bright J-pop mix, everything above
+       * 6 kHz came out 4.7 dB down, which reads as dull. A +5 dB high shelf at
+       * 6 kHz recovered 3.1 dB of it and was judged clearly better by ear.
+       *
+       * **This restores what survived, not what was removed** — it is a
+       * corrective EQ, not a reconstruction. Off by default, because it is a
+       * taste call and because a mix that is already bright does not need it.
+       *
+       * Applies to the kept stem. Ignored by `"split"`, which is the source.
+       */
+      restoreHighs?: boolean;
+      /**
+       * ONNX Runtime execution provider. Defaults to the CPU, which is the
+       * fastest option that works in plain Node — see the Sound docs for the
+       * benchmark. `"directml"` is a Windows GPU provider and is **slower** on
+       * a 4 GB card; `"webgpu"` is the fastest measured but needs a browser
+       * context, which a render does not have.
+       */
+      device?: "cpu" | "directml" | "webgpu";
+    };
+
 export interface DuckConfig {
   /**
    * Tracks that push this one down, by `id`. Omit to duck under every speech
@@ -78,6 +159,14 @@ export interface AudioTrack {
    * after `segments` are joined and after `offset`/`duration`.
    */
   speed?: number;
+  /**
+   * Split this track into stems and keep one, before it is mixed.
+   *
+   * The track's other fields still describe the **source**: `offset`,
+   * `duration` and `speed` apply to the stem, which runs the same length as
+   * the source it came from.
+   */
+  isolate?: IsolateConfig;
   volume?: number | string;
   loop?: boolean;
   fadeIn?: number | string;

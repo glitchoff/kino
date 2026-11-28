@@ -9,7 +9,7 @@ export type {
 } from "./background.js";
 
 // Audio
-export type { AudioTrack } from "./audio.js";
+export type { AudioTrack, IsolateConfig, IsolateStem } from "./audio.js";
 
 // Animation
 export type { Easing, AnimationValue, ElementAnimation } from "./animation.js";

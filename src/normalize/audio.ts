@@ -4,6 +4,27 @@ import { parseDuration, parseVolume } from "./unit-parser.js";
 
 const DEFAULT_DUCK = { amount: 0.3, attack: 0.02, release: 0.4, threshold: 0.02 };
 
+const STEMS: readonly string[] = ["vocals", "instrumental", "split"];
+
+/**
+ * Reduce `isolate` to the stem to keep, rejecting anything that is not a stem.
+ *
+ * A typo here is expensive — it would surface as a model download followed by a
+ * confusing failure — so it is caught while normalizing, next to the track.
+ */
+function normalizeIsolate(track: AudioTrack): NormalizedAudioTrack["isolate"] {
+  const iso = track.isolate;
+  if (iso === undefined) return undefined;
+  const mode = typeof iso === "string" ? iso : iso?.mode;
+  if (typeof mode !== "string" || !STEMS.includes(mode)) {
+    throw new Error(
+      `Audio track${track.id ? ` '${track.id}'` : ""} has isolate: ${JSON.stringify(iso)}, ` +
+        `which is not a stem. Use "vocals", "instrumental" or "split".`
+    );
+  }
+  return mode as NormalizedAudioTrack["isolate"];
+}
+
 /** Strip `duck` from a track: it is resolved later, once every id is known. */
 function normalizeOne(track: AudioTrack): NormalizedAudioTrack {
   // `segments` wins over `src`: a track with cuts is defined by its cuts, and
@@ -40,6 +61,22 @@ function normalizeOne(track: AudioTrack): NormalizedAudioTrack {
     fadeOut: parseDuration(track.fadeOut),
   };
   if (segments && segments.length > 0) out.segments = segments;
+  const isolate = normalizeIsolate(track);
+  if (isolate !== undefined) out.isolate = isolate;
+  // Only the object form can carry a device; the bare-string form uses the
+  // default, so nothing is stored for it.
+  if (typeof track.isolate === "object" && track.isolate?.device) {
+    out.isolateDevice = track.isolate.device;
+  }
+  if (typeof track.isolate === "object" && track.isolate?.save) {
+    out.isolateSave = {
+      dir: track.isolate.save,
+      // MP3 by default: measured better by ear on separated stems, and the
+      // encoder's discarded content is the separation's own residue.
+      format: track.isolate.format ?? "mp3",
+      bitrate: track.isolate.bitrate,
+    };
+  }
   if (track.id !== undefined) out.id = track.id;
   return out;
 }
