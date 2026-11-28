@@ -106,6 +106,28 @@ export async function applyPasses(
         }
         measurements[i] = m;
         await runCapture(options.ffmpegBin, loudnormApplyArgs(current, target, pass, m), options.verbose);
+
+        // Verify rather than assume. A loudnorm run exits 0 whether or not it
+        // reached the target, so a pass that capped itself (see the `linear`
+        // note in passes.ts) looks exactly like one that worked. Re-measure the
+        // result and warn loudly when it missed - this is how a render shipped
+        // at -32 LUFS with `passesApplied: 1`.
+        const after = parseLoudnormJson(
+          await runCapture(options.ffmpegBin, loudnormMeasureArgs(target, pass), options.verbose)
+        );
+        if (after) {
+          const want = pass.i ?? -16;
+          const got = Number(after.input_i);
+          const miss = Number.isFinite(got) ? Math.abs(got - want) : 0;
+          if (miss > 1.5) {
+            console.warn(
+              `[kino] loudnorm pass ${i + 1} missed its target: wanted ${want} LUFS, got ${got} LUFS ` +
+                `(off by ${miss.toFixed(1)} LU). The file is quieter or louder than asked.`
+            );
+          } else if (options.verbose) {
+            console.log(`[kino] loudnorm pass ${i + 1}: ${got} LUFS (target ${want})`);
+          }
+        }
       } else if (pass.type === "audioFilter") {
         await runCapture(options.ffmpegBin, audioFilterArgs(current, target, pass), options.verbose);
       } else if (pass.type === "speed") {

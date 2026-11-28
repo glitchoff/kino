@@ -1,6 +1,6 @@
 ﻿import { spawn } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, renameSync, rmSync } from "node:fs";
+import { dirname, extname, join, resolve } from "node:path";
 import { compile } from "./compile.js";
 import { scratchDir } from "./scratch.js";
 import { resolveTtsTracks, compositionHasTts } from "../tts/resolve.js";
@@ -71,10 +71,26 @@ async function runPasses(
 ): Promise<number | undefined> {
   const passes = options.passes;
   if (!passes || passes.length === 0) return undefined;
-  await applyPasses(outputPath, outputPath, passes as Pass[], {
-    ffmpegBin,
-    verbose: options.verbose,
-  });
+
+  // `applyPasses` promises never to touch the caller's file until the last pass
+  // succeeds, and it keeps that promise by writing each pass to a scratch path
+  // and moving the result into place. Handing it the SAME path for input and
+  // output breaks that: every pass reads and writes one file, so a failure
+  // leaves a half-processed render, and the scratch dir is never used.
+  //
+  // It shipped as a silent no-op for exactly this reason (findings 77): the
+  // render succeeded, reported `passesApplied: 1`, and the audio was untouched.
+  // Passes go to a sibling temp file, which is then swapped in.
+  const tmp = `${outputPath}.passes${extname(outputPath) || ".mp4"}`;
+  try {
+    await applyPasses(outputPath, tmp, passes as Pass[], {
+      ffmpegBin,
+      verbose: options.verbose,
+    });
+    renameSync(tmp, outputPath);
+  } finally {
+    rmSync(tmp, { force: true });
+  }
   return passes.length;
 }
 

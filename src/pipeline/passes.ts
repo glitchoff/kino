@@ -136,11 +136,29 @@ export function loudnormMeasureArgs(input: string, pass: LoudnormPass): string[]
 
 /** Arguments for the apply run of a `loudnorm` pass, given a measurement. */
 export function loudnormApplyArgs(input: string, output: string, pass: LoudnormPass, m: LoudnessMeasurement): string[] {
+  // Linear mode applies a single gain, which is the cleanest result when the
+  // programme's loudness range is narrow. It CANNOT reach the target when it is
+  // wide: the gain needed would push the true peak over `TP`, so loudnorm caps
+  // itself and reports success anyway. Measured on the Henshin cut (LRA 18.4 LU,
+  // peaks at -0.49 dBTP): `linear=true` landed at -19.3 LUFS for a -14 target.
+  //
+  // ## Dynamic mode must NOT be given the `measured_*` values
+  //
+  // Feeding pre-measured stats switches loudnorm to a prediction: it reports the
+  // output it *expects* (`output_i: -14.94`) and the file then measures -19.4.
+  // The prediction is only valid for the linear path. Dynamic mode measures the
+  // programme itself as it runs and hits the target. Verified on the same cut:
+  // with `measured_*` -> -19.4 LUFS, without -> -14.9 LUFS.
+  const range = Number(m.input_lra);
+  const lraTarget = pass.lra ?? 11;
+  const linear = Number.isFinite(range) ? range <= lraTarget : false;
+  const measured = linear
+    ? `:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}` +
+      `:measured_thresh=${m.input_thresh}:offset=${m.target_offset}`
+    : "";
   const filter =
-    `loudnorm=I=${pass.i ?? -16}:TP=${pass.tp ?? -1.5}:LRA=${pass.lra ?? 11}` +
-    `:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}` +
-    `:measured_thresh=${m.input_thresh}:offset=${m.target_offset}` +
-    `:linear=true:print_format=summary`;
+    `loudnorm=I=${pass.i ?? -16}:TP=${pass.tp ?? -1.5}:LRA=${lraTarget}` +
+    `${measured}:linear=${linear ? "true" : "false"}:print_format=summary`;
   return [
     "-hide_banner",
     "-y",
