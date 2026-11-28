@@ -189,6 +189,18 @@ export interface VideoOptions extends MediaOptions {
   trimStart?: number | string;
   /** Stop reading the source here; sets the duration when `duration` is unset. */
   trimEnd?: number | string;
+  /**
+   * Ranges to remove from the clip, in seconds: `[[45, 50]]` drops 45s-50s and
+   * closes the gap. Picture and sound are cut at the same points.
+   */
+  cuts?: [number | string, number | string][];
+  /** Ranges to keep, instead of `cuts`. `[[0, 45], [50, 55]]`. */
+  keep?: [number | string, number | string][];
+  /**
+   * Playback rate. `2` is twice as fast, `0.5` half speed. Picture and sound
+   * are retimed together, and the element's duration shrinks by the factor.
+   */
+  speed?: number;
   loop?: boolean;
   volume?: number | string;
 }
@@ -261,7 +273,7 @@ export function image(src: string, options: MediaOptions = {}): ImageElement {
 }
 
 export function video(src: string, options: VideoOptions = {}): VideoElement {
-  const { width, height, fit, trimStart, trimEnd, loop, volume, chromaKey } = options;
+  const { width, height, fit, trimStart, trimEnd, cuts, keep, speed, loop, volume, chromaKey } = options;
   return {
     type: "video",
     src,
@@ -270,6 +282,9 @@ export function video(src: string, options: VideoOptions = {}): VideoElement {
     ...(fit !== undefined ? { fit } : {}),
     ...(trimStart !== undefined ? { trimStart } : {}),
     ...(trimEnd !== undefined ? { trimEnd } : {}),
+    ...(cuts !== undefined ? { cuts } : {}),
+    ...(keep !== undefined ? { keep } : {}),
+    ...(speed !== undefined ? { speed } : {}),
     ...(loop !== undefined ? { loop } : {}),
     ...(volume !== undefined ? { volume } : {}),
     ...(chromaKey !== undefined ? { chromaKey } : {}),

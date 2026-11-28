@@ -7,6 +7,7 @@ import type {
   NormalizedShapeElement,
 } from "../types/normalized.js";
 import { normalizeChromaKey } from "../pipeline/elements/media.js";
+import type { CutRange } from "../pipeline/cut-ranges.js";
 import { measureText } from "../measure/index.js";
 import {
   parseDuration,
@@ -290,6 +291,21 @@ export function normalizeElement(elem: any, options: NormalizeElementOptions = {
       fit,
       trimStart,
       trimEnd,
+      ...(Array.isArray(elem.cuts) && elem.cuts.length
+        ? {
+            cuts: (elem.cuts as [number | string, number | string][]).map(
+              ([a, b]): CutRange => [parseDuration(a) ?? 0, parseDuration(b) ?? 0]
+            ),
+          }
+        : {}),
+      ...(Array.isArray(elem.keep) && elem.keep.length
+        ? {
+            keep: (elem.keep as [number | string, number | string][]).map(
+              ([a, b]): CutRange => [parseDuration(a) ?? 0, parseDuration(b) ?? 0]
+            ),
+          }
+        : {}),
+      ...(elem.speed !== undefined ? { speed: elem.speed } : {}),
       loop: elem.loop,
       volume: parseVolume(elem.volume),
       chromaKey: normalizeChromaKey(elem.chromaKey),

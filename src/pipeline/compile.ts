@@ -1,4 +1,4 @@
-﻿import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { getFFmpegBinaryPath, hasScaleCuda } from "../encoder/probe.js";
 import { tmpdir } from "node:os";
@@ -26,6 +26,8 @@ import { rasterRect, rasterEllipse, rasterLine } from "./elements/shapes.js";
 import { buildColorFilter, isNeutralColor } from "./elements/color.js";
 import { buildTransitionPipeline } from "./transitions.js";
 import { buildAudioMix } from "./audio.js";
+import { resolveKeptRanges, type CutRange } from "./cut-ranges.js";
+import { atempoChain, setptsExpr } from "./speed.js";
 import { resolveEncoderSync, buildEncoderFlags } from "./encoder-flags.js";
 import { resolvePreviewHeight } from "../types/render.js";
 import { scratchDir } from "./scratch.js";
@@ -37,8 +39,8 @@ import { scratchDir } from "./scratch.js";
  * rejects anything past 32,767 characters with ENAMETOOLONG. POSIX uses
  * ARG_MAX (~2 MB, shared with the environment).
  *
- * The Windows figure leaves headroom for the rest of the argv â€” inputs, encoder
- * flags, output path â€” under that ceiling. A graph between the two numbers is
+ * The Windows figure leaves headroom for the rest of the argv — inputs, encoder
+ * flags, output path — under that ceiling. A graph between the two numbers is
  * the case that used to fail: too long to spawn, too short to be written out.
  */
 const FILTERGRAPH_ARG_LIMIT = process.platform === "win32" ? 30_000 : 100_000;
@@ -56,7 +58,7 @@ import type {
 
 // Walk up to the package root: unbundled this module sits at `src/pipeline/`,
 // in the tsup bundle at `dist/`. Assuming either depth misses the other and
-// leaves `defaultFontRef` undefined, which does not fail â€” drawtext silently
+// leaves `defaultFontRef` undefined, which does not fail — drawtext silently
 // uses its own default font instead of the bundled one. The file is
 // `Inter-Regular.ttf`; the old `inter-regular.ttf` never existed.
 const DEFAULT_FONT_PATH = (() => {
@@ -77,7 +79,7 @@ const DEFAULT_FONT_PATH = (() => {
  * Re-expresses an element's geometry in preview space.
  *
  * A preview composites on a smaller frame, so an element's `width`, `height`,
- * `x` and `y` all have to be scaled by the same ratio or the layout drifts â€”
+ * `x` and `y` all have to be scaled by the same ratio or the layout drifts —
  * a centred element would sit off-centre, and a full-frame panel would spill
  * past the edge. Scaling the numbers keeps `overlay`'s `main_w - overlay_w`
  * centring correct, which inserting a `scale=` filter would not.
@@ -111,7 +113,7 @@ function previewScale(
  * End of a still element's on-screen window, in seconds from the scene start,
  * or `undefined` when it cannot be bounded.
  *
- * Returns `undefined` â€” meaning "no trim" â€” unless the element has an explicit
+ * Returns `undefined` — meaning "no trim" — unless the element has an explicit
  * `duration`. An element that runs to the end of its scene is already bounded
  * by the scene's own length, and one with neither option is visible throughout,
  * so trimming either would be guesswork. The overlay's `enable=between()`
@@ -316,7 +318,7 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
     //
     // Appending `scale=-2:H` after the whole graph (Stage 3b) meant every scene,
     // transition and overlay ran at full resolution and the result was thrown
-    // away at the end â€” a 144p preview cost 1080p work. Downscaling each element
+    // away at the end — a 144p preview cost 1080p work. Downscaling each element
     // and background on entry makes the per-frame cost scale with the preview
     // size, which is what makes `--preview` a usable iteration tool.
     //
@@ -334,11 +336,11 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
     // `drawtext` are CPU-only, so every element pays an upload and a download
     // per frame, and that round trip costs more than the resize saves. Opt in
     // with `scaleCuda: true` when the graph has no CPU-only filters in the
-    // chain â€” a pure still compositing pipeline, for instance.
+    // chain — a pure still compositing pipeline, for instance.
     const useScaleCuda =
       options?.scaleCuda === true && hasScaleCuda(getFFmpegBinaryPath(options?.ffmpegPath));
 
-    // â”€â”€ Stage 1: Per-scene backgrounds â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Stage 1: Per-scene backgrounds ──────────────────────────────────────
     const sceneBgPads: string[] = [];
 
     for (let i = 0; i < norm.scenes.length; i++) {
@@ -354,7 +356,7 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
       sceneBgPads.push(bgPad);
     }
 
-    // â”€â”€ Stage 2: Composite each scene (background + elements) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Stage 2: Composite each scene (background + elements) ────────────────
     const useTextFiles = !options?.unsafeInlineText;
     const videoElemAudioPads: string[] = [];
     const sceneCompPads: string[] = [];
@@ -407,7 +409,7 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
           } else {
             // Loop a still so it has a frame for the whole timeline. Without
             // this the input is a single frame at t=0, and the `fps=` below
-            // resamples that one frame into nothing â€” the overlay then finds no
+            // resamples that one frame into nothing — the overlay then finds no
             // image to place and every static image renders invisible.
             addFFmpegInput(inputs, stageAsset(media.src), { loop: true });
           }
@@ -415,7 +417,7 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
           // Preview space: a preview composites on a smaller frame, so an
           // element's size *and* its position have to be scaled by the same
           // ratio. Scaling only the size left the panel at its 1920-wide `x`
-          // inside a 640-wide frame, which pushed it off the right edge â€” the
+          // inside a 640-wide frame, which pushed it off the right edge — the
           // measured error was 213px, with the panel clipped at the frame edge.
           //
           // This one value feeds the scale filter, the overlay position, the
@@ -453,22 +455,86 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
             const elemStart = vid.startAt ?? 0;
             const elemDur = vid.duration ?? Math.max(0, sceneDur - elemStart);
             const fitPad = `[vid_fit_${elemIdx}]`;
-            filterComplex.push(
-              `[${currInputIdx}:v]${scaleFilter},trim=duration=${elemDur},setpts=PTS-STARTPTS+${elemStart}/TB,fps=${fps},setsar=1,format=${outFormat}${keyFilter}${fitPad}`
-            );
-            startPad = fitPad;
 
-            if (vid.volume !== undefined && vid.volume > 0) {
-              const aPad = `[vid_a_${elemIdx}]`;
-              const afs: string[] = [`atrim=duration=${elemDur}`, `asetpts=PTS-STARTPTS`];
-              if (vid.volume !== 1.0) afs.push(`volume=${vid.volume}`);
-              const aStart = vid.startTime ?? scene.startTime + elemStart;
-              if (aStart > 0) {
-                const delayMs = Math.round(aStart * 1000);
-                afs.push(`adelay=${delayMs}|${delayMs}`);
+            // A cut clip is rendered as several `atrim` pieces joined with
+            // `concat`. The picture and the sound are built from the *same*
+            // kept ranges, because cutting one and not the other is a desync
+            // that no frame check would catch.
+            const kept = resolveKeptRanges({
+              cuts: vid.cuts as CutRange[] | undefined,
+              keep: vid.keep as CutRange[] | undefined,
+            });
+            const isCut = kept.length > 1 || (kept.length === 1 && kept[0].start > 0);
+
+            // Speed retimes picture and sound together. `setpts` moves the
+            // picture, `atempo` time-stretches the sound so a faster clip keeps
+            // its pitch. The element's duration shrinks by the same factor.
+            const speed = vid.speed ?? 1;
+            const speedPts = setptsExpr(speed);
+            const speedAtempo = atempoChain(speed);
+
+            if (isCut && kept.length === 0) {
+              throw new Error(
+                `Video element '${vid.id ?? elemIdx}' has cuts that remove the whole clip.`
+              );
+            }
+
+            if (isCut) {
+              const pieces = kept
+                .map((r, n) => {
+                  const vt = `[vid_cut_v_${elemIdx}_${n}]`;
+                  const at = `[vid_cut_a_${elemIdx}_${n}]`;
+                  const end = Number.isFinite(r.end) ? r.end : undefined;
+                  filterComplex.push(
+                    `[${currInputIdx}:v]trim=start=${r.start}${end !== undefined ? `:end=${end}` : ""},${speedPts ? `setpts=${speedPts},` : "setpts=PTS-STARTPTS,"}setsar=1${vt}`
+                  );
+                  filterComplex.push(
+                    `[${currInputIdx}:a]atrim=start=${r.start}${end !== undefined ? `:end=${end}` : ""},asetpts=PTS-STARTPTS${speedAtempo.length ? `,${speedAtempo.join(",")}` : ""}${at}`
+                  );
+                  return { v: vt, a: at };
+                });
+              const vIn = pieces.map((p) => p.v).join("");
+              const aIn = pieces.map((p) => p.a).join("");
+              const vJoined = `[vid_cutj_v_${elemIdx}]`;
+              const aJoined = `[vid_cutj_a_${elemIdx}]`;
+              filterComplex.push(`${vIn}concat=n=${pieces.length}:v=1:a=0${vJoined}`);
+              filterComplex.push(`${aIn}concat=n=${pieces.length}:v=0:a=1${aJoined}`);
+
+              filterComplex.push(
+                `${vJoined}${scaleFilter},trim=duration=${elemDur},setpts=PTS-STARTPTS+${elemStart}/TB,fps=${fps},setsar=1,format=${outFormat}${keyFilter}${fitPad}`
+              );
+              startPad = fitPad;
+
+              if (vid.volume !== undefined && vid.volume > 0) {
+                const aPad = `[vid_a_${elemIdx}]`;
+                const afs: string[] = [`atrim=duration=${elemDur}`, `asetpts=PTS-STARTPTS`];
+                if (vid.volume !== 1.0) afs.push(`volume=${vid.volume}`);
+                const aStart = vid.startTime ?? scene.startTime + elemStart;
+                if (aStart > 0) {
+                  const delayMs = Math.round(aStart * 1000);
+                  afs.push(`adelay=${delayMs}|${delayMs}`);
+                }
+                filterComplex.push(`${aJoined}${afs.join(",")}${aPad}`);
+                videoElemAudioPads.push(aPad);
               }
-              filterComplex.push(`[${currInputIdx}:a]${afs.join(",")}${aPad}`);
-              videoElemAudioPads.push(aPad);
+            } else {
+              filterComplex.push(
+                `[${currInputIdx}:v]${scaleFilter},trim=duration=${elemDur},${speedPts ? `setpts=${speedPts}+${elemStart}/TB` : `setpts=PTS-STARTPTS+${elemStart}/TB`},fps=${fps},setsar=1,format=${outFormat}${keyFilter}${fitPad}`
+              );
+              startPad = fitPad;
+
+              if (vid.volume !== undefined && vid.volume > 0) {
+                const aPad = `[vid_a_${elemIdx}]`;
+                const afs: string[] = [`atrim=duration=${elemDur}`, `asetpts=PTS-STARTPTS`, ...speedAtempo];
+                if (vid.volume !== 1.0) afs.push(`volume=${vid.volume}`);
+                const aStart = vid.startTime ?? scene.startTime + elemStart;
+                if (aStart > 0) {
+                  const delayMs = Math.round(aStart * 1000);
+                  afs.push(`adelay=${delayMs}|${delayMs}`);
+                }
+                filterComplex.push(`[${currInputIdx}:a]${afs.join(",")}${aPad}`);
+                videoElemAudioPads.push(aPad);
+              }
             }
           } else {
             const basePad = `[img_base_${elemIdx}]`;
@@ -476,7 +542,7 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
             // decoding long after its element is off screen. `enable=between()`
             // in the overlay only hides the result; ffmpeg still runs the whole
             // branch every frame. Trimming to the element's own window drops the
-            // work â€” a panel on screen for 6s in a 238s timeline used to cost
+            // work — a panel on screen for 6s in a 238s timeline used to cost
             // 238s of decode.
             //
             // The trim is deliberately on the filter, not `-t` on the input:
@@ -594,7 +660,7 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
 
           // `drawtext` paints onto its input, so blending or masking text means
           // giving it a blank transparent frame to paint on and compositing the
-          // result â€” the same treatment media elements get.
+          // result — the same treatment media elements get.
           let inPad: string;
           if (special) {
             const canvas = `[txt_canvas_${elemIdx}]`;
@@ -607,7 +673,7 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
           }
 
           // Text is drawn straight onto the frame, so a preview has to shrink
-          // the font and move the position with it â€” otherwise the text is full
+          // the font and move the position with it — otherwise the text is full
           // size on a tiny canvas and runs off the edge.
           const previewText = previewScale({ width: item.fontSize, x: item.x, y: item.y }, pw / width);
           const textItem =
@@ -677,7 +743,7 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
 
       // Under `align: "after"` the next scene's transition runs *past* the end
       // of this one, so this scene needs material for the blend to read. Freeze
-      // its final frame for the transition's length — that is what "the
+      // its final frame for the transition's length � that is what "the
       // transition plays after the scene" means on screen. Without the hold,
       // xfade's `offset + duration` runs past the end of its first input and
       // ffmpeg stops early, truncating the video.
@@ -693,7 +759,7 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
         // `tpad` freezes whole frames and rounds down, so holding exactly
         // `duration` leaves the pad short and xfade cannot finish its blend.
         // Hold one frame beyond the target, then trim back to the exact length.
-        // `trim=end` is half-open — a frame stamped exactly at `end` is dropped —
+        // `trim=end` is half-open � a frame stamped exactly at `end` is dropped �
         // so the cut sits half a frame past the target and keeps the frame that
         // starts on it.
         const holdFrames = Math.ceil(next.transition.duration * fps) + 1;
@@ -721,10 +787,10 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
       sceneCompPads.push(lastScenePad);
     }
 
-    // â”€â”€ Stage 3: Transitions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Stage 3: Transitions ─────────────────────────────────────────────────
     let lastVideoPad = buildTransitionPipeline(filterComplex, norm.scenes as any, sceneCompPads, fps);
 
-    // â”€â”€ Stage 3a: Composition grade â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Stage 3a: Composition grade ──────────────────────────────────────────
     // One pass over the finished frame, after every scene and transition, so a
     // look holds across the whole video. A preview grades its own smaller frame,
     // so the look is the same, just at lower resolution.
@@ -740,18 +806,26 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
     // No output-stage downscale: a preview already composites on a smaller
     // frame, so the finished pad is the preview size.
 
-    // â”€â”€ Stage 4: Audio â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Stage 4: Audio ───────────────────────────────────────────────────────
     // TTS tracks are resolved to WAV paths by `resolveTtsTracks()` before
     // compile() runs, so everything here is a real file.
     const audioTracks = norm.audio;
     const audioInputIndices: number[] = [];
     for (const track of audioTracks) {
-      addFFmpegInput(inputs, stageAsset(track.src), { streamLoop: track.loop });
-      audioInputIndices.push(inputIndex++);
+      if (track.segments && track.segments.length > 0) {
+        // One input per segment; the mix indexes them as aIdx, aIdx+1, ...
+        for (const seg of track.segments) {
+          addFFmpegInput(inputs, stageAsset(seg.src), { streamLoop: track.loop });
+          audioInputIndices.push(inputIndex++);
+        }
+      } else {
+        addFFmpegInput(inputs, stageAsset(track.src), { streamLoop: track.loop });
+        audioInputIndices.push(inputIndex++);
+      }
     }
     const finalAudioMap = buildAudioMix(filterComplex, audioTracks, audioInputIndices, videoElemAudioPads, duration);
 
-    // â”€â”€ Stage 5: Assemble final FFmpeg args â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Stage 5: Assemble final FFmpeg args ───────────────────────────────────
     const encoder = resolveEncoderSync(options);
     const encoderFlags =
       previewHeight !== undefined
@@ -787,7 +861,7 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
     args.push("-t", String(duration), ...encoderFlags, output);
     const portableArgs = [...args.slice(0, -1), basename(output)];
 
-    // â”€â”€ Stage 6: Write manifest & pack .kino â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Stage 6: Write manifest & pack .kino ─────────────────────────────────
     const manifest = { ffmpegArgs: portableArgs, output: basename(output), kinoVersion: KINO_VERSION };
     writeFileSync(join(stagingDir, "manifest.json"), JSON.stringify(manifest, null, 2), "utf-8");
 

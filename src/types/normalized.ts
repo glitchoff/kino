@@ -22,6 +22,13 @@ export interface NormalizedElementAnimation {
 export interface NormalizedAudioTrack {
   /** Always a real file path or URL: `tts()` specs are resolved before compile. */
   src: string;
+  /**
+   * Several cuts joined into one track. When present, `src` is the first
+   * segment's source and the compiler allocates an input per segment.
+   */
+  segments?: { src: string; offset?: number; duration?: number }[];
+  /** Playback rate; the track's audible length shrinks by this factor. */
+  speed?: number;
   /** Names this track so another can duck under it. */
   id?: string;
   startTime: number;
@@ -115,6 +122,8 @@ export interface NormalizedHtmlElement extends NormalizedBaseElement {
   deviceScaleFactor?: number;
 }
 
+import type { CutRange } from "../pipeline/cut-ranges.js";
+
 export interface NormalizedVideoElement extends NormalizedBaseElement {
   type: "video";
   src: string;
@@ -123,6 +132,12 @@ export interface NormalizedVideoElement extends NormalizedBaseElement {
   fit?: MediaFit;
   trimStart?: number;
   trimEnd?: number;
+  /** Ranges to remove from the clip, resolved to seconds. */
+  cuts?: CutRange[];
+  /** Ranges to keep, resolved to seconds. */
+  keep?: CutRange[];
+  /** Playback rate; the element's duration shrinks by this factor. */
+  speed?: number;
   loop?: boolean;
   volume?: number;
   chromaKey?: ChromaKey;

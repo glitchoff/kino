@@ -341,6 +341,16 @@ export interface HtmlElement extends BaseElement {
 export interface VideoElement extends BaseElement {
   type: "video";
   src: string;
+  /** Ranges to remove, in seconds. Picture and sound cut at the same points. */
+  cuts?: [number | string, number | string][];
+  /** Ranges to keep, instead of `cuts`. */
+  keep?: [number | string, number | string][];
+  /**
+   * Playback rate. `2` is twice as fast, `0.5` half speed. Picture **and**
+   * sound are retimed together, and the element's duration shrinks by the
+   * factor. Applies after `cuts`/`keep`.
+   */
+  speed?: number;
 
   // Layout
   width?: number | string;

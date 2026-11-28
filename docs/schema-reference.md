@@ -176,12 +176,57 @@ for green with defaults, or `{ color, similarity, blend, despill }`.
 ### Video
 
 ```typescript
-{ type: "video", src, width?, height?, fit?, trimStart?, trimEnd?, loop?, volume?, chromaKey? }
+{ type: "video", src, width?, height?, fit?, trimStart?, trimEnd?, loop?, volume?, chromaKey?,
+  cuts?, keep? }
 ```
 
 `trimEnd` sets the duration when `duration` is unset, so
 `{ trimStart: 2, trimEnd: 8 }` plays six seconds. `volume` mixes the clip's own
 audio into the output.
+
+#### Removing part of a clip
+
+`cuts` removes ranges from the middle and closes the gap. **Picture and sound
+are cut at the same points**, so a cut clip stays in sync.
+
+```typescript
+// Drop 45s-50s; the clip now runs 50s long, 45s and 50s joined.
+s.video("./clip.mp4", { cuts: [[45, 50]] });
+
+// Several cuts.
+s.video("./clip.mp4", { cuts: [[10, 12], [30, 31]] });
+
+// The same thing stated positively: keep these ranges.
+s.video("./clip.mp4", { keep: [[0, 45], [50, 55]] });
+```
+
+`keep` wins when both are given. Ranges are `[start, end)` in seconds or
+`"mm:ss"` strings; overlapping cuts merge, ranges past the end of the clip are
+clamped, and a cut that removes everything is an error rather than an empty
+video. An open-ended last range runs to the end of the source.
+
+For a single cut at the end of a clip, `trimStart`/`trimEnd` says it more
+simply; `cuts` is for removing something from the middle.
+
+#### Speed
+
+`speed` retimes a clip. `2` is twice as fast, `0.5` is slow motion.
+
+```typescript
+s.video("./clip.mp4", { speed: 2 });    // 6s of source plays in 3s
+s.video("./clip.mp4", { speed: 0.5 });  // 6s of source plays in 12s
+```
+
+- **Picture and sound are retimed together.** The audio is *time-stretched*
+  (`atempo`), not resampled, so a sped-up voice keeps its pitch — it sounds
+  faster, not higher.
+- **The element's duration shrinks by the factor.** 10s at 2× occupies 5s of
+  the timeline. Leave `duration` unset and it is derived; set it and the
+  explicit value wins.
+- `speed` applies **after** `cuts`/`keep`: cut the clip, then retime what is
+  left.
+- Factors outside 0.5–2 are chained internally (`4× = atempo=2,atempo=2`), so
+  any value between 0.01 and 100 works.
 
 ### HTML
 

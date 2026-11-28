@@ -62,10 +62,55 @@ target, not a guarantee — the achieved depth depends on how loud the speech is
 | Audio track field | Description |
 | --- | --- |
 | `src` | File, URL, `yt:` source, or `tts()` spec |
+| `segments` | Several cuts played back to back as one track |
 | `id` | Names the track so another can duck under it |
 | `startTime` / `offset` / `duration` | Position and trim |
 | `volume` / `loop` / `fadeIn` / `fadeOut` | Level and shape |
 | `duck` | Drop under speech |
+
+## Building a track from several cuts
+
+`segments` joins pieces of audio into one track. Each piece takes the same
+`offset`/`duration` trims as a whole track:
+
+```typescript
+audio({
+  segments: [
+    { src: "bed.mp3", offset: "00:30", duration: "00:15" },  // 30s-45s
+    { src: "bed.mp3", offset: "00:50", duration: "00:05" },  // 50s-55s
+  ],
+  volume: 0.5,
+  startTime: 4,
+  duck: true,
+});
+```
+
+The pieces are trimmed and joined, then the track's `volume`, fades, `startTime`
+and `duck` apply to the joined result — so a bed assembled from two cuts is
+still **one track** for ducking and one entry in the mix. Pieces may come from
+different files.
+
+`segments` sits beside `src`; when both are given, `segments` wins.
+
+For video, use `cuts`/`keep` on the element instead — see
+[Composition Reference](./schema-reference.md#removing-part-of-a-clip).
+
+## Speed
+
+`speed` retimes a track. It is **time stretching, not resampling**: duration
+changes, pitch does not. A narrator at 1.5× sounds faster, not higher.
+
+```typescript
+audio({ src: "line.wav", speed: 1.25 });   // shorter, same voice
+audio({ src: "bed.mp3", speed: 0.8 });     // longer, same key
+```
+
+**A speed-changed track is shorter** — 10s at 2× occupies 5s. It applies after
+`segments` are joined and after `offset`/`duration`, so those still describe the
+source. Fade-out timing is computed from the retimed length.
+
+Factors outside 0.5–2 are chained internally, so any value between 0.01 and 100
+works.
 
 ---
 ---

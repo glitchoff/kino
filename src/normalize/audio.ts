@@ -6,9 +6,18 @@ const DEFAULT_DUCK = { amount: 0.3, attack: 0.02, release: 0.4, threshold: 0.02 
 
 /** Strip `duck` from a track: it is resolved later, once every id is known. */
 function normalizeOne(track: AudioTrack): NormalizedAudioTrack {
-  const out: NormalizedAudioTrack = {
-    src:
-      typeof track.src === "string"
+  // `segments` wins over `src`: a track with cuts is defined by its cuts, and
+  // its `src` is the first segment's source so nothing downstream sees a track
+  // without one.
+  const segments = track.segments?.map((s) => ({
+    src: s.src,
+    offset: parseDuration(s.offset),
+    duration: parseDuration(s.duration),
+  }));
+  const source =
+    segments && segments.length > 0
+      ? segments[0].src
+      : typeof track.src === "string"
         ? track.src
         : (() => {
             if (isTtsSpec(track.src)) {
@@ -17,15 +26,20 @@ function normalizeOne(track: AudioTrack): NormalizedAudioTrack {
               );
             }
             return track.src as unknown as string;
-          })(),
+          })();
+
+  const out: NormalizedAudioTrack = {
+    src: source,
     startTime: parseDuration(track.startTime) ?? 0,
     offset: parseDuration(track.offset),
     duration: parseDuration(track.duration),
     volume: parseVolume(track.volume),
+    speed: track.speed,
     loop: track.loop,
     fadeIn: parseDuration(track.fadeIn),
     fadeOut: parseDuration(track.fadeOut),
   };
+  if (segments && segments.length > 0) out.segments = segments;
   if (track.id !== undefined) out.id = track.id;
   return out;
 }

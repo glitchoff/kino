@@ -1,5 +1,6 @@
 import type { NormalizedAudioTrack } from "../types/index.js";
 import { parseDuration, parseVolume } from "../normalize/unit-parser.js";
+import { atempoChain, retimedDuration } from "./speed.js";
 
 /**
  * Build the per-track audio filters and the final mix.
@@ -38,6 +39,13 @@ export function buildAudioMix(
 
   const padFor = (i: number) => keepPad.get(i) ?? `[a_track_${i}]`;
 
+  /** Length of a multi-segment track, for its fade-out. */
+  const keptLength = audioTracks.reduce((max, t) => {
+    if (!t.segments) return max;
+    const sum = t.segments.reduce((s, seg) => s + (seg.duration ?? 0), 0);
+    return Math.max(max, sum);
+  }, totalDuration);
+
   /** Trim, volume, fades and the delay that positions the track. */
   const buildChain = (track: NormalizedAudioTrack): string[] => {
     const afs: string[] = [];
@@ -53,6 +61,11 @@ export function buildAudioMix(
       const trimEnd = duration !== undefined ? trimStart + duration : totalDuration;
       afs.push(`atrim=${trimStart}:${trimEnd}`, `asetpts=PTS-STARTPTS`);
     }
+    // Time stretching, not resampling: a sped-up track keeps its pitch.
+    // Applied after the trim, so `offset`/`duration` still describe the source.
+    if (track.speed !== undefined && track.speed !== 1) {
+      afs.push(...atempoChain(track.speed));
+    }
     if (volume !== undefined && volume !== 1.0) {
       afs.push(`volume=${volume}`);
     }
@@ -60,7 +73,7 @@ export function buildAudioMix(
       afs.push(`afade=t=in:ss=0:d=${fadeIn}`);
     }
     if (fadeOut) {
-      const clipLen = duration ?? totalDuration;
+      const clipLen = duration !== undefined ? retimedDuration(duration, track.speed ?? 1) : totalDuration;
       const fadeStart = Math.max(0, clipLen - fadeOut);
       afs.push(`afade=t=out:st=${fadeStart}:d=${fadeOut}`);
     }
@@ -76,8 +89,48 @@ export function buildAudioMix(
     if (done.has(i)) return padFor(i);
     const track = audioTracks[i];
     const aIdx = audioInputIndices[i];
-    const afs = buildChain(track);
     const outPad = `[a_track_${i}]`;
+
+    // A track built from several cuts: trim each piece, join them, then run the
+    // track's own volume/fades/delay over the joined result. Input indices are
+    // laid out as aIdx, aIdx+1, ... — the compiler allocates one per segment.
+    if (track.segments && track.segments.length > 1) {
+      const pieces: string[] = [];
+      track.segments.forEach((seg, n) => {
+        const pad = `[a_seg_${i}_${n}]`;
+        const start = seg.offset ?? 0;
+        const end = seg.duration !== undefined ? start + seg.duration : undefined;
+        filterComplex.push(
+          `[${aIdx + n}:a]atrim=start=${start}${end !== undefined ? `:end=${end}` : ""},asetpts=PTS-STARTPTS${pad}`
+        );
+        pieces.push(pad);
+      });
+      const joined = `[a_join_${i}]`;
+      filterComplex.push(`${pieces.join("")}concat=n=${pieces.length}:v=0:a=1${joined}`);
+
+      // The per-track chain, minus the atrim it would have applied to a single
+      // source: the cuts already decided what plays.
+      const afs: string[] = [];
+      const volume = parseVolume(track.volume);
+      const fadeIn = parseDuration(track.fadeIn);
+      const fadeOut = parseDuration(track.fadeOut);
+      const startTime = parseDuration(track.startTime) ?? 0;
+      if (volume !== undefined && volume !== 1.0) afs.push(`volume=${volume}`);
+      if (fadeIn) afs.push(`afade=t=in:ss=0:d=${fadeIn}`);
+      if (fadeOut) {
+        const clipLen = track.duration ?? keptLength;
+        afs.push(`afade=t=out:st=${Math.max(0, clipLen - fadeOut)}:d=${fadeOut}`);
+      }
+      if (startTime) {
+        const delayMs = Math.round(startTime * 1000);
+        afs.push(`adelay=${delayMs}|${delayMs}`);
+      }
+      filterComplex.push(`${joined}${afs.length > 0 ? afs.join(",") : "anull"}${outPad}`);
+      done.add(i);
+      return outPad;
+    }
+
+    const afs = buildChain(track);
     filterComplex.push(`[${aIdx}:a]${afs.length > 0 ? afs.join(",") : "anull"}${outPad}`);
     done.add(i);
     return outPad;
