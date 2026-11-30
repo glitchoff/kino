@@ -18,6 +18,7 @@
   },
   "files": [
     "dist",
+    "docs",
     "assets",
     "scripts",
     "bin"
@@ -37,6 +38,8 @@
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:heavy": "vitest run --config vitest.heavy.config.ts",
+    "test:all": "vitest run && vitest run --config vitest.heavy.config.ts",
     "postinstall": "node scripts/install-ffmpeg.mjs",
     "test:dist": "tsup && vitest run --config vitest.dist.config.ts"
   },

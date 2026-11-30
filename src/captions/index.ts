@@ -1,4 +1,5 @@
-﻿/**
+import { cacheRoot } from "../pipeline/scratch.js";
+/**
  * Word-level captions from a measured line of speech.
  *
  * The text is already known â€” it is the `s.say()` line â€” so this never needs
@@ -38,6 +39,7 @@ import { estimateTextWidth } from "../normalize/element.js";
 import { getFFmpegBinaryPath } from "../encoder/probe.js";
 import { parsePixels } from "../normalize/unit-parser.js";
 import { escapeFFmpegStr } from "../pipeline/position.js";
+import { defaultFontPath } from "../pipeline/compile.js";
 import type { ImageElement, TextElement, CaptionWord } from "../types/elements.js";
 import { CAPTION_PRESETS, isCaptionPresetName, resolveCaptionPreset } from "./presets.js";
 
@@ -220,7 +222,7 @@ export function evenTimings(text: string, duration: number): WordTiming[] {
 
 /** Where the aligner's ONNX model is cached, mirroring the Piper voice cache. */
 export function defaultCaptionCacheDir(): string {
-  return join(homedir(), ".cache", "kino", "captions");
+  return join(cacheRoot(), "captions");
 }
 
 /**
@@ -897,7 +899,14 @@ export async function captionImages(
   // (`C:\â€¦`) splits the argument and ffmpeg then sees a bare `text`, failing
   // with "Both text and text file provided". Escape every path that reaches a
   // `drawtext` option.
-  const font = options.fontFile ? `:fontfile='${escapeFFmpegStr(options.fontFile)}'` : "";
+  // A `drawtext` with no `fontfile` asks fontconfig for a default. On a host
+  // without a fontconfig setup — Windows, a slim Linux container — ffmpeg does
+  // not fall back gracefully: it crashes with an access violation
+  // (0xC0000005), and the caller sees a misleading "Cannot read file
+  // '<textfile>'" because the text file is fine and the process died. Use the
+  // bundled font so the call is host-independent.
+  const fontPath = options.fontFile ?? defaultFontPath();
+  const font = fontPath ? `:fontfile='${escapeFFmpegStr(fontPath)}'` : "";
   const out: ImageElement[] = [];
   let probeCount = 0;
 

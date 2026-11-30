@@ -133,6 +133,18 @@ const DEFAULT_FONT_PATH = (() => {
 })();
 
 /**
+ * The bundled font, or undefined when the build has no `assets/` copy.
+ *
+ * Exported because `captionImages` needs the same fallback: a `drawtext`
+ * without `fontfile` asks fontconfig for a default, and a host without a
+ * fontconfig setup (Windows, minimal Linux containers) makes ffmpeg **crash**
+ * with an access violation rather than return an error. See `captions/index.ts`.
+ */
+export function defaultFontPath(): string | undefined {
+  return DEFAULT_FONT_PATH;
+}
+
+/**
  * Re-expresses an element's geometry in preview space.
  *
  * A preview composites on a smaller frame, so an element's `width`, `height`,

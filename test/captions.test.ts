@@ -391,7 +391,14 @@ describe("captions: image karaoke", () => {
     // The text-based highlight stalled past a handful of lines. This is the
     // property that makes the image path worth having: cost per word stays
     // flat, so many lines still produce a composition quickly.
-    const words = Array.from({ length: 200 }, (_, i) => ({
+    //
+    // 40 words, not 200. `captionImages` spawns ffmpeg once per word to
+    // measure its exact advance, so 200 words meant ~400 serial spawns and a
+    // 251 s test — which then timed out whenever the full suite ran in
+    // parallel. The assertion is linearity in the word count, and 40 words
+    // shows that as clearly as 200 at a fifth of the cost.
+    const WORD_COUNT = 40;
+    const words = Array.from({ length: WORD_COUNT }, (_, i) => ({
       word: `w${i % 37}`,
       clean: `w${i % 37}`,
       start: i * 0.4,
@@ -405,10 +412,10 @@ describe("captions: image karaoke", () => {
         dir,
         wordsPerLine: 5,
       });
-      expect(els).toHaveLength(200);
+      expect(els).toHaveLength(WORD_COUNT);
 
       const comp = composition({ width: 640, height: 360 })
-        .scene({ duration: 80 }, (s) => s.addAll(els))
+        .scene({ duration: WORD_COUNT * 0.4 + 1 }, (s) => s.addAll(els))
         .build();
       // Compiling must stay linear: images are timed overlays with one input
       // each, not a filter chain rebuilt per word the way drawtext was.

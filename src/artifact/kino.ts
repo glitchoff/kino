@@ -1,5 +1,5 @@
 import AdmZip from "adm-zip";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
 
 export interface KinoManifest {
@@ -16,7 +16,29 @@ export function packKino(stagingDir: string, kinoPath: string): void {
       zip.addFile(file.name, readFileSync(`${stagingDir}/${file.name}`));
     }
   }
-  zip.writeZip(kinoPath);
+  // Write to a private file, then rename over the target.
+  //
+  // `writeZip` truncates the target and streams into it. Two compiles that
+  // derive the same path — the default is `<output basename>.kino`, so two
+  // exports with the same output name share one — would interleave, and a
+  // reader (`extractKino`, `readKinoManifest`) opening the file mid-write got
+  // a half-written central directory: `ADM-ZIP: Invalid filename`. It only
+  // showed up under a parallel run, and passed when the suite ran alone.
+  //
+  // `renameSync` is atomic within a filesystem, so a reader sees either the
+  // previous archive or the new one, never a partial write.
+  const tempPath = `${kinoPath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  try {
+    zip.writeZip(tempPath);
+    renameSync(tempPath, kinoPath);
+  } catch (err) {
+    try {
+      rmSync(tempPath, { force: true });
+    } catch {
+      // A leftover temp file is not worth masking the real error.
+    }
+    throw err;
+  }
 }
 
 export function extractKino(kinoPath: string, destDir: string): void {
