@@ -278,7 +278,10 @@ describe("Kino Flexible Units & Pythonic Agent Compatibility", () => {
           },
         ],
       };
-      const result = compile(comp, { output: "test-out.mp4" });
+      // A unique output name: `timeline.test.ts` compiles to `test-out.mp4` too,
+      // and both files run in parallel. Two writers of one `.kino` path race on
+      // the atomic rename and one dies with `EPERM`.
+      const result = compile(comp, { output: "test-out-units.mp4" });
       expect(result.filtergraph).toContain("(0)+((h*(10/100)))");
       expect(result.filtergraph).toContain("(0)+((main_w*(5/100)))");
       expect(result.filtergraph).toContain("main_h-overlay_h)+((main_h*(-10/100)))");

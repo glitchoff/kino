@@ -223,6 +223,11 @@ export interface ElementOptions {
   blend?: BlendMode;
   /** Limit where the element is visible. */
   mask?: ElementMask;
+  /**
+   * Blur this element's own layer. A number is the Gaussian radius in pixels;
+   * `{ sigma, layers }` repeats the filter for a heavier blur at lower cost.
+   */
+  blur?: number | { sigma?: number; layers?: number };
   /** Sub-frame samples (number) or `{ samples, shutter }`. Off by default. */
   motionBlur?: number | { samples?: number; shutter?: number };
   /**
@@ -307,6 +312,7 @@ function baseFrom(options: ElementOptions): Record<string, unknown> {
   if (options.grade !== undefined) out.grade = options.grade;
   if (options.blend !== undefined) out.blend = options.blend;
   if (options.mask !== undefined) out.mask = options.mask;
+  if (options.blur !== undefined) out.blur = options.blur;
   if (options.motionBlur !== undefined) out.motionBlur = options.motionBlur;
   if (options.transition !== undefined) out.transition = options.transition;
   if (options.transitionTo !== undefined) out.transitionTo = options.transitionTo;

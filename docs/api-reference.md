@@ -262,6 +262,25 @@ a neutral grade emits no filter.
 `buildColorFilter(grade, stageAsset?)`, `buildCurvesFilter(curves)` and
 `curvePointsExpression(points)` are exported for building graphs by hand.
 
+### Blur
+
+`BaseElement.blur` — a Gaussian radius in pixels, or `{ sigma, layers }` to
+chain passes instead of raising the radius.
+
+```typescript
+s.image("./page.png", { width: 1400, blur: 30 });
+s.image("./page.png", { width: 1400, blur: { sigma: 2, layers: 3 } });
+```
+
+Emitted as `gblur=sigma=N`, chained after the scale filter so the radius is in
+drawn pixels, and before any chroma key. A blurred element is forced onto the
+RGBA path: on an opaque layer `gblur` softens the element's edges into a black
+rectangle rather than into transparency.
+
+`resolveBlur(value)` and `buildBlurFilter(blur)` are exported for callers that
+need the same normalisation. Preview renders skip the filter — the frame is
+smaller, so the same sigma would read as a heavier blur.
+
 ### Motion blur
 
 `BaseElement.motionBlur` — a sample count, or `{ samples, shutter }` where

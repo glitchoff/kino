@@ -204,6 +204,19 @@ const FEATURE_PREVIEWS = [
         .build(),
   },
   {
+    name: "feature-blur",
+    build: (k) =>
+      k
+        .composition({ width: WIDTH, height: HEIGHT, fps: FPS })
+        .scene({ duration: 2, background: BG_A }, (s) => {
+          // A blurred backdrop behind a sharp block: the per-element point is
+          // that blurring one layer leaves its neighbours untouched.
+          s.add(k.rect({ width: WIDTH * 2, height: HEIGHT * 2, x: -WIDTH / 2, y: -HEIGHT / 2, fill: "#38bdf8", blur: 40 }));
+          s.add(k.rect({ width: 160, height: 160, x: WIDTH / 2 - 80, y: HEIGHT / 2 - 80, fill: "#fbbf24" }));
+        })
+        .build(),
+  },
+  {
     name: "feature-motion-blur",
     build: (k) =>
       k

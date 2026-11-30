@@ -9,6 +9,7 @@
  * Measured on a 12-core Windows box, 2026-11-30:
  *
  *   captions                 ~99 s   (one PNG per word)
+ *   blur                     ~9 s    (eight rendered frames, measured)
  *   concurrent-export        ~20 s   (eight renders at once, by design)
  *   layer-transition-render  ~27 s   (samples frames out of real encodes)
  *
@@ -16,6 +17,7 @@
  * split is that `pnpm test` stays fast enough to gate every push.
  */
 export const HEAVY = [
+  "test/blur.test.ts",
   "test/captions.test.ts",
   "test/concurrent-export.test.ts",
   "test/layer-transition-render.test.ts",

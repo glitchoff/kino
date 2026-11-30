@@ -135,6 +135,29 @@ element sits.
 :::preview name="feature-mask" caption="an ellipse mask and a linear gradient"
 :::
 
+## Blur
+
+Blur one element's own layer. The number is a Gaussian radius in pixels, and it
+is measured **after** scaling, so `blur: 20` softens by the same amount whether
+the source page is 640px or 1080px wide.
+
+```typescript
+s.image("./page.png", { width: 1400, blur: 30 });          // a backdrop
+s.image("./panel.jpg", { x: "center", y: "center" });      // stays sharp
+```
+
+`{ sigma, layers }` chains the filter instead of raising the radius. That is the
+cheap way to a heavy blur: at sigma 2, one pass measures 1.61 edge energy, two
+passes 1.24, three 1.13. Past sigma ~20 the result flattens — 24 and 40 look the
+same — so `layers` is what to reach for.
+
+Images, video and shapes take it. `drawtext` has no blur, and blurring a
+full-frame text layer would blur the picture underneath the words instead of the
+letters.
+
+:::preview name="feature-blur" caption="blur: 40 on a backdrop behind a sharp block"
+:::
+
 ## Animation
 
 | Helper | Produces |

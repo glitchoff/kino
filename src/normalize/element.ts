@@ -176,6 +176,7 @@ export function normalizeElement(elem: any, options: NormalizeElementOptions = {
     ...(elem.id !== undefined ? { id: elem.id } : {}),
     ...(elem.blend ? { blend: elem.blend } : {}),
     ...(elem.mask ? { mask: { ...elem.mask } } : {}),
+    ...(elem.blur !== undefined ? { blur: elem.blur } : {}),
     ...(elem.motionBlur !== undefined ? { motionBlur: elem.motionBlur } : {}),
     ...(elem.transition !== undefined ? { transition: elem.transition } : {}),
     ...(elem.transitionTo !== undefined ? { transitionTo: elem.transitionTo } : {}),

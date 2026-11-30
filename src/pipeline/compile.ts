@@ -17,6 +17,7 @@ import { escapeFFmpegStr } from "./position.js";
 import { buildMediaScaleFilter, applyMediaOverlay, buildChromaKeyFilter, setZoomMode, resolveZoomMode } from "./elements/media.js";
 import { applyBlendAndMask, needsBlendPass, hasMask } from "./elements/blend.js";
 import { buildMotionBlurLayer, resolveMotionBlur } from "./elements/motion-blur.js";
+import { buildBlurFilter, resolveBlur } from "./elements/blur.js";
 import { resolveLayerTransition, layerFadeExpression, layerTransitionFilters, isIdentityFade, resolveHandover, handoverOffset, handoverAlpha, PAIRABLE_TYPES } from "./elements/transition.js";
 import type { HandoverHalf } from "./elements/transition.js";
 
@@ -513,18 +514,29 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
           const colorFilter = isNeutralColor((elem as { grade?: ColorAdjust }).grade)
             ? ""
             : buildColorFilter((elem as { grade?: ColorAdjust }).grade, stageAsset);
+          // Blur is a per-element pixel filter like `grade`, so it chains in the
+          // same place: after scaling (so `sigma` is in drawn pixels) and before
+          // any chroma key. A preview renders a smaller frame, so the same sigma
+          // would be a heavier blur relative to the picture; it is skipped there
+          // rather than scaled, because a preview is a guide, not the output.
+          const elemBlur = resolveBlur((elem as { blur?: number | { sigma?: number; layers?: number } }).blur);
+          const blurFilter = elemBlur && pw === width ? buildBlurFilter(elemBlur) : "";
           const scaleFilter =
             buildMediaScaleFilter({
               ...previewMedia,
               cuda: useScaleCuda,
               preserveAlpha: elem.type === "shape" || undefined,
-            }) + (colorFilter ? `,${colorFilter}` : "");
+            }) +
+            (colorFilter ? `,${colorFilter}` : "") +
+            (blurFilter ? `,${blurFilter}` : "");
           const ax = buildAnimationExpressions(previewMedia, "t");
           // RGBA from the scale filter onward; never re-format to yuv420p or the
           // alpha is dropped. Shapes need this without a chroma key, so the two
-          // concerns are separate.
+          // concerns are separate. A blurred element needs it too: `gblur` on an
+          // opaque layer blurs the element's edges into a black rectangle rather
+          // than into transparency.
           const keyed = (media as { chromaKey?: unknown }).chromaKey !== undefined;
-          const needsAlpha = keyed || elem.type === "shape";
+          const needsAlpha = keyed || elem.type === "shape" || !!blurFilter;
           const keyFilter = keyed
             ? `,${buildChromaKeyFilter((media as { chromaKey: ChromaKey }).chromaKey)}`
             : "";

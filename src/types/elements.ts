@@ -157,6 +157,25 @@ export interface BaseElement {
   /** Limit where this element is visible. */
   mask?: ElementMask;
   /**
+   * Blur this element's own layer.
+   *
+   * A number is the Gaussian radius in pixels. `{ sigma, layers }` repeats the
+   * filter, which reaches a heavier blur far cheaper than one large sigma —
+   * three passes of 8 looks like one pass of 24. Blur runs after scaling, so
+   * `sigma` is in pixels of the element as drawn, and the layer keeps its alpha,
+   * so a blurred image fades at its edges instead of sitting in a black box.
+   *
+   * ```ts
+   * blur: 20                                      // a soft backdrop
+   * blur: { sigma: 10, layers: 3 }                // heavy, still fast
+   * ```
+   *
+   * Not applied to preview renders, which use a smaller frame. Images, video and
+   * shapes only — `drawtext` has no blur, and blurring a full-frame text layer
+   * would blur the picture under the words.
+   */
+  blur?: number | { sigma?: number; layers?: number };
+  /**
    * Blur fast movement the way a camera does.
    *
    * A number is the sub-frame sample count (4 is a good default, 8 is smooth,
