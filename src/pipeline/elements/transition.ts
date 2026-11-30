@@ -566,9 +566,9 @@ export function handoverOffset(half: HandoverHalf, side: "out" | "in"): string |
   // out: 0 -> extent (leaves);  in: extent -> 0 (arrives).
   //
   // Easing is applied to the SHARED progress, not to each side, so the pair
-  // stays locked. `easeOut` decelerates, which is what the reference does: its
-  // panel travelled 45% -> 55% -> 60% -> 62%, each step smaller. A linear ramp
-  // measured a flat 120px per frame, which reads as mechanical.
+  // stays locked. `easeOut` decelerates — each step smaller than the last,
+  // which is what makes a slide read as settling rather than sliding. A linear
+  // ramp measured a flat 120px per frame and reads as mechanical.
   const eased = `(1-(1-${p})*(1-${p}))`;
   const e = side === "in" ? `(1-${eased})` : `(${eased})`;
   const sign = side === "in" ? d.from : -d.from;

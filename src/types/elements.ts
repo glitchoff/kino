@@ -209,7 +209,7 @@ export interface LayerHandover {
   /** The `id` of the layer this one hands over to. */
   id: string;
   type: KinoTransitionType;
-  /** Seconds. Default 0.2 — the reference Short's slide runs about six frames. */
+  /** Seconds. Default 0.2 — about six frames at 30 fps. */
   duration?: number | string;
 }
 

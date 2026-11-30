@@ -96,6 +96,24 @@ is set separately (`in` / `out`), and a bare string sets both. `anchor: "scene"`
 measures the ramps from the scene rather than the element's own window. See
 [look.md](./look.md#layer-transitions) for how each one reads.
 
+### Paired handovers
+
+`transition` moves one layer against its backdrop. To make two layers replace
+each other as a single motion, give the outgoing one a `transitionTo` naming the
+incoming layer by `id`:
+
+```typescript
+s.image("./a.jpg", { id: "shot1", duration: 2,
+                     transitionTo: { id: "shot2", type: "slideLeft", duration: 0.2 } });
+s.image("./b.jpg", { id: "shot2", startAt: 1.8 });
+```
+
+The move runs over the last `duration` seconds of the outgoing layer's window.
+Both layers share one clock and one easing, so their displacements always sum to
+one frame extent — the frame is covered throughout, with no gap and no backdrop
+showing through. Only the four slides pair. See
+[look.md](./look.md#paired-transitions).
+
 ### Audio tracks
 
 ```typescript
