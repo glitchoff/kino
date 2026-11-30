@@ -17,7 +17,64 @@ import { escapeFFmpegStr } from "./position.js";
 import { buildMediaScaleFilter, applyMediaOverlay, buildChromaKeyFilter, setZoomMode, resolveZoomMode } from "./elements/media.js";
 import { applyBlendAndMask, needsBlendPass, hasMask } from "./elements/blend.js";
 import { buildMotionBlurLayer, resolveMotionBlur } from "./elements/motion-blur.js";
-import { resolveLayerTransition, layerFadeExpression, layerTransitionFilters, isIdentityFade } from "./elements/transition.js";
+import { resolveLayerTransition, layerFadeExpression, layerTransitionFilters, isIdentityFade, resolveHandover, handoverOffset, handoverAlpha, PAIRABLE_TYPES } from "./elements/transition.js";
+import type { HandoverHalf } from "./elements/transition.js";
+
+/**
+ * Resolve every `transitionTo` link in a scene.
+ *
+ * An element can take part in TWO handovers — arriving as one link's target and
+ * leaving on its own — so each side is accumulated separately. Storing one half
+ * per element made the second link overwrite the first, which put the incoming
+ * layer at a full-width offset for the whole shot before its own handover (it
+ * sat off-screen and then slid in at the wrong time).
+ */
+function resolveSceneHandovers(
+  elements: any[],
+  sceneDur: number
+): Map<object, { in?: HandoverHalf; out?: HandoverHalf }> {
+  const map = new Map<object, { in?: HandoverHalf; out?: HandoverHalf }>();
+  if (!elements.some((e) => e?.transitionTo)) return map;
+
+  const byId = new Map<string, any>();
+  for (const e of elements) if (e?.id) byId.set(String(e.id), e);
+
+  const slot = (el: object) => {
+    let s = map.get(el);
+    if (!s) {
+      s = {};
+      map.set(el, s);
+    }
+    return s;
+  };
+
+  for (const e of elements) {
+    const link = e?.transitionTo;
+    if (!link) continue;
+    if (!PAIRABLE_TYPES.has(link.type)) {
+      console.warn(
+        `[kino] transitionTo: "${link.type}" cannot pair two layers; only slideLeft/Right/Up/Down can. Skipped.`
+      );
+      continue;
+    }
+    const target = byId.get(String(link.id));
+    if (!target) {
+      console.warn(`[kino] transitionTo on "${e.id ?? "(no id)"}" names "${link.id}", which is not in this scene. Skipped.`);
+      continue;
+    }
+    const start = parseDuration(e.startAt) ?? 0;
+    const dur = parseDuration(e.duration);
+    const end = dur !== undefined ? start + dur : sceneDur;
+    const pair = resolveHandover(link, start, end);
+    if (!pair) {
+      console.warn(`[kino] transitionTo on "${e.id ?? "(no id)"}" has no time to run in. Skipped.`);
+      continue;
+    }
+    slot(e).out = pair.outgoing;
+    slot(target).in = pair.incoming;
+  }
+  return map;
+}
 import type { ChromaKey } from "./elements/media.js";
 import type { ColorAdjust } from "../types/elements.js";
 import { renderHtmlBatchSync } from "./elements/html.js";
@@ -382,6 +439,13 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
         })
         .map(({ elem }) => elem);
 
+      // Paired handovers (`transitionTo`) are resolved once per scene, before
+      // the element loop, because each side needs the *other* layer's window to
+      // share one clock. Resolving them per element is what a plain `transition`
+      // does, and it is why an outgoing panel currently sits still while the
+      // incoming one slides over it.
+      const handovers = resolveSceneHandovers(sceneElems, sceneDur);
+
       for (const elem of sceneElems) {
         const elemIdx = ++globalElemIdx;
         const isImage = elem.type === "image" || elem.type === "html" || elem.type === "shape";
@@ -575,6 +639,7 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
           // keeps a blend/mask layer on the full-frame canvas path, because the
           // ramp has to run where the element sits, not on the raw input.
           const layerTransition = resolveLayerTransition(elemBlend.transition);
+          const ho = handovers.get(elem as unknown as object);
           if (layerTransition) {
             const startVal = parseDuration((elem as { startAt?: string | number }).startAt) ?? 0;
             const elemDur = parseDuration((elem as { duration?: string | number }).duration);
@@ -609,6 +674,26 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
           // Computed *after* the transition folds into `ax.opacity`: a layer
           // with only a transition and no `animation` still has to take the
           // animated path, or the ramp is never emitted.
+          if (ho) {
+            // A paired handover overrides the layer's own transition: the two
+            // layers share one clock and one easing, and the offset is measured
+            // in frame widths so a narrow panel and a wide one travel together.
+            // An element can carry BOTH ends, on DIFFERENT axes — it can arrive
+            // on a vertical slide and leave on a horizontal one — so each half
+            // is applied to its own axis. Folding them into one axis put the
+            // horizontal offset on `y` and the vertical handover jumped 1073px.
+            const apply = (half: HandoverHalf, side: "in" | "out") => {
+              const off = handoverOffset(half, side);
+              if (!off) return;
+              const axis = half.type === "slideLeft" || half.type === "slideRight" ? "x" : "y";
+              if (axis === "x") ax.tx = ax.tx ? `(${ax.tx})+(${off})` : `(${off})`;
+              else ax.ty = ax.ty ? `(${ax.ty})+(${off})` : `(${off})`;
+            };
+            if (ho.in) apply(ho.in, "in");
+            if (ho.out) apply(ho.out, "out");
+            const a = ho.out ? handoverAlpha(ho.out, "out") : handoverAlpha(ho.in!, "in");
+            ax.opacity = ax.opacity ? `(${ax.opacity})*(${a})` : a;
+          }
           const hasAnimation = !!(ax.opacity || ax.tx || ax.ty || ax.scale || ax.shade);
           if (blur) {
             // Sample the element's transform across the shutter, average, then

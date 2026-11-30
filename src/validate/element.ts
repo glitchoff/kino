@@ -278,6 +278,33 @@ function validateElementTransition(
   }
 }
 
+const PAIRABLE = new Set(["slideLeft", "slideRight", "slideUp", "slideDown"]);
+
+/**
+ * A `transitionTo` link. Validated strictly because a bad link renders as a
+ * plain hard cut with no error at all — the failure mode this feature was
+ * written to remove.
+ */
+function validateHandover(link: unknown, elemPath: string, issues: ValidationIssue[]): void {
+  const path = `${elemPath}.transitionTo`;
+  if (!isObject(link)) {
+    issues.push({ path, message: "Expected { id, type, duration? }" });
+    return;
+  }
+  if (typeof link.id !== "string" || !link.id.trim()) {
+    issues.push({ path: `${path}.id`, message: "Expected the id of the layer to hand over to" });
+  }
+  if (typeof link.type !== "string" || !PAIRABLE.has(link.type)) {
+    issues.push({
+      path: `${path}.type`,
+      message: `Only slides can pair two layers. Expected one of: ${[...PAIRABLE].join(", ")}`,
+    });
+  }
+  if (link.duration !== undefined && !isFlexiblePositiveNumber(link.duration)) {
+    issues.push({ path: `${path}.duration`, message: `Expected a positive number or valid duration, received ${link.duration}` });
+  }
+}
+
 function validateBlend(
   blend: unknown,
   elemPath: string,
@@ -565,6 +592,9 @@ export function validateElement(
   }
   if (elem.transition !== undefined) {
     validateElementTransition(elem.transition, elemPath, issues);
+  }
+  if (elem.transitionTo !== undefined) {
+    validateHandover(elem.transitionTo, elemPath, issues);
   }
 
   if (elem.animation !== undefined) {

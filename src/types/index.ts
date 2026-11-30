@@ -36,6 +36,7 @@ export type {
   LayerTransitionEnd,
   LayerTransition,
   ElementTransitionInput,
+  LayerHandover,
 } from "./elements.js";
 
 // Templates

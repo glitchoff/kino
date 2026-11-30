@@ -170,10 +170,15 @@ export function normalizeElement(elem: any, options: NormalizeElementOptions = {
   // Blend and mask are passed through untouched; the compiler owns their
   // meaning, and validation rejects unknown modes before this point.
   const compositing = {
+    // `id` names the layer so another one can reference it — `transitionTo`
+    // looks its target up by id. Dropping it here made every handover fail its
+    // lookup, because by compile time no layer had a name.
+    ...(elem.id !== undefined ? { id: elem.id } : {}),
     ...(elem.blend ? { blend: elem.blend } : {}),
     ...(elem.mask ? { mask: { ...elem.mask } } : {}),
     ...(elem.motionBlur !== undefined ? { motionBlur: elem.motionBlur } : {}),
     ...(elem.transition !== undefined ? { transition: elem.transition } : {}),
+    ...(elem.transitionTo !== undefined ? { transitionTo: elem.transitionTo } : {}),
   };
 
   const rawWidth = parsePixels(elem.width, canvasWidth);

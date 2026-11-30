@@ -1,4 +1,4 @@
-import type { KinoTransitionType, LayerTransition, LayerTransitionDirection, LayerTransitionEnd } from "../../types/index.js";
+import type { KinoTransitionType, LayerTransition, LayerTransitionDirection, LayerTransitionEnd, LayerHandover } from "../../types/index.js";
 import { parseDuration } from "../../normalize/unit-parser.js";
 import { easingExpression } from "../../animation/expressions.js";
 
@@ -478,4 +478,123 @@ export function layerTransitionFilters(
 /** True when a transition moves the layer rather than only changing its alpha. */
 export function hasGeometry(t: ResolvedLayerTransition): boolean {
   return [t.in?.type, t.out?.type].some((type) => !!type && !!directionOf(type));
+}
+
+// ---------------------------------------------------------------------------
+// Paired transitions (`transitionTo`)
+// ---------------------------------------------------------------------------
+
+/** Slides are the only types that pair: one motion carries both layers. */
+export const PAIRABLE_TYPES: ReadonlySet<string> = new Set([
+  "slideLeft", "slideRight", "slideUp", "slideDown",
+]);
+
+/** What one layer needs to know to take part in a handover. */
+export interface HandoverHalf {
+  /** The type to run on this layer. */
+  type: KinoTransitionType;
+  duration: number;
+  /** Absolute scene seconds the move starts and ends. */
+  from: number;
+  to: number;
+  /**
+   * How far this layer travels, as an ffmpeg expression. Paired slides travel
+   * one **frame** extent, not one layer extent, so a narrow panel and a wide
+   * one move together instead of at different speeds.
+   */
+  extent: string;
+}
+
+/** The resolved pair, as the compiler applies it. */
+export interface ResolvedHandover {
+  outgoing: HandoverHalf;
+  incoming: HandoverHalf;
+}
+
+/**
+ * Resolve a `transitionTo` link into the two halves each layer needs.
+ *
+ * The handover is measured from the **outgoing** layer's window: the move runs
+ * over its last `duration` seconds, and the incoming layer is expected to start
+ * at that moment. Keeping one clock for both is the whole point — two layers
+ * each animating on their own window is what a per-layer transition already
+ * does, and it is why an outgoing panel currently just sits there while the
+ * incoming one slides over it.
+ *
+ * The extent is the frame size (`W`/`H` in the overlay's own expressions), so
+ * both layers cross the same distance in the same time.
+ */
+export function resolveHandover(
+  link: LayerHandover,
+  outgoingStart: number,
+  outgoingEnd: number
+): ResolvedHandover | undefined {
+  const type = PAIRABLE_TYPES.has(link.type) ? link.type : undefined;
+  if (!type) return undefined;
+  const duration = parseDuration(link.duration) ?? 0.2;
+  if (!(duration > 0)) return undefined;
+  const axis = directionOf(type)!.axis;
+  const to = outgoingEnd;
+  const from = Math.max(outgoingStart, to - duration);
+  if (!(to > from)) return undefined;
+  const extent = axis === "x" ? "W" : "H";
+  return {
+    outgoing: { type, duration: to - from, from, to, extent },
+    incoming: { type, duration: to - from, from, to, extent },
+  };
+}
+
+/**
+ * The offset expression for one half of a handover.
+ *
+ * The outgoing layer travels *away* from the direction the incoming one comes
+ * from, so the two form one continuous move across the frame. Both use the same
+ * eased progress, so they stay locked together for the whole move.
+ */
+export function handoverOffset(half: HandoverHalf, side: "out" | "in"): string | undefined {
+  const d = directionOf(half.type);
+  if (!d) return undefined;
+  // ONE linear ramp for both sides, then one shared easing applied to it.
+  //
+  // `progress` returns an ALREADY-EASED value, so it must not be used as the
+  // out-end displacement: `easeOut` there gave `1-(1-p)^3`, which is 1 at p=0
+  // and 0 at p=1 — the outgoing panel started at its full offset and jumped
+  // back (measured 342px on frame one, then static).
+  const p = progress(half.from, half.to, "linear", "t");
+  // A handover is ONE motion: the two displacements always sum to one frame
+  // extent, so the pair covers the frame at every instant with no gap.
+  // out: 0 -> extent (leaves);  in: extent -> 0 (arrives).
+  //
+  // Easing is applied to the SHARED progress, not to each side, so the pair
+  // stays locked. `easeOut` decelerates, which is what the reference does: its
+  // panel travelled 45% -> 55% -> 60% -> 62%, each step smaller. A linear ramp
+  // measured a flat 120px per frame, which reads as mechanical.
+  const eased = `(1-(1-${p})*(1-${p}))`;
+  const e = side === "in" ? `(1-${eased})` : `(${eased})`;
+  const sign = side === "in" ? d.from : -d.from;
+  return `((${half.extent})*${sign}*${e})`;
+}
+
+/**
+ * The alpha for one half of a handover.
+ *
+ * Unlike a per-layer slide, the pair stays fully opaque for the whole move: the
+ * outgoing layer is leaving the frame, not fading, and fading both would let the
+ * backdrop show through mid-slide. Only the very end is cut, so a rounding error
+ * does not leave a transparent layer enabled.
+ */
+export function handoverAlpha(half: HandoverHalf, side: "out" | "in"): string {
+  if (side === "out") {
+    // The outgoing layer stays fully opaque for the whole move. A plain layer
+    // `slide*` also fades its out end, and measured on a two-panel handover that
+    // produced a frame at 0.00 mean luma — both panels translucent at the
+    // meeting point, black showing through. A panel leaving the frame is not
+    // fading; it is travelling off it.
+    return `if(lt(t,${half.to.toFixed(4)}),1,0)`;
+  }
+  // The incoming layer is hidden until its own ramp begins, then opaque. Without
+  // the lower bound it was visible from the start of its window at a full-width
+  // offset, which is off-frame — the panel then appeared to "slide in" at
+  // whatever moment its offset happened to pass the edge.
+  return `if(lt(t,${half.from.toFixed(4)}),0,1)`;
 }

@@ -7,6 +7,10 @@ import {
   layerTransitionFilters,
   isIdentityFade,
   mapTransitionType,
+  resolveHandover,
+  handoverOffset,
+  handoverAlpha,
+  PAIRABLE_TYPES,
 } from "../src/pipeline/elements/transition.js";
 import { validateComposition } from "../src/validate/index.js";
 
@@ -304,5 +308,89 @@ describe("validation", () => {
       })
       .build();
     expect(issuesFor(comp)).toEqual([]);
+  });
+});
+
+describe("paired handovers (transitionTo)", () => {
+  const hBase = () =>
+    composition({ width: 320, height: 180 })
+      .scene({ duration: 2 }, (s) => {
+        s.add(rect({ width: 10, height: 10, fill: "#fff" }));
+      })
+      .build();
+
+  const hIssues = (comp: ReturnType<typeof hBase>) => {
+    try {
+      validateComposition(comp);
+      return [];
+    } catch (err) {
+      return (err as { issues?: { path: string; message: string }[] }).issues ?? [];
+    }
+  };
+
+  test("the outgoing half runs over the last `duration` of its window", () => {
+    const pair = resolveHandover({ id: "b", type: "slideLeft", duration: 0.2 }, 0, 2);
+    expect(pair).toBeDefined();
+    expect(pair!.outgoing.from).toBeCloseTo(1.8);
+    expect(pair!.outgoing.to).toBeCloseTo(2.0);
+    // Both halves share the SAME clock — that is what makes it one motion.
+    expect(pair!.incoming.from).toBeCloseTo(pair!.outgoing.from);
+    expect(pair!.incoming.to).toBeCloseTo(pair!.outgoing.to);
+  });
+
+  test("the two halves travel opposite ways by one frame extent", () => {
+    const half = { type: "slideLeft" as const, duration: 0.2, from: 1.8, to: 2.0, extent: "W" };
+    const out = handoverOffset(half, "out")!;
+    const inn = handoverOffset(half, "in")!;
+    expect(out).toContain("(W)");
+    expect(inn).toContain("(W)");
+    // Opposite signs, so the displacements always sum to one extent.
+    expect(out).toContain("*-1");
+    expect(inn).toContain("*1");
+  });
+
+  test("the out end stays opaque; the in end gates on its ramp", () => {
+    const half = { type: "slideLeft" as const, duration: 0.2, from: 1.8, to: 2.0, extent: "W" };
+    // A slide-out that also faded left a black frame at the meeting point.
+    expect(handoverAlpha(half, "out")).not.toMatch(/\(1-/);
+    // Without the lower bound the incoming layer sits at a full-width offset
+    // from the start of its window instead of arriving with its ramp.
+    expect(handoverAlpha(half, "in")).toContain("lt(t,1.8000)");
+  });
+
+  test("only slides can pair", () => {
+    expect(resolveHandover({ id: "b", type: "pageFlip", duration: 0.2 }, 0, 2)).toBeUndefined();
+    expect(PAIRABLE_TYPES.has("slideUp")).toBe(true);
+    expect(PAIRABLE_TYPES.has("wipeLeft")).toBe(false);
+  });
+
+  test("the element id survives normalisation", () => {
+    const comp = composition({ width: 320, height: 180 })
+      .scene({ duration: 3 }, (s) => {
+        s.image("a.png", { id: "shot1", duration: 2, transitionTo: { id: "shot2", type: "slideLeft" } } as never);
+        s.image("b.png", { id: "shot2", startAt: 1.8 } as never);
+      })
+      .build();
+    const norm: any = normalizeComposition(comp as never);
+    // Dropping `id` here made every handover fail its lookup by name.
+    expect(norm.scenes[0].elements[0].id).toBe("shot1");
+    expect(norm.scenes[0].elements[1].id).toBe("shot2");
+    expect(norm.scenes[0].elements[0].transitionTo).toBeDefined();
+  });
+
+  test("validation rejects a non-slide type and a missing id", () => {
+    const comp = hBase();
+    (comp.scenes[0].elements![0] as any).transitionTo = { id: "x", type: "fade" };
+    expect(hIssues(comp).some((i) => i.path.endsWith("transitionTo.type"))).toBe(true);
+
+    const comp2 = hBase();
+    (comp2.scenes[0].elements![0] as any).transitionTo = { type: "slideLeft" };
+    expect(hIssues(comp2).some((i) => i.path.endsWith("transitionTo.id"))).toBe(true);
+  });
+
+  test("a valid handover validates clean", () => {
+    const comp = hBase();
+    (comp.scenes[0].elements![0] as any).transitionTo = { id: "b", type: "slideLeft", duration: 0.2 };
+    expect(hIssues(comp)).toEqual([]);
   });
 });

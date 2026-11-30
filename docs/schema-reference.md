@@ -125,7 +125,7 @@ Every element shares `BaseElement`:
 
 ```typescript
 interface BaseElement {
-  id?: string;
+  id?: string;                    // names the layer, so another can pair with it
   x?: number | string;            // frame coordinates
   y?: number | string;
   offsetX?: number | string;
@@ -288,7 +288,6 @@ of a frame (`0.5` is the film-standard 180°). Off by default.
 
 How the layer enters and leaves, independently at each end. Every
 `KinoTransitionType` is implemented per layer.
-
 ```typescript
 transition?: KinoTransitionType | {
   in?: KinoTransitionType | "both" | { type: KinoTransitionType; duration?: number | string };
@@ -317,6 +316,29 @@ appears.
 
 Slides and pushes need an offset-animation path, which text layers do not have:
 on text they apply the alpha ramp and not the travel.
+
+### `transitionTo`
+
+Hand this layer over to another one, by id, with a single continuous motion. The
+outgoing layer and its replacement share one clock and one easing, so the frame
+is never empty between them. See
+[look.md](./look.md#paired-transitions).
+
+```typescript
+transitionTo?: {
+  id: string;                 // the layer being handed over to
+  type: KinoTransitionType;   // slides only
+  duration?: number | string; // default 0.2
+};
+```
+
+```typescript
+s.image("./a.jpg", { id: "shot1", duration: 2, transitionTo: { id: "shot2", type: "slideLeft", duration: 0.2 } });
+s.image("./b.jpg", { id: "shot2", startAt: 1.8 });
+```
+
+Only `slideLeft`/`Right`/`Up`/`Down` can pair. An element may both arrive on one
+link and leave on another; each half is applied to its own axis.
 
 ---
 

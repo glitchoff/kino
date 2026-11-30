@@ -45,7 +45,7 @@ import type {
   ChromaKeyConfig,
 } from "../types/elements.js";
 import type { AnimationValue, Easing, ElementAnimation, AnimatableValue } from "../types/animation.js";
-import type { ColorAdjust, BlendMode, ElementMask, ElementTransitionInput } from "../types/elements.js";
+import type { ColorAdjust, BlendMode, ElementMask, ElementTransitionInput, LayerHandover } from "../types/elements.js";
 import type { KinoTemplate } from "../types/template.js";
 import { isVoice, tts, type TtsOptions, type TtsSpec, type Voice } from "../tts/piper.js";
 import { parseDuration } from "../normalize/unit-parser.js";
@@ -230,6 +230,11 @@ export interface ElementOptions {
    * `"fade"`, `{ in: "fade" }`, `{ out: "fade", duration: 0.8 }`.
    */
   transition?: ElementTransitionInput;
+  /**
+   * Hand this layer over to another by id, with one continuous motion.
+   * Slides only: `slideLeft`/`Right`/`Up`/`Down`.
+   */
+  transitionTo?: LayerHandover;
 }
 
 /** Options accepted by `text()` — element options plus text styling. */
@@ -304,6 +309,7 @@ function baseFrom(options: ElementOptions): Record<string, unknown> {
   if (options.mask !== undefined) out.mask = options.mask;
   if (options.motionBlur !== undefined) out.motionBlur = options.motionBlur;
   if (options.transition !== undefined) out.transition = options.transition;
+  if (options.transitionTo !== undefined) out.transitionTo = options.transitionTo;
   return out;
 }
 

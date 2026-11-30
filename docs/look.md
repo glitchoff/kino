@@ -393,6 +393,58 @@ authored `animation.x`/`y` rather than replacing it. It works alongside `blend`,
 > **Text layers fade, but do not move.** `drawtext` has no offset-animation path,
 > so a `slide*` on text applies its alpha ramp and not its travel.
 
+### Paired transitions
+
+A layer `transition` moves one layer against whatever is beneath it. When two
+layers are meant to *replace* each other — a panel leaving as the next arrives —
+pair them instead, so they travel as one motion:
+
+```typescript
+s.image("./panelA.jpg", {
+  id: "shot1",
+  duration: 2,
+  transitionTo: { id: "shot2", type: "slideLeft", duration: 0.2 },
+});
+s.image("./panelB.jpg", { id: "shot2", startAt: 1.8 });
+```
+
+The outgoing layer declares the move and names its replacement by `id`. The
+handover runs over the **last `duration` seconds of the outgoing layer's
+window**, and the incoming layer should start at that same moment.
+
+```typescript
+transitionTo?: {
+  id: string;                 // the layer being handed over to
+  type: KinoTransitionType;   // slides only, for now
+  duration?: number;          // default 0.2
+};
+```
+
+| | `transition` | `transitionTo` |
+| --- | --- | --- |
+| Layers involved | one | **two** |
+| Clock | the layer's own window | one clock, shared by both |
+| Outgoing layer | fades as it slides | stays **opaque**, travels off |
+| Frame between them | can show the backdrop | always covered |
+
+**Why the pair is one motion.** Both layers read the same eased progress, so the
+outgoing displacement plus the incoming one always sums to exactly one frame
+extent. The pair covers the frame at every instant: no gap, no overlap, no
+moment where the backdrop shows through.
+
+**It decelerates.** The shared progress is eased out, so the move starts fast and
+lands soft — measured on a 0.20 s handover, 220 → 182 → 138 → 100 → 62 → 18 px
+per frame.
+
+**Slides only.** `slideLeft`/`Right`/`Up`/`Down` pair because "A leaves while B
+arrives" has one obvious meaning. Every other type is a single-layer effect; a
+`transitionTo` naming one is rejected at validation and skipped at compile with a
+warning rather than rendering a half-move.
+
+**A layer can do both.** An element that arrives on one link and leaves on
+another gets both halves, on their own axes — it can slide up into frame and
+leave sideways. Each half is applied to its own axis.
+
 
 ## Option aliases
 

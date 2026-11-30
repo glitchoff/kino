@@ -179,6 +179,38 @@ export interface BaseElement {
    * ramps from the scene's start and end instead.
    */
   transition?: ElementTransitionInput;
+  /**
+   * Hand this layer over to another one, by id, with a single continuous motion.
+   *
+   * A `transition` moves a layer against whatever is beneath it. `transitionTo`
+   * instead pairs two layers, so the outgoing one and the incoming one travel
+   * together: this layer leaves exactly as `id` arrives, on one shared clock and
+   * one shared easing, and the frame is never empty between them.
+   *
+   * ```ts
+   * s.image(panelA, { id: "shot1", transitionTo: { id: "shot2", type: "slideLeft", duration: 0.2 } });
+   * s.image(panelB, { id: "shot2", startAt: 1.8 });
+   * ```
+   *
+   * The handover runs at the *end of this layer's window*, which is also when
+   * the target must start. Only the four slides are paired so far; other types
+   * fall back to a plain per-layer transition and are reported.
+   */
+  transitionTo?: LayerHandover;
+}
+
+/**
+ * A transition between two layers, declared on the outgoing one.
+ *
+ * Slides only for now: the pair travels in lockstep, and a slide is the one
+ * type where "A leaves while B arrives" has an obvious single motion.
+ */
+export interface LayerHandover {
+  /** The `id` of the layer this one hands over to. */
+  id: string;
+  type: KinoTransitionType;
+  /** Seconds. Default 0.2 — the reference Short's slide runs about six frames. */
+  duration?: number | string;
 }
 
 /**
