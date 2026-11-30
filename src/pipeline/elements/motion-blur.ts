@@ -60,7 +60,6 @@ export function buildMotionBlurLayer(
   filterComplex: string[],
   elemIdx: number,
   elementPad: string,
-  basePad: string,
   elem: {
     x?: number | string;
     y?: number | string;
@@ -94,9 +93,16 @@ export function buildMotionBlurLayer(
     }
   }
 
-  const canvasSource = basePad.startsWith("[") ? basePad : `[${basePad}]`;
+  // The element is laid onto a TRANSPARENT canvas, not onto the scene
+  // background. `tmix` averages the last N frames of whatever it is given, so
+  // including the background would smear the backdrop too — and the caller then
+  // composites this result onto the running scene chain, which would put the
+  // background in twice. An isolated transparent canvas keeps the blur on the
+  // element's own pixels, which is the whole point.
   const canvas = `[mb_canvas_${elemIdx}]`;
-  filterComplex.push(`${canvasSource}format=rgba,settb=AVTB,trim=duration=${sceneDuration}${canvas}`);
+  filterComplex.push(
+    `color=c=black@0.0:s=${width}x${height}:r=${fps}:d=${sceneDuration},format=rgba,settb=AVTB${canvas}`
+  );
 
   const hasTiming = elem.startAt !== undefined || elem.duration !== undefined;
   const enable = hasTiming

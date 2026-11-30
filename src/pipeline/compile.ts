@@ -724,7 +724,7 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
             // composite once. Only this element's layer is sampled, so cost
             // scales with blurred elements rather than with the composition.
             const blurredPad = buildMotionBlurLayer(
-              filterComplex, elemIdx, startPad, lastScenePad, previewMedia,
+              filterComplex, elemIdx, startPad, previewMedia,
               ax, hasAnimation, sceneDur, width, height, fps, blur
             );
             lastScenePad = applyBlendAndMask(
