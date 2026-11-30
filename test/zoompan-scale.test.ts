@@ -28,32 +28,62 @@ function build(
 }
 
 describe("zoompan scale optimisation", () => {
+  // A push big enough to clear `ZOOM_MIN_DELTA` (0.12) in `auto` mode. The
+  // shared `push` above is 1.00 -> 1.05, which `auto` deliberately routes to
+  // scale-once-plus-crop instead: zoompan re-crops from the source every frame
+  // and dissolves manga line art (see media.ts, "Slow pushes deliberately do
+  // NOT use zoompan").
+  const fastPush = { scale: { from: 1.0, to: 1.3, duration: 6, easing: "linear" } };
+  const buildFast = (elem: Record<string, unknown>, opts: { needsAlpha?: boolean } = {}) => {
+    const fc: string[] = [];
+    applyMediaOverlay(
+      fc,
+      "1",
+      "[img_base_1]",
+      { startAt: 0, duration: 6, animation: fastPush, ...elem },
+      { scale: "(1 + (1.3 - 1)*((min(max((t - 0)/6, 0), 1))))" },
+      true,
+      6,
+      "[bg_scene_0]",
+      frame,
+      opts.needsAlpha ?? false
+    );
+    return fc.join(";");
+  };
+
   it("uses zoompan for an opaque, full-frame, linear push", () => {
-    const g = build({ width: 1920, height: 1080 });
+    const g = buildFast({ width: 1920, height: 1080 });
     expect(g).toContain("zoompan=z='");
-    expect(g).not.toContain("scale=w='max(2,iw*");
+    expect(g).not.toContain("crop=w='");
   });
 
   it("writes the zoom in terms of on/fps, not t", () => {
-    const g = build({ width: 1920, height: 1080 });
+    const g = buildFast({ width: 1920, height: 1080 });
     const zoom = g.match(/zoompan=z='([^']*)'/)?.[1] ?? "";
     expect(zoom).toContain("on/30");
     // The overlay still uses `t`; only the zoom expression is rewritten.
     expect(zoom).not.toMatch(/\bt\b/);
   });
 
-  it("keeps scale= when the element carries alpha", () => {
+  it("keeps the crop path when the element carries alpha", () => {
     // Verified by hand: zoompan returns an opaque frame even from RGBA input.
-    const g = build({ width: 1920, height: 1080 }, { needsAlpha: true });
-    expect(g).toContain("scale=w='max(2,iw*");
+    const g = buildFast({ width: 1920, height: 1080 }, { needsAlpha: true });
+    expect(g).toContain("crop=w='");
     expect(g).not.toContain("zoompan");
   });
 
-  it("keeps scale= when the element is smaller than the frame", () => {
+  it("keeps the crop path when the element is smaller than the frame", () => {
     // zoompan's output is fixed at s=WxH, so a small element would be cropped.
-    const g = build({ width: 640, height: 360 });
-    expect(g).toContain("scale=w='max(2,iw*");
+    const g = buildFast({ width: 640, height: 360 });
+    expect(g).toContain("crop=w='");
     expect(g).not.toContain("zoompan");
+  });
+
+  it("scales once and animates a crop for a slow push", () => {
+    // The slow push must never reach zoompan: that is the dissolve fix.
+    const g = build({ width: 1920, height: 1080 });
+    expect(g).not.toContain("zoompan");
+    expect(g).toContain("flags=lanczos,crop=w='");
   });
 
   it("keeps scale= when no frame size was supplied", () => {
@@ -82,7 +112,14 @@ describe("zoompan scale optimisation", () => {
 
 describe("zoompanExpression", () => {
   it("accepts a linear ramp inside the documented 1-10 range", () => {
-    expect(zoompanExpression({ from: 1, to: 1.05, duration: 6, easing: "linear" }, 30)).toContain("on/30");
+    // Delta must clear `ZOOM_MIN_DELTA` (0.12) to qualify in `auto` mode.
+    expect(zoompanExpression({ from: 1, to: 1.3, duration: 6, easing: "linear" }, 30)).toContain("on/30");
+  });
+
+  it("rejects a slow push, which the crop path handles better", () => {
+    // 1.00 -> 1.05 is under the delta gate: zoompan would re-crop from the
+    // source every frame and soften line art.
+    expect(zoompanExpression({ from: 1, to: 1.05, duration: 6, easing: "linear" }, 30)).toBeUndefined();
   });
 
   it("rejects a ramp that starts below 1", () => {

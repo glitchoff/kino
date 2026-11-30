@@ -10,9 +10,11 @@ let dir: string;
 // Resolve from this file, not cwd: vitest can run from a different directory.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 // The root goes into generated TypeScript source, where a Windows path's
-// backslashes are escape sequences (`\k` becomes `k`). Forward slashes are
-// valid in an import specifier on every platform.
-const ROOT_URL = ROOT.replace(/\\/g, "/");
+// backslashes are escape sequences (`\k` becomes `k`). Forward slashes alone are
+// not enough on Windows: Node's ESM loader reads a leading `D:` as a URL scheme
+// and refuses it ("Only URLs with a scheme in: file, data, and node"). So the
+// specifier must be a real file:// URL.
+const ROOT_URL = pathToFileURL(ROOT).href.replace(/\/$/, "");
 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "kino-dry-"));

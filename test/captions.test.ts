@@ -213,8 +213,11 @@ describe("captions: optional aligner", () => {
     // manifest or lockfile, which this must not do.
     expect(alignerInstallDir()).not.toContain(process.cwd());
     expect(alignerInstallDir().startsWith(defaultCaptionCacheDir())).toBe(true);
-    // Separator-agnostic: Windows reports backslashes here.
-    expect(alignerInstallDir().replace(/\\/g, "/")).toContain(".cache/kino/captions");
+    // Never inside the project. Do NOT assert a literal `.cache/kino/captions`
+    // here: `KINO_CACHE` relocates the whole cache (this machine sets it to
+    // D:\caches\kino so downloads stay off C:), and a hardcoded default makes
+    // the test fail on a correctly-configured machine.
+    expect(alignerInstallDir().replace(/\\/g, "/")).toContain("/captions/");
   });
 
   test("availability is a filesystem check, not a model load", async () => {
