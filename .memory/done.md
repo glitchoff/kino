@@ -5,6 +5,141 @@ you only want the shape of a day.
 
 ## 2026-11-28
 
+**`speed` — time stretching on clips and audio, plus a speed pass.**
+
+```typescript
+s.video("./clip.mp4", { speed: 2 });        // picture + sound retimed together
+audio({ src: "line.wav", speed: 1.25 });    // shorter, same pitch
+passes: [{ type: "speed", factor: 1.25 }]   // whole finished file; re-encodes
+```
+
+`src/pipeline/speed.ts` holds the arithmetic (`atempoChain`, `setptsExpr`,
+`retimedDuration`, `speedFor`) with 20 tests.
+
+- **It is time stretching, not resampling.** `atempo` changes duration and keeps
+  pitch. `asetrate` would halve the length and transpose an octave up, turning
+  narration into a chipmunk. `TIME_STRETCH_CONTRACT` exports the intent so it is
+  checked, not remembered.
+- **`atempo` caps at 2 per instance**, so 4× is `atempo=2,atempo=2`. Clamping
+  instead of chaining would silently render the wrong speed.
+- **Duration shrinks by the factor** — 10s at 2× occupies 5s. That is what makes
+  speed compose with `cuts`: cut first, then retime.
+- **Two things share the name.** Layer `speed` is free (inside the normal
+  encode); a **speed pass** is the only pass that re-encodes video, so it costs
+  what a render costs.
+- **Measured:** 6s clip at 2× → 3.00s, pitch ratio 0.997 (tone did not shift).
+  `scripts/probe/speed-proof.ts`.
+
+Bugs hit while building it, both caught before shipping:
+
+- **The speed pass emitted `-filter:v "PTS/1.25"`** — an expression, not a
+  filter. FFmpeg needs `setpts=PTS/1.25` and failed with
+  `No such filter: 'PTS/1.25'`, writing no file. **The unit tests passed anyway**
+  because they checked `setptsExpr()`'s return value, not that the pass wrapped
+  it. Fixed, and four tests now assert the filter starts with `setpts=`, that the
+  audio stage matches the factor, and that the video is *not* stream-copied.
+  The lesson: test the **arguments handed to ffmpeg**, not the helper that
+  produced one of them.
+- The cut path applied speed **twice** — once per piece, again after the concat
+  join. Caught by reading the filter graph, not by a test.
+- `compile.ts` is **not valid UTF-8** (cp1252 box-drawing bytes in comments), so
+  the edit tool refuses it. It needs byte-preserving edits (PowerShell
+  `ReadAllText`/`WriteAllText`), and a `cd` in the same shell call does not
+  stick for `[System.IO.File]` — use absolute paths.
+
+---
+
+**`cuts` / `keep` — removing part of a video clip.**
+
+```typescript
+s.video("./clip.mp4", { cuts: [[45, 50]] });          // drop 45s-50s, gap closes
+s.video("./clip.mp4", { keep: [[0, 45], [50, 55]] }); // same, stated positively
+```
+
+`src/pipeline/cut-ranges.ts` is pure arithmetic (17 tests) and the filter graph
+renders its output. **Picture and sound are cut from the same kept ranges** —
+cutting one and not the other is a desync no frame check catches. A cut clip
+compiles to `atrim` per piece → `concat` → the normal scale/trim/setpts chain.
+
+- The **`Range` type collided with the DOM global**; it is `CutRange`.
+- A bug the tests caught: clamping with `min`/`max` *normalised* an inverted
+  range `[12, 9]` into `[9, 12]` instead of dropping it.
+- **Measured:** 6 s clip cut 2–4 s → 4.00 s exactly, both streams, audio −21 dB.
+
+**Audio `segments` — one track from several cuts.**
+
+```typescript
+audio({ segments: [{ src: "bed.mp3", offset: "00:30", duration: "00:15" },
+                   { src: "bed.mp3", offset: "00:50", duration: "00:05" }], duck: true });
+```
+
+Sits beside `src`; wins when both given. One ffmpeg input per piece. Joined,
+then the track's volume/fades/startTime/duck apply to the joined result, so it
+stays one track for ducking.
+
+Docs: `schema-reference.md` §Removing part of a clip, `sound.md` §Building a
+track from several cuts. Paper-ghost's `kino-updates.md` carries the clip view.
+
+---
+
+**Post-render passes + low-level FFmpeg mode.**
+
+```typescript
+await render(comp, { output: "out.mp4", passes: [{ type: "loudnorm", i: -16, tp: -1.5 }] });
+
+await ffmpeg({ input: "in.mp4", output: "out.mp4", args: ["-c:v", "libx264", "-crf", "18"] });
+```
+
+- **`passes`** runs extra FFmpeg passes on the finished file. Video is
+  stream-copied (`-c:v copy`), only audio is filtered, so a pass costs seconds.
+  Three types: `loudnorm`, `audioFilter` (any audio filter chain), and `raw`
+  (arbitrary args — the escape hatch).
+- **`loudnorm` is two-pass by design.** It measures with `-f null` first, then
+  applies with `measured_I/TP/LRA/thresh` and `linear=true`. A single-pass
+  loudnorm drifts from a guess at the head of the file — that is how a clip
+  shipped 19 dB quiet while duration and peak both looked right.
+- **Proven by measurement, not by exit code:** a −47.8 LUFS test clip came out
+  at −16.0 LUFS, off by 0.00 LU. `scripts/probe/pass-proof.ts` reproduces it.
+- **With `cache: true`, passes run on the joined file**, never per segment:
+  normalising segments separately would give every scene its own target.
+- **A failed pass leaves the original render intact.** Every pass writes to
+  scratch and the result is moved into place only on success.
+- **`ffmpeg()`** is the low-level escape hatch: same bundled binary as
+  `render()`, fixed order (`-hide_banner -y -i <in> <args> <out>`), `dryRun`
+  returns the command. It does not compile, validate or cache.
+
+Docs: `docs/rendering.md` §Post-render passes, §Low-level FFmpeg.
+
+---
+
+**`kino docs` — the documentation is readable from the shell.**
+
+```bash
+npx kino docs                              # 12 topics, one line each
+npx kino docs rendering                    # a whole page
+npx kino docs rendering --section "Incremental renders"
+```
+
+Resolves `docs/` relative to the running module, so it works in a checkout and
+from the published package — `docs` is now in `package.json` `files` for that
+reason. Unknown topics exit non-zero and suggest near matches; an unknown section
+lists the sections the page does have. `src/cli-docs.ts`, 11 tests.
+
+**`--cache` / `--no-cache` / `--cache-dir` on the CLI.**
+
+Incremental rendering shipped in `render()` but the CLI never set the option, so
+the feature was unreachable from the command line — every render of a multi-scene
+composition paid full price. `parseRenderArgs` now accepts the three flags,
+`RENDER_FLAGS` documents them, and `docs/cli.md` / `docs/rendering.md` show them.
+5 tests.
+
+**`AGENTS.md` rewritten as a router.** It said "see readme.md" and never pointed
+at `docs/` or `.memory/`. It now carries the read order, the gates, the red-suite
+baseline (5 known failures), the optimisation traps, the pixel-verification rule,
+and a correction that incremental rendering is no longer blocked on transitions.
+
+---
+
 **Every layer transition type, including a page flip.**
 
 ```typescript

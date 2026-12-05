@@ -1,11 +1,18 @@
-import { describe, expect, it } from "vitest";
-import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
+import { describe, expect, it, afterAll } from "vitest";
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { extractSection, listTopics, runDocs, docsDir } from "../src/cli-docs.js";
 
+/** Every directory this file creates, removed when it finishes. */
+const made: string[] = [];
+afterAll(() => {
+  for (const d of made) rmSync(d, { recursive: true, force: true });
+});
+
 function makeDocs(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "kino-docs-"));
+  made.push(dir);
   mkdirSync(dir, { recursive: true });
   for (const [name, body] of Object.entries(files)) {
     writeFileSync(join(dir, `${name}.md`), body, "utf8");

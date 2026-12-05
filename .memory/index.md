@@ -62,11 +62,11 @@ marked done is closed. Per-session detail: [`changelog-2026-11-20.md`](./changel
 | **024** | Preview resolution | `--preview` composites at the preview size instead of downscaling at the end. 36 s bench: 20.4 s at 144p. |
 | **025** | `zoompan` scale | Linear 1–10 scale ramps on opaque full-frame images compile to `zoompan`, ~2× faster, parity verified to 1–2 px. |
 | **026** | GPU `scale_cuda` | Measured: `scale_cuda` ~3× faster in isolation but **slower end to end** (44.5 s vs 39.1 s); `overlay_cuda` slower still. Shipped default-off. |
-| **027** | Incremental render | Segment cache by scene hash. Hash/plan written; blocked on transitions, which overlap their neighbours. |
+| **027** | Incremental render | **Done.** `render(comp, { cache: true })` and `npx kino --cache` segment by scene hash and re-encode only what changed. Transitions are handled: a joined segment renders its predecessor and keeps its own slice, so any 2+ scene composition can be segmented. Was listed as "blocked on transitions"; that is stale — see `src/pipeline/segment-cache.ts`. |
 | **028** | Merge static layers | One overlay per scene instead of per layer, merging only provably-static groups. Proposed. |
 | **029** | Scratch on fast storage | **Done 2026-11-21.** All eight `tmpdir()` sites now use `scratchDir()`; `Preview.open` adds an `exit` hook so a killed server cannot leave its proxy behind. |
 | **030** | Assets in RAM, batched | Hold staged assets in memory under a byte budget; spill to disk when a scene exceeds it. Proposed. |
-| — | **Segment cache for the proxy** | Not a ticket yet. `renderSegmented` + `cacheDir` so an edit re-renders only changed scenes. The proxy build is 196 s for 177 s of video and is the only slow part left; this is the real fix. |
+| — | **Segment cache for the proxy** | Not a ticket yet. `renderSegmented` + `cacheDir` so an edit re-renders only changed scenes. **Shipped for renders** (ticket 027, `cache: true` / `--cache`); what remains is wiring the same cache into the `Preview` proxy build, which is still 196 s for 177 s of video. |
 | — | **Timeline UI** | Scene labels, audio strip from `audio-levels.ts` (written, not wired), current-scene indicator. |
 | — | **Pocket TTS for the chapter** | Works over HTTP on `localhost:8200`. `chapter.mts` still needs rewiring to `pocket(...)`, and the 27 voices need auditioning per character. |
 | — | **Showcase engines** | `http` engines work; add others by pointing `http.url` at a server. A `command` engine still needs a script in the composition's project, which kino cannot write. |
