@@ -184,6 +184,10 @@ for green with defaults, or `{ color, similarity, blend, despill }`.
 `{ trimStart: 2, trimEnd: 8 }` plays six seconds. `volume` mixes the clip's own
 audio into the output.
 
+`startAt` (inherited from `BaseElement`) is a separate clock: it delays the
+clip's appearance *in the scene* and never seeks the source. Seeking into the
+source is `trimStart`'s job.
+
 #### Removing part of a clip
 
 `cuts` removes ranges from the middle and closes the gap. **Picture and sound

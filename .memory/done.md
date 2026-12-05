@@ -3,6 +3,22 @@
 Newest first. Detail lives below each summary; the summaries are what to read if
 you only want the shape of a day.
 
+## 2026-12-05
+
+**`startAt` vs `trimStart` — two clocks, now stated plainly and locked by a render test.**
+
+- `startAt` (every element) is when the element appears *in its scene*;
+  `trimStart`/`trimEnd` choose where *in the source* playback begins. A video
+  with `startAt: 6` in a 2 s scene never appears, and that is placement working
+  as documented — not a seek failing. A downstream report called exactly that a
+  black-render bug; measuring rendered pixels on a gray-per-second source
+  showed all three combinations correct (timeline offset, source seek, both).
+- No engine change. `docs/content.md` and `docs/schema-reference.md` now
+  contrast the two clocks explicitly, and `test/video-startat-trim.test.ts`
+  (heavy tier, ~5 s) asserts the luma at sampled times for all three cases.
+
+---
+
 ## 2026-11-28
 
 **`speed` — time stretching on clips and audio, plus a speed pass.**

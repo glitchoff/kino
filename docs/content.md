@@ -30,6 +30,12 @@ s.image("./photo.jpg", { width: 800, x: "center", y: "center", fit: "cover" });
 s.video("./clip.mp4", { width: 1920, height: 1080, trimStart: 2, trimEnd: 8 });
 ```
 
+`startAt` and `trimStart` are different clocks. `startAt` — on every element —
+says **when the element appears in its scene**. `trimStart`/`trimEnd` choose
+**where in the source file** playback begins. So `{ startAt: 6 }` in a
+two-second scene legitimately never appears: that is placement, not a seek.
+To play a clip from its sixth second, write `trimStart: 6`.
+
 `yt:` sources are fetched with `yt-dlp`, which must be on `PATH`:
 
 ```typescript

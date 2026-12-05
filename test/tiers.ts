@@ -12,6 +12,7 @@
  *   blur                     ~9 s    (eight rendered frames, measured)
  *   concurrent-export        ~20 s   (eight renders at once, by design)
  *   layer-transition-render  ~27 s   (samples frames out of real encodes)
+ *   video-startat-trim       ~5 s    (three small renders, pixel-measured)
  *
  * Add a file here once it takes more than a few seconds. The point of the
  * split is that `pnpm test` stays fast enough to gate every push.
@@ -21,6 +22,7 @@ export const HEAVY = [
   "test/captions.test.ts",
   "test/concurrent-export.test.ts",
   "test/layer-transition-render.test.ts",
+  "test/video-startat-trim.test.ts",
 ];
 
 /** The fast tier: everything that is not heavy. */
