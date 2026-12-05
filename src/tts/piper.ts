@@ -1,7 +1,7 @@
+import { cacheRoot } from "../pipeline/scratch.js";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { synthesizeWithCommand, type CommandEngineOptions } from "./command.js";
 
@@ -84,7 +84,7 @@ export function resolveVoice(id: string = DEFAULT_VOICE): VoiceSpec {
 
 /** Default directory for downloaded voices. */
 export function defaultVoiceDir(): string {
-  return join(homedir(), ".cache", "kino", "tts", "voices");
+  return join(cacheRoot(), "tts", "voices");
 }
 
 /**
@@ -95,7 +95,7 @@ export function defaultVoiceDir(): string {
  * instead of re-synthesising it.
  */
 export function defaultTtsCacheDir(): string {
-  return join(homedir(), ".cache", "kino", "tts", "audio");
+  return join(cacheRoot(), "tts", "audio");
 }
 
 /** True when a `piper` binary is on PATH. */

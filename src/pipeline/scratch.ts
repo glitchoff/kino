@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 export interface ScratchOptions {
@@ -103,6 +104,34 @@ function ensureDir(dir: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Root for kino's persistent caches: downloaded voices, the caption aligner
+ * model, synthesised audio, remote assets.
+ *
+ * **`KINO_CACHE` overrides everything.** On a machine where the home directory
+ * sits on a small system drive, that is the difference between a 300 MB model
+ * living on C: and living on the project disk. Set it once:
+ *
+ * ```bash
+ * setx KINO_CACHE D:\caches\kino
+ * ```
+ *
+ * Defaults to `~/.cache/kino`, which is the conventional location on every
+ * platform. Unlike {@link scratchRoot}, this is **not** per-project: a voice or
+ * a 300 MB model is the same bytes for every project, and re-downloading it per
+ * project would be worse than the disk it saves.
+ */
+export function cacheRoot(): string {
+  const override = process.env.KINO_CACHE;
+  if (override && override.trim()) {
+    const dir = resolve(override.trim());
+    if (ensureDir(dir)) return dir;
+    // An unwritable override would silently send a 300 MB download somewhere
+    // unexpected, so fall through to the default instead of failing.
+  }
+  return join(homedir(), ".cache", "kino");
 }
 
 /** A fresh subdirectory under {@link scratchRoot}. */

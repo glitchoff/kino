@@ -1,7 +1,7 @@
+import { cacheRoot } from "../pipeline/scratch.js";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, unlinkSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import type { NormalizedComposition } from "../types/index.js";
 
@@ -75,7 +75,7 @@ export function defaultAssetCacheDir(): string {
     mkdirSync(project, { recursive: true });
     return project;
   } catch {
-    return join(homedir(), ".cache", "kino", "assets");
+    return join(cacheRoot(), "assets");
   }
 }
 
