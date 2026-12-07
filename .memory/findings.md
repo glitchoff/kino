@@ -12,6 +12,30 @@ ticket teaches something that will outlive it, it belongs here.
 
 ---
 
+## 2026-12-08 — `renderAudioWav` doubled its input indices; `/live` served no audio at all
+
+**Claim:** `renderAudioWav` (`src/pipeline/render-frames.ts`) passed
+`inputs.length` — the argv entry count, +2 per `-i` file — as each track's
+input index. `buildAudioMix` pads are `[<ordinal>:a]`, so from the second
+track on the graph referenced inputs that do not exist (`[22:a]` in a
+16-input graph) and ffmpeg died at graph init with EINVAL
+(4294967274). Single-track compositions worked, which is how it shipped.
+In the browser the failure was silent: `/api/mix.wav` returned 500, the
+`<audio>` element never loaded, and the preview simply had no sound.
+
+**Evidence:** lifefromhell-1min (16 Chatterbox mono tracks): server error
+graph showed a_track_10 fed from `[22:a]`. Rebuilding the same graph with
+ordinals 0..15 inits cleanly. Mono `adelay=X|X` was ruled out first — both
+ffmpeg 6.1 and 8.1 accept it.
+
+**Fix:** count input ordinals (`inputCount++` per piece) in
+`renderAudioWav`. Regression test `test/audio-mix-wav.test.ts`: three
+delayed mono tones through `renderAudioWav`, asserting it resolves and the
+mix is not silent. The main compile path computes indices correctly; only
+the frame-engine/live mix builder had the bug.
+
+---
+
 ## 2026-12-08 — the `/live` editor UI: absolute timeline rows collapse; backticks in CSS comments end the shell template
 
 The editor UI (scene rail, multi-track timeline) lived only as a prototype

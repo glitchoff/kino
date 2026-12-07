@@ -84,8 +84,15 @@ export async function renderAudioWav(
   if (norm.audio.length === 0) return false;
   const inputs: string[] = [];
   const indices: number[] = [];
+  // Input ordinals, not argv entries: each `-i` is one input whatever options
+  // precede it, and buildAudioMix pads are `[<ordinal>:a]`. Pushing
+  // inputs.length here doubled every index from the second track on, so a
+  // 16-track mix referenced [22:a], [24:a]… pads that do not exist and ffmpeg
+  // died at graph init (EINVAL) — silent in the preview, which just got no
+  // audio file.
+  let inputCount = 0;
   for (const track of norm.audio) {
-    indices.push(inputs.length);
+    indices.push(inputCount);
     const pieces = track.segments && track.segments.length > 1 ? track.segments : [{ src: track.src }];
     for (const piece of pieces) {
       if (isRemote(piece.src)) {
@@ -95,6 +102,7 @@ export async function renderAudioWav(
       if (!existsSync(file)) throw new Error(`[kino:frames] audio file not found: ${file}`);
       if (track.loop) inputs.push("-stream_loop", "-1");
       inputs.push("-i", file);
+      inputCount++;
     }
   }
   const fc: string[] = [];
