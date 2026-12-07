@@ -34,6 +34,35 @@ os.environ.setdefault(
 
 import numpy as np
 from PIL import Image, ImageFilter
+# Register pip CUDA wheel DLL dirs BEFORE importing rembg/onnxruntime:
+# their bin/ folders are not on the default DLL search path, and the CUDA
+# provider then fails to load (cublasLt64_13.dll missing). Must run before
+# the onnxruntime import inside rembg, hence the early placement.
+_DLL_HANDLES = []
+
+
+def _add_nvidia_dll_dirs() -> None:
+    import site as _site
+
+    dirs = []
+    for root in _site.getsitepackages():
+        base = os.path.join(root, "nvidia")
+        if not os.path.isdir(base):
+            continue
+        for dirpath, _dirs, files in os.walk(base):
+            if any(f.lower().endswith(".dll") for f in files):
+                dirs.append(dirpath)
+    for dirpath in dirs:
+        try:
+            _DLL_HANDLES.append(os.add_dll_directory(dirpath))
+        except OSError:
+            pass
+    if dirs:
+        os.environ["PATH"] = ";".join(dirs) + ";" + os.environ.get("PATH", "")
+
+
+_add_nvidia_dll_dirs()
+
 from rembg import new_session, remove
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
@@ -57,6 +86,7 @@ def probe(path: str) -> dict:
 
 def pick_providers(want: str):
     """onnxruntime provider list for the requested device (auto = CUDA if present)."""
+    _add_nvidia_dll_dirs()
     import onnxruntime as ort
 
     available = ort.get_available_providers()
