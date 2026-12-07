@@ -31,8 +31,6 @@ is free and nothing is rendered until you ask for a frame. The **Export** button
 (top right) renders the full-size MP4 through cached segments — a re-export
 after an edit only re-encodes what changed.
 
-## Live canvas preview (`/live`)
-
 `/live` skips the proxy entirely: the browser draws every frame itself on a
 canvas, using the same `FrameDraw` code as the frame-engine export (served at
 `/api/frame-draw.js` from `dist/browser/frame-draw.js`). The server resolves

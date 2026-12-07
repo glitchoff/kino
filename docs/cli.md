@@ -21,20 +21,34 @@ defaults resolve, and helpers such as `voice()` can be awaited.
 
 ## Preview while you work
 
-`preview` serves a live view of a composition in the browser and re-renders when
-the source changes. It is the loop you want while tuning type, timing or colour —
-a full render per tweak is far too slow to iterate on.
+`preview` serves a live view of a composition in the browser. There is one
+player: `/live`, where the browser draws each frame itself — no proxy build —
+and `/` redirects there. It is the loop you want while tuning type, timing or
+colour — a full render per tweak is far too slow to iterate on.
+
+By default `preview` watches the code files beside the composition (debounced,
+code extensions only). Saving one restarts the preview server — a crashed child
+stays down until the next save — and the page reloads in place with the
+playhead preserved. Pass `--no-watch` to turn the watcher off.
+
+The **Export** button at the top right of `/live` renders the full-size MP4
+through cached segments, with a progress bar and elapsed timer while it runs,
+then becomes **Download**. Narration lines whose TTS audio is not rendered yet
+do not block the preview: their caption chips show dashed amber **TTS not
+rendered** placeholders, and clicking one synthesizes just that line (Piper by
+default, or the line's own command engine).
 
 ```bash
 npx kino preview composition.ts
 npx kino preview composition.ts --port 4000
-npx kino preview composition.ts --height 480
+npx kino preview composition.ts --no-watch
 ```
 
 | Flag | Default | What it does |
 | --- | --- | --- |
 | `-p, --port <number>` | `3333` | Port for the preview server |
-| `--height <px>` | `360` | Height of the preview proxy |
+| `--height <px>` | `360` | Height for `POST /api/render` without `?full=1` (the Export button always renders full size) |
+| `--no-watch` | — | Don't restart the preview when a code file beside the composition changes |
 
 `serve` is an alias for `preview`.
 
@@ -115,7 +129,7 @@ download happen mid-render.
 
 ```bash
 # Iterate on one beat.
-npx kino preview clips/ch01/ch01.ts --height 480
+npx kino preview clips/ch01/ch01.ts
 
 # Check what will actually be run.
 npx kino clips/ch01/ch01.ts --dry-run

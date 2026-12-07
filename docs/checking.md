@@ -63,8 +63,8 @@ timing, not colour.
 `serve(comp)` puts the composition in a browser at a local URL. `/live` builds
 no proxy at all — the browser draws each frame itself with the frame-engine
 draw code, and audio plays as one global mix WAV kept in sync with the clock.
-Lines whose TTS audio is not rendered yet show as placeholders you can click
-to synthesize. The [frame-engine limits](./rendering.md#frame-engine-v1-limits)
+Lines whose TTS audio is not rendered yet show as dashed caption chips you can click
+to render. The [frame-engine limits](./rendering.md#frame-engine-v1-limits)
 apply at `/live`; compositions outside that subset (video elements, scene
 transitions) error in the page — render those with `render()`. See
 [Live preview](./studio.md) for options.

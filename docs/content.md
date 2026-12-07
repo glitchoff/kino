@@ -68,7 +68,8 @@ Four more options exist only in the [frame engine](./rendering.md#render-engines
 | `underline` | Underline each word |
 
 The ffmpeg engine warns about each of these and ignores it, because `drawtext`
-has no axis for them — set `engine: "frames"` to use them.
+has no axis for them — set `engine: "frames"` to use them. The `/live` preview
+draws with the same frame code, so these options apply there too.
 
 `s.text()` also accepts `captionWords` and `highlight`: `content` is the full
 line, and each word is redrawn in `highlight` while it is being spoken — the
@@ -198,6 +199,10 @@ stacks captions on screen.
 
 Word-level alignment to real audio is optional and cache-based; see
 `captionsAsync`.
+
+In the [`/live` preview](./studio.md), a line whose TTS audio is not rendered
+yet shows as a click-to-render placeholder caption chip instead of blocking
+the preview (Piper by default; command engines by their own cache keys).
 
 ### Presets
 

@@ -87,7 +87,11 @@ await render(video, { output: "./welcome.mp4" });
 ```
 
 The same file runs from the command line as `npx kino welcome.ts -o out.mp4`, as
-long as it has a default export.
+long as it has a default export. To iterate before rendering, use
+`npx kino preview welcome.ts`: it opens the `/live` player in the browser, where
+the browser draws each frame itself (no proxy build), and by default watches the
+code files beside the composition — saving one restarts the preview and the
+page reloads in place, playhead preserved. Pass `--no-watch` to disable the watcher.
 
 ---
 

@@ -45,6 +45,7 @@ CLI:
 npx kino scene.ts -o out.mp4      # render a code composition
 npx kino scene.json -o out.mp4    # JSON still works
 npx kino scene.ts --dry-run       # compile to a .kino artifact, print the ffmpeg command
+npx kino preview scene.ts         # /live browser preview, watched by default (--no-watch disables)
 npx kino studio                   # open the visual editor
 npx kino setup                     # pre-download Chrome for html elements
 ```

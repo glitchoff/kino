@@ -353,7 +353,7 @@ async function main() {
 
   Commands:
     docs [topic]           Print a documentation page; no topic lists them all
-    preview <file>         Serve a live preview: scrub by seeking a proxy, or render a playable mp4
+    preview <file>         Serve the live preview at /live (browser-drawn frames, watched by default; Export renders the full-size MP4)
     setup [browser]        Download Chrome for HTML elements (no-op if already installed; also happens automatically on first HTML render)
     setup ffmpeg           Install/verify the bundled ffmpeg (downloads the drawtext-enabled Linux build; verifies ffmpeg-static elsewhere)
     setup tts [voice]      Check for Piper and download a voice (pip install piper-tts first)
@@ -372,7 +372,7 @@ async function main() {
     console.log(`    ${flag.padEnd(23)}${description}`);
   }
   console.log(`    -p, --port <number>    Port for the preview server (default: 3333)
-    --height <px>          Preview proxy height (default: 360)
+    --height <px>          Height for POST /api/render without ?full=1 (default: 360)
     --no-watch             Don't restart the preview on file changes (default: watch)
 `);
     process.exit(0);

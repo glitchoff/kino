@@ -19,7 +19,7 @@ produce the same data shape.
 | [Builder](#builder) | `composition()`, scenes, element factories, animation |
 | [Rendering](#rendering) | `render()`, `compile()`, `exportComposition()`, `RenderOptions` |
 | [Checking a composition](#checking-a-composition) | `inspect()`, `measureText()` — no render |
-| [Live preview](#live-preview) | `Preview.open()`, `serve()` — proxy scrubbing and the `/live` canvas player |
+| [Live preview](#live-preview) | `Preview.open()` — proxy scrubbing; `serve()` — the `/live` canvas player |
 | [Captions](#captions) | `captions()`, `captionElements()`, `captionImages()`, `toSrt()` |
 | [Audio tracks](#audio-tracks) | Tracks, ducking, narration |
 | [Artifacts](#the-kino-artifact-format) | The `.kino` zip format |

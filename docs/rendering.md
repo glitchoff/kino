@@ -45,6 +45,13 @@ cache does not: `cache: true` is ignored with `engine: "frames"`, because the
 audio mixes once globally and there are no per-scene segments to reuse. See
 [Incremental renders](#incremental-renders).
 
+The same limits apply at `/live`, the one preview player `serve()` serves
+(`/` redirects there): the browser draws frames with the frame-engine code and
+there is no proxy player behind it, so a composition outside this subset errors
+in the page — render it with `render()` instead. The audio mix there is keyed
+by content hash, so an edit never serves a stale mix. See
+[Live preview](./studio.md).
+
 ## The CLI
 
 ```bash

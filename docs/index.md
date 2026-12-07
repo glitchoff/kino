@@ -22,8 +22,8 @@ exactly without a render (`measureText`), and scrub one at ~30 ms a frame
 - [Programmatic API](./api-reference.md) — every exported function and option.
 - [Composition shape](./schema-reference.md) — the underlying data shape:
   scenes, elements, compositing, grading, animation, audio.
-- [Kino Studio](./studio.md) — local web studio with an editor and preview
-  player.
+- [Live preview](./studio.md) — the local `/live` canvas preview: scrub in the
+  browser, export the full-size MP4.
 - [Previews](https://moviea849w.github.io/kino/previews/) — every transition and
   animation helper, rendered.
 
