@@ -1,0 +1,512 @@
+import type {
+  NormalizedComposition,
+  NormalizedElement,
+  NormalizedScene,
+  NormalizedTextElement,
+} from "../types/index.js";
+import type { Easing } from "../types/animation.js";
+
+/**
+ * The frame engine's draw core: draw(ctx, t) on a 2D canvas context.
+ *
+ * This module is deliberately free of Node imports so the exact same code
+ * runs in the Node exporter (skia-canvas context) and in the browser live
+ * preview (CanvasRenderingContext2D). Everything platform-specific —
+ * loading images, registering fonts — is injected through {@link FrameDrawDeps}.
+ * draw is a pure function of time: same (norm, t) in, same pixels out,
+ * which is what makes instant scrubbing possible.
+ */
+
+export interface FrameDrawDeps {
+  /** Load a drawable image for src (a path in Node, a URL in the browser). */
+  loadImage(src: string): Promise<any>;
+  /** Canvas font-family alias for a font file (registered by the platform). */
+  fontAliasFor(file?: string): string;
+  /** Pre-rendered Takumi PNG source for a flat element index, if any. */
+  takumiSrcFor?(flatIndex: number): string | undefined;
+}
+
+type Ctx = any;
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
+/** Numeric twin of `easingExpression` in `src/animation/expressions.ts`. */
+function ease(easing: Easing | undefined, p: number): number {
+  const x = clamp01(p);
+  switch (easing ?? "linear") {
+    case "easeIn":
+      return x * x * x;
+    case "easeOut":
+      return 1 - (1 - x) * (1 - x) * (1 - x);
+    case "easeInOut":
+      return 3 * x * x - 2 * x * x * x;
+    case "easeInSine":
+      return 1 - Math.cos((x * Math.PI) / 2);
+    case "easeOutSine":
+      return Math.sin((x * Math.PI) / 2);
+    case "easeInOutSine":
+      return (1 - Math.cos(x * Math.PI)) / 2;
+    case "easeInExpo":
+      return x === 0 ? 0 : Math.pow(2, 10 * x - 10);
+    case "easeOutExpo":
+      return x === 1 ? 1 : 1 - Math.pow(2, -10 * x);
+    case "easeInOutExpo":
+      return x === 0
+        ? 0
+        : x === 1
+          ? 1
+          : x < 0.5
+            ? Math.pow(2, 20 * x - 10) / 2
+            : (2 - Math.pow(2, -20 * x + 10)) / 2;
+    case "easeInCirc":
+      return 1 - Math.sqrt(Math.max(0, 1 - x * x));
+    case "easeOutCirc":
+      return Math.sqrt(Math.max(0, 1 - (x - 1) * (x - 1)));
+    case "easeInOutCirc":
+      return x < 0.5
+        ? (1 - Math.sqrt(Math.max(0, 1 - 4 * x * x))) / 2
+        : (Math.sqrt(Math.max(0, 1 - (2 * x - 2) * (2 * x - 2))) + 1) / 2;
+    case "easeInBack":
+      return 2.70158 * x * x * x - 1.70158 * x * x;
+    case "easeOutBack":
+      return 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * (x - 1) * (x - 1);
+    case "easeInOutBack":
+      return x < 0.5
+        ? 4 * x * x * x - 3.59488 * x * x * x * x
+        : 1 + 4 * Math.pow(x - 1, 3) + 2.59488 * Math.pow(x - 1, 2);
+    case "easeOutElastic":
+      return x === 0
+        ? 0
+        : x === 1
+          ? 1
+          : Math.pow(2, -10 * x) * Math.sin(((x * 10 - 0.75) * 2 * Math.PI) / 3) + 1;
+    case "easeOutBounce": {
+      const n1 = 7.5625;
+      const d1 = 2.75;
+      let y = x;
+      if (y < 1 / d1) return n1 * y * y;
+      if (y < 2 / d1) return n1 * (y -= 1.5 / d1) * y + 0.75;
+      if (y < 2.5 / d1) return n1 * (y -= 2.25 / d1) * y + 0.9375;
+      return n1 * (y -= 2.625 / d1) * y + 0.984375;
+    }
+    default:
+      return x;
+  }
+}
+
+interface AnimValue {
+  from: number;
+  to: number;
+  duration: number;
+  delay?: number;
+  easing?: Easing;
+}
+
+function animValue(anim: AnimValue | undefined, localT: number, startAt: number): number | undefined {
+  if (!anim) return undefined;
+  const p = anim.duration > 0 ? clamp01((localT - startAt - (anim.delay ?? 0)) / anim.duration) : 1;
+  return anim.from + (anim.to - anim.from) * ease(anim.easing, p);
+}
+
+/**
+ * Numeric twin of `formatPosition`/`formatTextPosition`: percentages scale
+ * the centred default, exactly as the compiler's expressions do, so a
+ * composition positions identically in both engines.
+ */
+function resolvePos(
+  val: number | string | undefined,
+  frameDim: number,
+  elemDim: number
+): number {
+  const centred = (frameDim - elemDim) / 2;
+  if (val === undefined || val === "center") return centred;
+  if (typeof val === "number") return val;
+  const s = String(val).trim();
+  const pct = /^(\d+(?:\.\d+)?)%$/.exec(s);
+  if (pct) return centred * (parseFloat(pct[1]) / 100);
+  if (s.toLowerCase().endsWith("px")) return parseFloat(s);
+  if (s.toLowerCase().endsWith("pt")) return Math.round(parseFloat(s) * (4 / 3));
+  const named: Record<string, number> = {
+    left: 0,
+    top: 0,
+    right: frameDim - elemDim,
+    bottom: frameDim - elemDim,
+  };
+  if (s in named) return named[s];
+  const short = /^(left|center|right|top|bottom)([+-]\d+(?:\.\d+)?)(px|%|pt)?$/i.exec(s);
+  if (short) {
+    const base =
+      short[1].toLowerCase() === "center"
+        ? centred
+        : named[short[1].toLowerCase()] ?? centred;
+    const off = parseFloat(short[2]);
+    const unit = (short[3] ?? "").toLowerCase();
+    const offPx = unit === "%" ? frameDim * (off / 100) : unit === "pt" ? Math.round(off * (4 / 3)) : off;
+    return base + offPx;
+  }
+  const n = Number(s);
+  if (Number.isFinite(n)) return n;
+  // Unrecognised strings (ffmpeg expressions like "(h-text_h)/2+320") are not
+  // evaluated. Centring silently would misplace the element with no signal, so
+  // warn once — the docs list this under frame-engine v1 limits.
+  if (!warnedExprPos) {
+    warnedExprPos = true;
+    console.warn(
+      "[kino:frames] expression-string positions are not evaluated by the frame engine; the element is centred instead. Use numbers, percentages or named positions, or the ffmpeg engine."
+    );
+  }
+  return centred;
+}
+
+let warnedExprPos = false;
+
+export function isRemote(src: string): boolean {
+  return /^https?:\/\//i.test(src) || src.startsWith("yt:");
+}
+
+export class FrameDraw {
+  private images = new Map<string, Promise<any>>();
+  private warned = new Set<string>();
+
+  constructor(
+    private norm: NormalizedComposition,
+    private deps: FrameDrawDeps
+  ) {}
+
+  private warnOnce(what: string) {
+    if (this.warned.has(what)) return;
+    this.warned.add(what);
+    console.warn(`[kino:frames] ${what} is not drawn by the frame engine yet (skipped).`);
+  }
+
+  private image(src: string): Promise<any> {
+    let p = this.images.get(src);
+    if (!p) {
+      p = this.deps.loadImage(src);
+      this.images.set(src, p);
+    }
+    return p;
+  }
+
+  /** Global element index across scenes, matching compile()'s convention. */
+  private flatIndex(sceneIdx: number, elemIdx: number): number {
+    let n = elemIdx;
+    for (let i = 0; i < sceneIdx; i++) n += this.norm.scenes[i].elements.length;
+    return n;
+  }
+
+  async draw(ctx: Ctx, t: number): Promise<void> {
+    const { width: W, height: H } = this.norm;
+    const sceneIdx = this.norm.scenes.reduce(
+      (acc, s, i) => (t >= s.startTime ? i : acc),
+      0
+    );
+    const scene: NormalizedScene = this.norm.scenes[sceneIdx];
+    if (!scene) throw new Error("[kino:frames] composition has no scenes");
+    if (scene.transition) {
+      throw new Error(
+        `[kino:frames] scene transitions are not supported yet (scene "${scene.id}"). Use hard cuts or the ffmpeg engine.`
+      );
+    }
+    const localT = t - scene.startTime;
+    await this.drawBackground(ctx, scene, W, H);
+
+    const ordered = scene.elements
+      .map((el, i) => ({ el, i }))
+      .sort((a, b) => (a.el.zIndex ?? 0) - (b.el.zIndex ?? 0) || a.i - b.i);
+
+    for (const { el, i } of ordered) {
+      const end = el.duration !== undefined ? el.startAt + el.duration : scene.duration;
+      if (localT < el.startAt || localT >= end) continue;
+      const extra = el as unknown as Record<string, unknown>;
+      for (const feature of ["grade", "chromaKey", "transition", "transitionTo", "motionBlur", "blur", "blend", "mask"] as const) {
+        if (extra[feature] !== undefined) this.warnOnce(`${feature} on ${el.type} elements`);
+      }
+      const anim = el.animation;
+      const opacity = animValue(anim?.opacity, localT, el.startAt);
+      ctx.save();
+      if (opacity !== undefined) ctx.globalAlpha = clamp01(opacity);
+      try {
+        if (el.type === "image") {
+          await this.drawImageElement(ctx, el, localT, sceneIdx, i);
+        } else if (el.type === "shape") {
+          this.drawShape(ctx, el, localT);
+        } else if (el.type === "text") {
+          this.drawText(ctx, el, localT);
+        } else if (el.type === "html") {
+          await this.drawHtml(ctx, el, localT, sceneIdx, i);
+        } else if (el.type === "video") {
+          throw new Error(
+            "[kino:frames] video elements are not supported yet (ffmpeg decode pipe is a later slice). Use the ffmpeg engine."
+          );
+        }
+      } finally {
+        ctx.restore();
+      }
+    }
+  }
+
+  private async drawBackground(ctx: Ctx, scene: NormalizedScene, W: number, H: number) {
+    const bg = scene.background ?? this.norm.background;
+    if (!bg || bg.type === "color") {
+      ctx.fillStyle = bg?.type === "color" ? bg.value : "#000000";
+      ctx.fillRect(0, 0, W, H);
+      return;
+    }
+    if (bg.type === "gradient") {
+      const g =
+        bg.direction === "horizontal"
+          ? ctx.createLinearGradient(0, 0, W, 0)
+          : ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, bg.from);
+      g.addColorStop(1, bg.to);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      return;
+    }
+    if (bg.type === "image") {
+      if (isRemote(bg.src)) throw new Error("[kino:frames] remote background images are not supported yet.");
+      const img = await this.image(bg.src);
+      this.drawFitted(ctx, img, 0, 0, W, H, "cover");
+      return;
+    }
+    throw new Error("[kino:frames] video backgrounds are not supported yet.");
+  }
+
+  private drawFitted(ctx: Ctx, img: any, x: number, y: number, w: number, h: number, fit: string) {
+    const iw = img.width || w;
+    const ih = img.height || h;
+    let dw = w;
+    let dh = h;
+    if (fit === "cover" || fit === "contain") {
+      const s = fit === "cover" ? Math.max(w / iw, h / ih) : Math.min(w / iw, h / ih);
+      dw = iw * s;
+      dh = ih * s;
+    } else if (fit === "none") {
+      dw = iw;
+      dh = ih;
+    }
+    const dx = x + (w - dw) / 2;
+    const dy = y + (h - dh) / 2;
+    ctx.save();
+    if (fit === "cover") {
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+    }
+    ctx.drawImage(img, dx, dy, dw, dh);
+    ctx.restore();
+  }
+
+  private boxFor(
+    el: NormalizedElement,
+    localT: number,
+    natural: { w: number; h: number }
+  ): { x: number; y: number; w: number; h: number } {
+    const { width: W, height: H } = this.norm;
+    const anim = el.animation;
+    let w = (el as { width?: number }).width ?? natural.w;
+    let h = (el as { height?: number }).height ?? natural.h;
+    const scale = animValue(anim?.scale, localT, el.startAt);
+    if (scale !== undefined) {
+      w *= scale;
+      h *= scale;
+    }
+    const ax = animValue(anim?.x, localT, el.startAt) ?? 0;
+    const ay = animValue(anim?.y, localT, el.startAt) ?? 0;
+    const x = resolvePos(el.x, W, w) + (el.offsetX ?? 0) + ax;
+    const y = resolvePos(el.y, H, h) + (el.offsetY ?? 0) + ay;
+    return { x, y, w, h };
+  }
+
+  private async drawImageElement(
+    ctx: Ctx,
+    el: Extract<NormalizedElement, { type: "image" }>,
+    localT: number,
+    sceneIdx: number,
+    elemIdx: number
+  ) {
+    if (isRemote(el.src)) {
+      throw new Error(`[kino:frames] remote image sources are not supported yet: ${el.src}`);
+    }
+    const img = await this.image(el.src);
+    const natural = { w: img.width || el.width || 0, h: img.height || el.height || 0 };
+    if (el.width === undefined && el.height === undefined) {
+      const s = Math.min(1, this.norm.width / Math.max(1, natural.w), this.norm.height / Math.max(1, natural.h));
+      natural.w *= s;
+      natural.h *= s;
+    } else if (el.width !== undefined && el.height === undefined) {
+      natural.h = (el.width * natural.h) / Math.max(1, natural.w);
+      natural.w = el.width;
+    }
+    void sceneIdx;
+    void elemIdx;
+    const box = this.boxFor(el, localT, natural);
+    this.drawFitted(ctx, img, box.x, box.y, box.w, box.h, el.fit ?? "fill");
+  }
+
+  private drawShape(ctx: Ctx, el: Extract<NormalizedElement, { type: "shape" }>, localT: number) {
+    const box = this.boxFor(el, localT, { w: el.width, h: el.height });
+    ctx.save();
+    if (el.shape === "rect") {
+      const r = Math.min(el.radius ?? 0, box.w / 2, box.h / 2);
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") ctx.roundRect(box.x, box.y, box.w, box.h, r);
+      else ctx.rect(box.x, box.y, box.w, box.h);
+    } else if (el.shape === "ellipse") {
+      ctx.beginPath();
+      ctx.ellipse(box.x + box.w / 2, box.y + box.h / 2, box.w / 2, box.h / 2, 0, 0, Math.PI * 2);
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(box.x + (el.x1 ?? 0), box.y + (el.y1 ?? 0));
+      ctx.lineTo(box.x + (el.x2 ?? box.w), box.y + (el.y2 ?? box.h));
+    }
+    if (el.fill && el.fill !== "transparent" && el.shape !== "line") {
+      ctx.fillStyle = el.fill;
+      ctx.fill();
+    }
+    if (el.stroke) {
+      ctx.strokeStyle = el.stroke;
+      ctx.lineWidth = el.strokeWidth ?? 1;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawText(ctx: Ctx, el: NormalizedTextElement, localT: number) {
+    let fontSize = el.fontSize ?? 32;
+    const family = this.deps.fontAliasFor(el.fontFile);
+    const setFont = (fs: number) => {
+      ctx.font = `${el.fontStyle ? `${el.fontStyle} ` : ""}${fs}px "${family}"`;
+      try {
+        ctx.letterSpacing = el.letterSpacing !== undefined ? `${el.letterSpacing}px` : "0px";
+      } catch {
+        /* canvas impl without letterSpacing: wrap widths stay approximate */
+      }
+    };
+    ctx.save();
+    setFont(fontSize);
+    ctx.textBaseline = "top";
+
+    const up = (s: string) => (el.uppercase ? s.toUpperCase() : s);
+
+    const words = el.captionWords;
+    let spaceW = ctx.measureText(" ").width;
+    const measureWord = (w: string) => ctx.measureText(w).width;
+
+    const wrapWords = (list: string[], avail: number): string[][] => {
+      const out: string[][] = [];
+      let cur: string[] = [];
+      let curW = 0;
+      for (const w of list) {
+        const ww = measureWord(w);
+        if (cur.length && curW + spaceW + ww > avail) {
+          out.push(cur);
+          cur = [w];
+          curW = ww;
+        } else {
+          curW += (cur.length ? spaceW : 0) + ww;
+          cur.push(w);
+        }
+      }
+      if (cur.length) out.push(cur);
+      return out;
+    };
+
+    let lines: string[][] = el.content.split("\n").map((l) => l.split(/\s+/).filter(Boolean).map(up));
+    let lineWidths: number[] = [];
+    if (words) {
+      // Karaoke captions wrap like the presets do: to 92% of the frame by
+      // default, shrinking the font when even one word is too wide. Without
+      // this a full sentence at subtitle size runs off both edges.
+      const avail = el.maxWidth ?? Math.floor(this.norm.width * 0.92);
+      const maxWordW = Math.max(...words.map((w) => measureWord(up(w.word))), 0);
+      if (maxWordW > avail) {
+        fontSize = Math.max(8, Math.floor((fontSize * avail) / maxWordW));
+        setFont(fontSize);
+        spaceW = ctx.measureText(" ").width;
+      }
+      lines = wrapWords(words.map((w) => up(w.word)), avail);
+    } else if (el.maxWidth) {
+      const wrapped: string[][] = [];
+      for (const srcLine of lines) wrapped.push(...wrapWords(srcLine, el.maxWidth));
+      lines = wrapped;
+    }
+    lineWidths = lines.map(
+      (l) => l.reduce((a, w, i) => a + measureWord(w) + (i ? spaceW : 0), 0)
+    );
+    const boxW = Math.max(...lineWidths, 0);
+    const advance = fontSize * (el.lineHeight ?? 1.2);
+    const boxH = lines.length * advance;
+    const box = this.boxFor(el, localT, { w: boxW, h: boxH });
+    const align = el.textAlign ?? "left";
+
+    if (el.box) {
+      const pad = el.boxPadding ?? 8;
+      ctx.fillStyle = el.boxColor ?? "#000000";
+      ctx.fillRect(box.x - pad, box.y - pad, boxW + pad * 2, boxH + pad * 2);
+    }
+
+    const relT = localT - el.startAt;
+    let currentWord = -1;
+    if (words) {
+      for (let i = 0; i < words.length; i++) {
+        const w = words[i];
+        const next = words[i + 1];
+        if (relT >= w.at && (next ? relT < next.at : relT < w.at + w.duration)) currentWord = i;
+      }
+    }
+
+    const drawWord = (word: string, x: number, y: number, isCurrent: boolean) => {
+      if (el.shadow) {
+        ctx.fillStyle = el.shadow.color;
+        ctx.fillText(word, x + (el.shadow.x ?? 0), y + (el.shadow.y ?? 0));
+      }
+      if (el.stroke) {
+        ctx.strokeStyle = el.stroke.color;
+        ctx.lineWidth = el.stroke.width * 2;
+        ctx.lineJoin = "round";
+        ctx.strokeText(word, x, y);
+      }
+      ctx.fillStyle = isCurrent && el.highlight ? el.highlight : el.fontColor ?? "#ffffff";
+      ctx.fillText(word, x, y);
+      if (el.underline) {
+        ctx.fillRect(x, y + fontSize + 2, measureWord(word), Math.max(2, fontSize / 16));
+      }
+    };
+
+    let wordIndex = 0;
+    lines.forEach((line, li) => {
+      const lw = lineWidths[li];
+      let x =
+        box.x +
+        (align === "center" ? (boxW - lw) / 2 : align === "right" ? boxW - lw : 0);
+      const y = box.y + li * advance;
+      for (const word of line) {
+        drawWord(word, x, y, words ? wordIndex === currentWord : false);
+        x += measureWord(word) + spaceW;
+        wordIndex++;
+      }
+    });
+    ctx.restore();
+  }
+
+  private async drawHtml(
+    ctx: Ctx,
+    el: Extract<NormalizedElement, { type: "html" }>,
+    localT: number,
+    sceneIdx: number,
+    elemIdx: number
+  ) {
+    const flat = this.flatIndex(sceneIdx, elemIdx);
+    const png = this.deps.takumiSrcFor?.(flat);
+    if (!png) {
+      throw new Error(
+        "[kino:frames] browser HTML elements are not supported yet (Takumi PNGs only). Use tak: markup or the ffmpeg engine."
+      );
+    }
+    const img = await this.image(png);
+    const box = this.boxFor(el, localT, { w: el.width, h: el.height });
+    this.drawFitted(ctx, img, box.x, box.y, box.w, box.h, el.fit ?? "fill");
+  }
+}

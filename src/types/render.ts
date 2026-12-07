@@ -30,7 +30,6 @@ export interface RenderOptions {
    */
   engine?: "ffmpeg" | "frames";
   ffmpegPath?: string;
-  overwrite?: boolean;
   verbose?: boolean;
   encoder?: VideoEncoder;
   preset?: string;
