@@ -21,6 +21,7 @@ export const HEAVY = [
   "test/blur.test.ts",
   "test/captions.test.ts",
   "test/concurrent-export.test.ts",
+  "test/frame-engine.test.ts",
   "test/layer-transition-render.test.ts",
   "test/segment-cache-audio.test.ts",
   "test/video-startat-trim.test.ts",

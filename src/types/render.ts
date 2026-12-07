@@ -14,6 +14,21 @@ export type VideoEncoder =
 
 export interface RenderOptions {
   output: string;
+  /**
+   * Which renderer composes the picture. **Default `"ffmpeg"`.**
+   *
+   * - `"ffmpeg"` — the filtergraph compiler (default, unchanged).
+   * - `"frames"` — the frame engine: `renderFrame(t)` draws each frame on a
+   *   canvas (skia-canvas in Node; the same drawing code drives the live
+   *   browser preview), and ffmpeg only decodes inputs, encodes the raw
+   *   frames it is piped, and muxes the audio mix. Frame-exact and seekable,
+   *   which is what makes instant scrubbing possible.
+   *
+   * v1 limits: no video elements, scene/layer transitions, blends, masks,
+   * grades or chroma key; remote/`yt:` sources are rejected; `html`
+   * elements need their Takumi PNGs (browser HTML is a later slice).
+   */
+  engine?: "ffmpeg" | "frames";
   ffmpegPath?: string;
   overwrite?: boolean;
   verbose?: boolean;

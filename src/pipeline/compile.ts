@@ -822,6 +822,13 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
                   y: previewText.y ?? item.y,
                 };
           const filter = buildTextFilter(textItem, elemIdx, stagingDir, sceneDur, useTextFiles, defaultFontRef, stageAsset);
+          // Frame-engine-only text options: drawtext has no axis for them, so
+          // warn rather than silently rendering differently from `engine: "frames"`.
+          for (const opt of ["fontStyle", "letterSpacing", "uppercase", "underline"] as const) {
+            if ((item as unknown as Record<string, unknown>)[opt] !== undefined) {
+              console.warn(`[kino] text option "${opt}" is only supported by the frame engine (engine: "frames"); ignored here.`);
+            }
+          }
 
           if (hasCaptionWords(item)) {
             // Karaoke captions need the line drawn dim plus a per-word

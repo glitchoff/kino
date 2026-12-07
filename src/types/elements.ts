@@ -312,6 +312,23 @@ export interface TextElement extends BaseElement {
   widthRatio?: number;
   textAlign?: "left" | "center" | "right";
   lineHeight?: number | string;
+  /**
+   * CSS font-style/weight shorthand prefixed to the font string, e.g.
+   * `"italic"`, `"700"`, `"italic 700"`. Resolved against the `fontFile`
+   * face. **Frame engine only** — `drawtext` has no style axis, so the
+   * ffmpeg engine warns and ignores it.
+   */
+  fontStyle?: string;
+  /**
+   * Extra space after each character, in pixels. **Frame engine only** —
+   * `drawtext` has no letter-spacing axis, so the ffmpeg engine warns and
+   * ignores it.
+   */
+  letterSpacing?: number;
+  /** Draw the text in ALL CAPS. Frame-engine transform of the content. */
+  uppercase?: boolean;
+  /** Underline each word. **Frame engine only.** */
+  underline?: boolean;
   stroke?: {
     color: string;
     width: number | string;

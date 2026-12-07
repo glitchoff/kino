@@ -10,6 +10,7 @@ import { renderPrescaledAssets } from "./elements/prescale.js";
 import { renderGpuCaptions } from "./elements/gpu-text.js";
 import { extractKino, readKinoManifest } from "../artifact/index.js";
 import { renderSegmented } from "./render-segmented.js";
+import { renderFrames } from "./render-frames.js";
 import { applyPasses } from "./apply-passes.js";
 import type { Pass } from "./passes.js";
 import {
@@ -135,6 +136,25 @@ export async function render(
     }
     resolvedComposition = composition;
     await assertDrawtextSupport(ffmpegBin, composition);
+
+    // The frame engine: kino composes pixels itself and ffmpeg only encodes
+    // and muxes. It needs Takumi PNGs for `tak:` elements like compile()
+    // does, and it ignores the segment cache (audio is mixed once globally
+    // here, not per segment).
+    if (options.engine === "frames") {
+      const takumi = await renderTakumiElements(composition);
+      try {
+        await renderFrames(
+          composition,
+          { ...renderOptions, takumiRenders: takumi.paths },
+          ffmpegBin
+        );
+      } finally {
+        takumi.cleanup();
+      }
+      const passesApplied = await runPasses(resolve(options.output), options, ffmpegBin);
+      return { output: options.output, passesApplied };
+    }
 
     // Incremental rendering: when the caller asked for the cache, render scene
     // segments and join them. Only reached for a composition â€” a pre-built

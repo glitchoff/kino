@@ -43,6 +43,7 @@ import type {
   ShapeElement,
   VideoElement,
   ChromaKeyConfig,
+  CaptionWord,
 } from "../types/elements.js";
 import type { AnimationValue, Easing, ElementAnimation, AnimatableValue } from "../types/animation.js";
 import type { ColorAdjust, BlendMode, ElementMask, ElementTransitionInput, LayerHandover } from "../types/elements.js";
@@ -255,6 +256,21 @@ export interface TextOptions extends ElementOptions {
   lineHeight?: number | string;
   stroke?: { color: string; width: number | string };
   shadow?: { color: string; x?: number | string; y?: number | string };
+  /** CSS style/weight shorthand (`"italic"`, `"700"`). Frame engine only. */
+  fontStyle?: string;
+  /** Extra pixels after each character. Frame engine only. */
+  letterSpacing?: number;
+  /** Draw in ALL CAPS. Frame engine only. */
+  uppercase?: boolean;
+  /** Underline each word. Frame engine only. */
+  underline?: boolean;
+  /**
+   * Per-word karaoke timings, relative to `startAt`. Without this a text
+   * element is static; `captions()` builds these in.
+   */
+  captionWords?: CaptionWord[];
+  /** Colour of the word being spoken, when `captionWords` is set. */
+  highlight?: string;
 }
 
 export interface MediaOptions extends ElementOptions {
@@ -324,7 +340,7 @@ function baseFrom(options: ElementOptions): Record<string, unknown> {
 // ---------------------------------------------------------------------------
 
 export function text(content: string, options: TextOptions = {}): TextElement {
-  const { fontSize, color, fontFile, box, boxColor, boxPadding, maxWidth, align, lineHeight, stroke, shadow } =
+  const { fontSize, color, fontFile, box, boxColor, boxPadding, maxWidth, align, lineHeight, stroke, shadow, captionWords, highlight, fontStyle, letterSpacing, uppercase, underline } =
     options;
   return {
     type: "text",
@@ -340,6 +356,12 @@ export function text(content: string, options: TextOptions = {}): TextElement {
     ...(lineHeight !== undefined ? { lineHeight } : {}),
     ...(stroke !== undefined ? { stroke } : {}),
     ...(shadow !== undefined ? { shadow } : {}),
+    ...(captionWords !== undefined ? { captionWords } : {}),
+    ...(highlight !== undefined ? { highlight } : {}),
+    ...(fontStyle !== undefined ? { fontStyle } : {}),
+    ...(letterSpacing !== undefined ? { letterSpacing } : {}),
+    ...(uppercase !== undefined ? { uppercase } : {}),
+    ...(underline !== undefined ? { underline } : {}),
     ...baseFrom(options),
   } as TextElement;
 }

@@ -98,6 +98,14 @@ export interface NormalizedTextElement extends NormalizedBaseElement {
   maxWidth?: number;
   textAlign?: "left" | "center" | "right";
   lineHeight?: number;
+  /** CSS style/weight shorthand (`"italic"`, `"700"`). Frame engine only. */
+  fontStyle?: string;
+  /** Extra pixels after each character. Frame engine only. */
+  letterSpacing?: number;
+  /** Uppercase transform applied at draw time. Frame engine only. */
+  uppercase?: boolean;
+  /** Underline each word. Frame engine only. */
+  underline?: boolean;
   stroke?: {
     color: string;
     width: number;

@@ -403,6 +403,10 @@ export function normalizeElement(elem: any, options: NormalizeElementOptions = {
     maxWidth: resolvedMaxWidth,
     textAlign: elem.textAlign,
     lineHeight,
+    fontStyle: elem.fontStyle,
+    letterSpacing: elem.letterSpacing,
+    uppercase: elem.uppercase,
+    underline: elem.underline,
     stroke: elem.stroke
       ? {
           color: elem.stroke.color,
