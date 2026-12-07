@@ -116,9 +116,9 @@ export async function resolveMatteElements(
     let pending = memo.get(key);
     if (!pending) {
       pending = (async () => {
-        // ProRes 4444 (.mov): the only ffmpeg alpha encode that survives
-        // round-trip in this build — VP9 silently drops the alpha plane.
-        const out = join(dir, `${key}.mov`);
+        // FFV1 (.mkv): the reliable alpha round-trip — VP9 drops alpha on
+        // encode here, and the vendored ffmpeg 6.1 can't decode ProRes alpha.
+        const out = join(dir, `${key}.mkv`);
         if (!existsSync(out)) {
           console.log(`[kino:matte] segmenting subject from ${abs} (first run downloads the model)…`);
           await runMatte(python, script, abs, out, model, feather, provider);

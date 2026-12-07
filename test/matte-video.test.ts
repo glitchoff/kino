@@ -135,7 +135,7 @@ describe.skipIf(!MATTE_PYTHON)("matte video element (rembg)", () => {
     // The cached matte itself must carry alpha (pix_fmt yuva*): a yuv420p
     // matte is opaque black-backed and puts the word on top of the face.
     const mattes = readdirSync(join(cacheRoot(), "mattes"))
-      .filter((f) => f.endsWith(".mov"))
+      .filter((f) => f.endsWith(".mkv"))
       .map((f) => join(cacheRoot(), "mattes", f))
       .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
     expect(mattes.length).toBeGreaterThan(0);

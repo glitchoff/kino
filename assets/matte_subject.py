@@ -149,10 +149,12 @@ def main() -> int:
     if has_audio:
         enc_args += ["-map", "1:a", "-c:a", "copy"]
     # Alpha survival differs by codec in ffmpeg: libvpx-vp9 silently drops
-    # the alpha plane on encode (verified: yuva420p in, yuv420p out), while
-    # ProRes 4444 keeps it. Default .mov output to ProRes; .webm stays VP9
-    # for callers who explicitly ask for it.
-    if args.output.lower().endswith(".mov"):
+    # the alpha plane on encode (verified: yuva420p in, yuv420p out), and
+    # the vendored ffmpeg 6.1 cannot decode ProRes alpha. FFV1 keeps
+    # yuva420p end to end (verified round-trip) — the .mkv default.
+    if args.output.lower().endswith(".mkv"):
+        vcodec = ["-c:v", "ffv1", "-level", "3", "-pix_fmt", "yuva420p"]
+    elif args.output.lower().endswith(".mov"):
         vcodec = ["-c:v", "prores_ks", "-pix_fmt", "yuva444p10le", "-profile:v", "4444xq"]
     else:
         vcodec = [
