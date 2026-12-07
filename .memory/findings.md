@@ -12,6 +12,27 @@ ticket teaches something that will outlive it, it belongs here.
 
 ---
 
+## 2026-12-08 — frame engine is the default renderer; billboard preset
+
+`engine` defaults to `"auto"`: the frame engine when the composition is inside
+its v1 scope, ffmpeg fallback (with a log line naming the blocker) for video
+elements/backgrounds, scene transitions, remote sources and browser HTML.
+`frameEngineBlocker()` in render-frames.ts mirrors frame-draw's throws.
+Explicit `cache: true` still selects the ffmpeg segmented path; explicit
+`"frames"` wins over the cache. CLI gained `--engine`.
+
+Also shipped: `billboard` caption preset (Anton, fitted to 0.96 width, flat
+lime, head height) — one giant word at a time meant to sit *behind* the
+subject. The occlusion is layering, not the preset: plate → billboard
+captions → subject matte (alpha PNG/WebM from segmentation, or chroma key).
+`examples/billboard.ts` proves the stack with generated plate/matte PNGs;
+`test/billboard.test.ts` pixel-verifies lime visible both sides of the head
+and gone at centre. The cosmetic `<video>` toggle on `/live`
+(`captureStream` re-presenting the same draw) was removed the same day —
+same pixels, no timeline of its own.
+
+---
+
 ## 2026-12-08 — `kino preview` watches files itself; unrendered TTS is click-to-render in `/live`
 
 `kino preview <file>` now runs the server as a hidden `__serve` child and
