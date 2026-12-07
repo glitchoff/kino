@@ -16,8 +16,24 @@ you only want the shape of a day.
   decode/encode/mux only. Segment cache is out of v1 (audio is mixed once,
   globally, absolute timeline); browser preview draws live on canvas — no
   proxy pre-render. Rust/wgpu renderer rejected in favour of the Canvas API
-  (same draw code must run in the browser). Probe stage: skia-canvas in
-  `.kino/ffmpeg-probe/skia-probe` (not yet a dependency).
+  (same draw code must run in the browser).
+- Frame engine v1 shipped (`6cc9c01`): `engine: "frames"` draws on
+  skia-canvas and pipes raw RGBA to ffmpeg; audio via the existing
+  `buildAudioMix` graph to one WAV. Supported: colour/gradient/image
+  backgrounds, images (cover/contain/fill), shapes, text incl. karaoke
+  words, `tak:` PNGs. Not yet: video elements, transitions, blends/masks,
+  grades, chroma key, expression positions — loud errors or warnings.
+  Measured: 60 s @ 720×1280 (6 scenes, pushes, karaoke, loudnorm) in
+  **25.5 s**, exactly 1800 frames; pans smoother than ffmpeg's `zoompan`.
+  Also fixed in the same commit: builder `text()` silently dropped
+  `captionWords`/`highlight` (the blur/id class of bug) — now typed+copied.
+  Frame-only text options added: `fontStyle`, `letterSpacing`,
+  `uppercase`, `underline` (ffmpeg engine warns and ignores).
+- Bundled fonts (`e5710c9`): 106 free TTFs in `assets/fonts/` (~7.4 MB,
+  OFL/Apache texts alongside; no Japanese faces). `fontFamily: "Bebas Neue"`
+  resolves in the normalizer to a bundled `fontFile` for both engines;
+  `listBundledFonts()` exported. Frame engine registers a bundled family's
+  weights as one Skia family, so `fontStyle: "700"` picks the real bold.
 
 ---
 
