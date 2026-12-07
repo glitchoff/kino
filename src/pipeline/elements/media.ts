@@ -61,6 +61,35 @@ export function buildChromaKeyFilter(key: ChromaKey): string {
   return parts.join(",");
 }
 
+/**
+ * The same key on the GPU: `chromakey_cuda` between an upload and a download.
+ *
+ * Measured 2026-12-07 (vendored ffmpeg 6.1.1, RTX 3050 Laptop): 2,144 ms vs
+ * 9,066 ms for the CPU `chromakey` over 300 frames at 1920×1080 *to null*,
+ * with alpha parity at similarity 0.4. End to end at 720×1280 the same key
+ * loses either way (3 s render: 3.48 s vs 2.68 s CPU NVENC with power restored;
+ * 6.1 s vs 4.4 s on a weak charger) — the round trip below costs more per
+ * frame than the key saves at clip sizes, which is why this rides the
+ * default-off `scaleCuda` opt-in. Two format facts shape the chain, both
+ * probed against the real binary:
+ *
+ * - `chromakey_cuda` rejects rgb0 CUDA frames ("Unsupported format: rgb0"),
+ *   so the frame is converted to yuv420p before upload. That subsamples
+ *   chroma before keying — fine for typical green-screen material, and the
+ *   reason this stays opt-in rather than default.
+ * - `hwdownload` cannot emit rgba from this graph; it emits yuva420p, which
+ *   a CPU `format=rgba` then converts for the downstream chain. `despill`
+ *   has no CUDA variant, so it stays on the CPU after the download.
+ */
+export function buildChromaKeyCudaFilter(key: ChromaKey): string {
+  const color = normalizeColor(key.color);
+  const parts = [
+    `format=yuv420p,hwupload_cuda,chromakey_cuda=color=${color}:similarity=${key.similarity}:blend=${key.blend},hwdownload,format=yuva420p,format=rgba`,
+  ];
+  if (key.despill) parts.push(`despill=type=${/green|0x00ff00/i.test(key.color) ? "green" : "blue"}`);
+  return parts.join(",");
+}
+
 export function buildMediaScaleFilter(elem: ImageElement | VideoElement | NormalizedImageElement | NormalizedVideoElement | any): string {
   const w = parsePixels(elem.width) ?? -1;
   const h = parsePixels(elem.height) ?? -1;
@@ -76,7 +105,11 @@ export function buildMediaScaleFilter(elem: ImageElement | VideoElement | Normal
   // resize moves: `overlay_cuda` benchmarked *slower* than the CPU path, and
   // every CPU-only filter downstream forces the download anyway. Elements that
   // need alpha stay on the CPU — the CUDA path here emits yuv420p.
-  if (elem.cuda && !keyed && w > 0 && h > 0) {
+  //
+  // `fit: "contain"` stays on the CPU too: it needs decrease+pad with an alpha
+  // border, and the bundled ffmpeg has no `pad_cuda`. The CUDA branch would
+  // stretch the element to w:h instead of letterboxing it.
+  if (elem.cuda && !keyed && w > 0 && h > 0 && fit !== "contain") {
     const cuda = fit === "cover"
       ? `hwupload_cuda,scale_cuda=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},hwdownload,format=yuv420p`
       : `hwupload_cuda,scale_cuda=${w}:${h},hwdownload,format=yuv420p`;

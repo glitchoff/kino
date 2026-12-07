@@ -1,7 +1,12 @@
 import { describe, test, expect } from "vitest";
 import { compile } from "../src/pipeline/index.js";
-import { normalizeChromaKey, buildChromaKeyFilter, buildMediaScaleFilter } from "../src/pipeline/elements/media.js";
+import { normalizeChromaKey, buildChromaKeyFilter, buildChromaKeyCudaFilter, buildMediaScaleFilter } from "../src/pipeline/elements/media.js";
 import { composition, image, video } from "../src/builder/index.js";
+import { getFFmpegBinaryPath, hasChromakeyCuda } from "../src/encoder/probe.js";
+
+// Probed once at import (~200 ms): the rendered-graph test below only means
+// anything on a machine whose ffmpeg can actually run the CUDA key.
+const cudaKeyAvailable = hasChromakeyCuda(getFFmpegBinaryPath());
 
 function comp(elements: (s: any) => void) {
   return composition({ width: 1280, height: 720, fps: 30 })
@@ -79,6 +84,39 @@ describe("chroma key", () => {
       { output: "plain.mp4" }
     );
     expect(filtergraph).not.toContain("chromakey");
+  });
+
+  test("buildChromaKeyCudaFilter emits the probed upload/key/download chain", () => {
+    expect(buildChromaKeyCudaFilter({ color: "#00ff00", similarity: 0.4, blend: 0.1, despill: false })).toBe(
+      "format=yuv420p,hwupload_cuda,chromakey_cuda=color=0x00ff00:similarity=0.4:blend=0.1,hwdownload,format=yuva420p,format=rgba"
+    );
+    // Despill has no CUDA variant: it stays on the CPU after the download.
+    const withDespill = buildChromaKeyCudaFilter({ color: "green", similarity: 0.1, blend: 0, despill: true });
+    expect(withDespill).toContain("format=rgba,despill=type=green");
+  });
+
+  test("CUDA scale branch emits upload/scale/download, except for contain", () => {
+    expect(buildMediaScaleFilter({ width: 640, height: 360, cuda: true })).toBe(
+      "hwupload_cuda,scale_cuda=640:360,hwdownload,format=yuv420p"
+    );
+    expect(buildMediaScaleFilter({ width: 640, height: 360, fit: "cover", cuda: true })).toBe(
+      "hwupload_cuda,scale_cuda=640:360:force_original_aspect_ratio=increase,crop=640:360,hwdownload,format=yuv420p"
+    );
+    // Contain needs decrease+pad with alpha; there is no pad_cuda in the
+    // bundled ffmpeg, so it must fall back to the CPU letterbox, not stretch.
+    expect(buildMediaScaleFilter({ width: 640, height: 360, fit: "contain", cuda: true })).toBe(
+      "scale=640:360:force_original_aspect_ratio=decrease,format=rgba,pad=640:360:(ow-iw)/2:(oh-ih)/2:color=0x00000000"
+    );
+  });
+
+  test.skipIf(!cudaKeyAvailable)("scaleCuda: true keys on the GPU in the compiled graph", () => {
+    const { filtergraph } = compile(
+      comp((s) => s.image("./green-screen.png", { width: 640, chromaKey: { color: "#00ff00", similarity: 0.4 } })),
+      { output: "key.mp4", scaleCuda: true }
+    );
+    expect(filtergraph).toContain("chromakey_cuda=color=0x00ff00:similarity=0.4");
+    expect(filtergraph).not.toContain(",chromakey=color");
+    expect(filtergraph).toContain("format=yuva420p,format=rgba");
   });
 
   test("builder passes chromaKey through to the element", () => {

@@ -20,16 +20,25 @@ export interface RenderOptions {
   encoder?: VideoEncoder;
   preset?: string;
   /**
-   * Resample scaled elements on the GPU with `scale_cuda`. **Default off.**
+   * Resample scaled elements on the GPU with `scale_cuda`, and key chroma-keyed
+   * elements with `chromakey_cuda`. **Default off.**
    *
    * Measured slower end to end (44.5 s vs 39.1 s on a 36 s 1080p bench) even
    * though `scale_cuda` beats swscale 3× in isolation. `zoompan` and `drawtext`
    * have no CUDA variants, so each element pays an upload and a download per
    * frame, and that round trip outweighs the resize.
    *
+   * The key in isolation is different: `chromakey_cuda` measured ~4× faster
+   * than the CPU `chromakey` at 1080p (2.1 s vs 9.1 s over 300 frames to null,
+   * 2026-12-07) with alpha parity, at the cost of a yuv420p conversion before
+   * upload. End to end at 720×1280 it still loses (3 s keyed render: 3.48 s vs
+   * 2.68 s CPU with NVENC once power was restored; 6.1 s vs 4.4 s on a weak
+   * charger) — the per-frame upload/download round trip outweighs the key at
+   * clip sizes.
+   *
    * Worth trying only for a graph with no CPU-only filters in the chain. `true`
    * enables it when the binary has a working device; `false` or unset keeps the
-   * CPU path. `KINO_SCALE_CUDA=0` disables the probe entirely.
+   * CPU path. `KINO_SCALE_CUDA=0` disables the probes entirely.
    */
   scaleCuda?: boolean;
   /**

@@ -44,6 +44,8 @@ export function parseRenderArgs(argv: string[]): ParsedArgs {
       options.encoder = "auto";
     } else if (arg === "--preset") {
       options.preset = argv[++i];
+    } else if (arg === "--scale-cuda") {
+      options.scaleCuda = true;
     } else if (arg === "--crf") {
       options.crf = Number(argv[++i]);
     } else if (arg === "--dry-run") {
@@ -102,6 +104,7 @@ export const RENDER_FLAGS: ReadonlyArray<readonly [string, string]> = [
   ["--preset <name>", "Encoder preset (per-encoder; e.g. NVENC p1-p7, x264 veryfast/slow)"],
   ["--crf <n>", "Encoder quality, 0-51, lower is better (default 20)"],
   ["--gpu", "Enable GPU hardware acceleration (alias for --encoder auto with CPU fallback)"],
+  ["--scale-cuda", "Resample scaled elements and key chroma on the GPU (scale_cuda/chromakey_cuda); default off"],
   ["--ffmpeg-path <path>", "Use a specific ffmpeg binary instead of the bundled one"],
   ["--browser-path <path>", "Chrome/Chromium executable for HTML elements"],
   ["--scene <id>", "Render only this scene (its timeline is rebased to zero)"],

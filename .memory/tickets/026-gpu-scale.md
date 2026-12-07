@@ -53,9 +53,22 @@ is exactly what a 4 GB card cannot do.
 
 ## Still to do
 
-- [ ] Wire `scale_cuda` behind an option (and auto-detect when the binary has it).
+- [x] Wire `scale_cuda` behind an option (and auto-detect when the binary has it).
+- [x] `fit: "contain"` excluded from the CUDA branch (2026-12-07): it needs
+      decrease+pad with alpha, there is no `pad_cuda` in the bundled ffmpeg,
+      and the branch would have stretched the element instead of letterboxing.
+- [x] Wire `chromakey_cuda` behind the same `scaleCuda` opt-in (2026-12-07),
+      probed by `hasChromakeyCuda`. Chain: `format=yuv420p,hwupload_cuda,
+      chromakey_cuda,hwdownload,format=yuva420p,format=rgba` (+ CPU `despill`
+      when requested). Isolated: 2,144 ms vs 9,066 ms CPU over 300 frames at
+      1080p to null, alpha parity at similarity 0.4. End to end it loses at
+      720×1280 either way: 3 s keyed render 6.1 s vs 4.4 s CPU (NVENC) on a
+      weak charger, and 3.48 s vs 2.68 s (NVENC) once power was rising again —
+      the per-frame yuv420p/upload/download round trip outweighs the key at
+      clip sizes. Same lesson as `overlay_cuda`. Stays default-off.
 - [ ] Confirm parity: `scale_cuda` uses a different resampler than swscale, so
       output is not bit-identical. Check it is visually equivalent before
       making it the default.
 - [ ] Verify it does not regress when the element is small or the frame is
-      already the target size.
+      already the target size. (720×1280 end-to-end above says it does
+      regress for the key; the scale path needs the same treatment.)

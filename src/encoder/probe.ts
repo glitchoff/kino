@@ -243,3 +243,48 @@ export function hasScaleCuda(ffmpegBin: string): boolean {
   scaleCudaCache = probe.status === 0;
   return scaleCudaCache;
 }
+
+let chromakeyCudaCache: boolean | undefined;
+
+/**
+ * Whether `chromakey_cuda` can actually run on this machine, probed the same
+ * way as {@link hasScaleCuda}: listing the filter is not proof of a device.
+ * The probe graph is the exact chain the compiler emits — yuv420p upload,
+ * key, yuva420p download — because `chromakey_cuda` rejects rgb0 frames and
+ * `hwdownload` cannot emit rgba from it (measured 2026-12-07). Cached per
+ * process; `KINO_SCALE_CUDA=0` disables it along with `scale_cuda`.
+ */
+export function hasChromakeyCuda(ffmpegBin: string): boolean {
+  if (chromakeyCudaCache !== undefined) return chromakeyCudaCache;
+  if (process.env.KINO_SCALE_CUDA === "0") {
+    chromakeyCudaCache = false;
+    return false;
+  }
+  if (process.platform !== "linux" && process.platform !== "win32") {
+    chromakeyCudaCache = false;
+    return false;
+  }
+
+  const filters = spawnSync(ffmpegBin, ["-hide_banner", "-filters"], {
+    encoding: "utf-8",
+    timeout: 30_000,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  if (filters.status !== 0 || !String(filters.stdout).includes("chromakey_cuda")) {
+    chromakeyCudaCache = false;
+    return false;
+  }
+
+  const probe = spawnSync(
+    ffmpegBin,
+    [
+      "-hide_banner", "-loglevel", "error",
+      "-f", "lavfi", "-i", "color=c=black:s=320x240:d=1",
+      "-vf", "format=yuv420p,hwupload_cuda,chromakey_cuda=color=0x00ff00:similarity=0.4:blend=0.1,hwdownload,format=yuva420p,format=rgba",
+      "-frames:v", "1", "-f", "null", "-",
+    ],
+    { timeout: 30_000, stdio: ["ignore", "ignore", "ignore"] }
+  );
+  chromakeyCudaCache = probe.status === 0;
+  return chromakeyCudaCache;
+}

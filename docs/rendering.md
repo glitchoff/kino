@@ -21,6 +21,7 @@ npx kino out.kino -o out.mp4               # a pre-compiled artifact
 | `--preview [height]` | Downscaled render — composites at that height, not full size |
 | `--crf <n>` | Encoder quality, 0–51, lower is better. Default 20 |
 | `--preset <name>` | Encoder preset (x264, NVENC p1–p7, …) |
+| `--scale-cuda` | Resample scaled elements and key chroma-keyed elements on the GPU (`scale_cuda` / `chromakey_cuda`). Default off — see [Hardware acceleration](#hardware-acceleration) |
 | `--scene <n>` | Render one scene |
 | `--ffmpeg-path <path>` | Override the ffmpeg binary |
 | `--browser <engine>` | `chrome`, `obscura`, or `auto` for `html` elements |
@@ -150,6 +151,18 @@ Stills are cheap — a frame costs a seek, not a render. Each comes back as
 
 `encoder: "auto"` probes the machine and picks the best available GPU encoder
 (NVENC, QSV, AMF, VideoToolbox, VAAPI), falling back to `libx264`.
+
+`scaleCuda: true` (or `--scale-cuda`) additionally resamples scaled elements
+with `scale_cuda` and keys chroma-keyed elements with `chromakey_cuda`, each
+behind a runtime probe of the actual ffmpeg binary. It is **off by default**:
+on graphs with CPU-only filters (`drawtext`, `zoompan`) the per-element
+upload/download round trip costs more than the resize saves, and a 36 s 1080p bench measured slower with it on (44.5 s vs 39.1 s). A pure
+still-image composite with no CPU-only filters is where it pays. The key step
+alone is the exception — `chromakey_cuda` measured ~4× faster than the CPU
+`chromakey` at 1080p to null — but it converts to yuv420p before upload, so it
+stays opt-in rather than silently changing keyed edges, and end to end at
+720×1280 a 3 s keyed-element render measured slower with it (3.48 s vs 2.68 s
+CPU with NVENC at full power; 6.1 s vs 4.4 s on a weak charger). `KINO_SCALE_CUDA=0` disables both probes.
 
 ## Browsers for `html` elements
 
