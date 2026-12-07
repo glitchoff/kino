@@ -97,6 +97,7 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .rail .meta b { color:var(--text-2); font-weight:500; }
   .workbench .stage { display:flex; overflow:auto; place-items:unset; }
   .workbench .stage canvas { margin:auto; max-width:none; max-height:none; flex:0 0 auto; }
+  .workbench .stage video { margin:auto; max-width:none; max-height:none; flex:0 0 auto; background:#000; display:none; }
   .workbench .hint { margin:auto; }
   .fitpill { position:absolute; right:16px; bottom:16px; height:28px; padding:0 12px; border-radius:14px;
     background:var(--ink-300); border:1px solid var(--ink-400); color:var(--text-1); font:inherit; font-size:12px;
@@ -235,7 +236,9 @@ export function livePage(reload: boolean): string {
     <div class="stage" id="stage">
       <span class="hint" id="hint">Loading the live composition.</span>
       <canvas id="c"></canvas>
+      <video id="v" muted playsinline></video>
       <button class="fitpill" id="fitpill" title="Cycle zoom: fit, 100%, 200%">Fit</button>
+      <button class="fitpill" id="videotoggle" style="left:16px;right:auto;display:none" title="Show the same live draw as a video element stream">Video</button>
     </div>
   </div>
   <div class="tlpanel">
@@ -275,6 +278,7 @@ export function livePage(reload: boolean): string {
     script: `
 import { FrameDraw } from "/api/frame-draw.js";
 const c = $("c"), hint = $("hint"), stage = $("stage"), fitpill = $("fitpill");
+const videotoggle = $("videotoggle"), vEl = $("v");
 const playBtn = $("play"), tc = $("tc"), dur = $("dur");
 const tlinner = $("tlinner"), tlscroll = $("tlscroll"), head = $("head");
 const railScenes = $("railScenes"), meta = $("meta"), topmeta = $("topmeta");
@@ -285,6 +289,7 @@ const SVG_PAUSE = '<svg width="16" height="16" viewBox="0 0 16 16" fill="current
 
 let W = 0, H = 0, DURATION = 0, FPS = 30;
 let drawer = null, audio = null, peaks = null;
+let stream = null, videoMode = false;
 let playing = false, looping = false, raf = 0, at = 0, lastTick = 0;
 let drawing = false, queuedDraw = false, failed = false;
 let drawMs = 0, lastStatus = 0;
@@ -323,6 +328,7 @@ function applyCanvasSize() {
     c.style.height = H * z + "px";
   }
   fitpill.textContent = ZOOM_LABELS[zoomMode];
+  if (videoMode) { vEl.style.width = c.style.width; vEl.style.height = c.style.height; }
 }
 fitpill.addEventListener("click", () => {
   zoomMode = (zoomMode + 1) % 3;
@@ -356,6 +362,7 @@ async function drawAt(t) {
   const t0 = performance.now();
   try { await drawer.draw(ctx, t); }
   catch (e) { fail("Frame engine: " + (e && e.message ? e.message : String(e))); }
+  if (videoMode && stream) { try { stream.getVideoTracks()[0].requestFrame(); } catch {} }
   const ms = performance.now() - t0;
   drawMs = drawMs ? drawMs * 0.8 + ms * 0.2 : ms;
   drawing = false;
@@ -580,6 +587,28 @@ async function loadPeaks() {
   } catch { peaks = null; }
 }
 
+// Video-element surface: the same live draw, presented through a <video>
+// fed by canvas.captureStream(). The clock stays ours (draw calls drive
+// requestFrame); audio keeps using the separate mix element.
+videotoggle.addEventListener("click", () => {
+  videoMode = !videoMode;
+  if (videoMode) {
+    if (!stream) stream = c.captureStream(0);
+    vEl.srcObject = stream;
+    vEl.style.width = c.style.width;
+    vEl.style.height = c.style.height;
+    vEl.style.display = "block";
+    c.style.display = "none";
+    vEl.play().catch(() => {});
+    drawAt(at);
+  } else {
+    vEl.pause();
+    vEl.style.display = "none";
+    c.style.display = "block";
+  }
+  videotoggle.textContent = videoMode ? "Canvas" : "Video";
+});
+
 async function init() {
   busy = true;
   const t0 = performance.now();
@@ -648,6 +677,7 @@ async function init() {
     hint.style.display = "none";
     c.style.display = "block";
     fitpill.style.display = "inline-flex";
+    videotoggle.style.display = "inline-flex";
     applyCanvasSize();
     dur.textContent = "/ " + fmtTC(DURATION);
     topmeta.textContent = W + "\\u00d7" + H + " \\u00b7 " + FPS + " fps";
