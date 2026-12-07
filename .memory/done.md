@@ -5,15 +5,37 @@ you only want the shape of a day.
 
 ## 2026-12-07
 
-**The segment cache was silently dropping delayed audio; GPU filters lose end to end; stills are pre-scaled once.**
+**The segment cache was silently dropping delayed audio; GPU filters lose end to end; stills are pre-scaled once; 2.0.0 shipped.**
 
+- **Released `@glitchoff/kino@2.0.0`** (tag `v2.0.0`, annotated, on `41ba2f1`).
+  First release since 1.4.0 on 2026-08-07. Carries the deliberate breaking
+  change: JSON compositions are gone, the CLI reads `.ts`/`.mjs`/`.kino` only.
+  `npm publish` via OIDC trusted publishing; the registry took ~20 minutes to
+  serve 2.0.0 while the workflow had already printed `+ @glitchoff/kino@2.0.0`,
+  which briefly looked like a phantom publish.
+- Linux install was broken on every fresh machine: BtbN's rolling n8.1 archive
+  now exceeds xz-embedded's dictionary cap, so the pure-JS extractor died with
+  `get_next_output failed with error code 4` after 64 KB. Extraction now tries
+  the platform `tar -xJ` first and keeps WASM as the fallback; the download is
+  length-checked. CI had only been green because the `vendor/` action cache was
+  warm. Commit `0f96097`.
+- Motion blur was broken on FFmpeg 8.1 but fine on 6.1 (ffmpeg-static, Windows).
+  FFmpeg 8 gave `overlay` an `alpha` option defaulting to `auto`, which resolves
+  to *premultiplied* for our RGBA stills, so the averaged layer came out dark and
+  vanished past 8 samples. Fixed by pinning `alpha=straight`, which makes 6.1 and
+  8.1 produce identical output. Commit `6bba8f0`, after `cb843bf` which added
+  `unpremultiply` (still needed for the double-alpha, but a no-op on 8.1).
+- `publish.yml` ran `pnpm test` before `tsup`, so two suites importing
+  `@glitchoff/kino` failed to resolve the package on the release run. Build now
+  runs before test, matching `ci.yml`. Commit `41ba2f1`.
 - `renderSegmented` rebased scene times but not audio `startTime`s, so a
   narration track at t=2 s landed outside every segment after the first. Cached
   multi-track renders measured **-91 dBFS** vs **-33 dBFS** one-shot. Fixed with
   `rebaseAudioTracks` (shift, edge trim, duration-less length, duck pruning,
   fade drops). New heavy test `test/segment-cache-audio.test.ts` compares
   one-shot and cached windows and fails (5.7 dB gap) with the fix reverted.
-  Commit `91c37ca`. Fast suite after: **495 passed, 58 skipped**.
+  Commit `91c37ca`. Fast suite after: **544 passed, 9 skipped** (the nine are
+  platform/render guards).
 - Pre-scale stills at staging (`30e2cc7`): 3 s scene at 720×1280 **2073 ms vs
   3048 ms**, graph unchanged, default on.
 - GPU (battery re-checked plugged in): `chromakey_cuda` keys 1080p in 2.1 s vs

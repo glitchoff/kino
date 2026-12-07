@@ -39,12 +39,16 @@ frame, and `s.tak()` renders HTML with no browser to install.
 
 ## Health
 
-- `pnpm test` — 495/553 passing, 58 skipped (the skips are platform/render
-  guards by design). Fast tier runs in ~20 s wall on the 12-core box.
+- `pnpm test` — **544/553 passing, 9 skipped** on 2026-12-07; CI green end to end
+  (test + typecheck + build + `test:dist`). The nine skips are platform/render
+  guards by design.
 - `pnpm test:heavy` — includes `segment-cache-audio` (~14 s) and captions
   (~99 s); run before a release, not per push.
 - `pnpm test:dist` — 9 tests against the built bundle
 - `pnpm typecheck` — clean
+- **Released 2026-12-07:** `@glitchoff/kino@2.0.0` on npm (OIDC), tag `v2.0.0`
+  on `41ba2f1`; GitHub release `v2.0.0` carries `gpucap-{win32-x64,linux-x64,
+  darwin-arm64}.zip`. Breaking change vs 1.4.0: JSON compositions removed.
 - `pnpm exec tsup` — builds library + CLI
 - all 18 `examples/*.ts` compile via `--dry-run`
 - docs site builds 12 pages, 27 preview clips; CI runs `test:dist` as its own step
@@ -72,6 +76,8 @@ marked done is closed. Per-session detail: [`changelog-2026-11-20.md`](./changel
 | — | **Pocket TTS for the chapter** | Works over HTTP on `localhost:8200`. `chapter.mts` still needs rewiring to `pocket(...)`, and the 27 voices need auditioning per character. |
 | — | **Showcase engines** | `http` engines work; add others by pointing `http.url` at a server. A `command` engine still needs a script in the composition's project, which kino cannot write. |
 | — | **4 ytdlp tests** | Stub loses to the installed `.exe` via PATHEXT; `KINO_YTDLP` override added but the failure persists under vitest only. Isolate before closing. |
+| — | **Vendored pinned ffmpeg** | Proposed. `install-ffmpeg.mjs` pulls BtbN's rolling `latest` asset, which already changed twice under us (xz dictionary size, then FFmpeg 8's `overlay alpha` default). Upload one archive to a `ffmpeg-8.1-r1` release, pin its SHA-256, and bump deliberately. |
+| — | **Text motion blur** | `compile.ts:865` runs `tmix` on the painted text layer with no `unpremultiply`, the same double-dimming bug fixed for elements in `cb843bf`. Needs the same treatment. |
 
 Deliberately out of scope: adjustment layers, nesting, speed ramps, time
 remapping. Real editor features that restructure the scene model; none unblock
