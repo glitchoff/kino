@@ -67,9 +67,9 @@ same numbers in a different order look different, so the order is the contract.
 Called `grade`, not `color`, because `color` already means font colour on text.
 A neutral grade adds no filter at all.
 
-**Frame engine:** an element `grade` warns once and is skipped, and a
-composition-level grade is currently ignored — grades are an ffmpeg-engine
-feature for now. See [Render engines](./rendering.md#frame-engine-v1-limits).
+**Frame engine:** an element `grade` warns once and is skipped, as does a
+composition-level grade — grades are an ffmpeg-engine feature for now. See
+[Render engines](./rendering.md#frame-engine-v1-limits).
 
 :::preview name="feature-grade-curves" caption="curves — a contrast S-curve on a grey ramp"
 :::
@@ -162,6 +162,9 @@ same — so `layers` is what to reach for.
 Images, video and shapes take it. `drawtext` has no blur, and blurring a
 full-frame text layer would blur the picture underneath the words instead of the
 letters.
+
+**Frame engine:** `blur` warns once and is skipped — the element draws sharp.
+See [Render engines](./rendering.md#frame-engine-v1-limits).
 
 :::preview name="feature-blur" caption="blur: 40 on a backdrop behind a sharp block"
 :::
@@ -285,6 +288,10 @@ s.image("./logo.png", {
 Off by default, and only worth turning on for elements that actually move — a
 stationary element costs the same and looks identical.
 
+**Frame engine:** `motionBlur` warns once and is skipped — moving elements
+stay sharp-edged, with no smear. See
+[Render engines](./rendering.md#frame-engine-v1-limits).
+
 > **Cost.** Blur samples the element's own layer, not the frame, so the extra
 > work scales with the number of blurred elements rather than the composition.
 > A blurred element also fades in over its first few frames, because the running
@@ -300,7 +307,7 @@ Two independent things share the name, and they are not interchangeable.
 | | Applies to | Implemented types | Built with |
 | --- | --- | --- | --- |
 | **Scene transition** | a scene arriving after another | all eleven | `xfade` between two scene pads |
-| **Layer transition** | any single element | `fade` | an alpha ramp on the element's own layer |
+| **Layer transition** | any single element | every `KinoTransitionType` | an alpha ramp on the element's own layer |
 
 **Frame engine:** scene transitions **throw** — use hard cuts or the ffmpeg
 engine. Layer transitions and `transitionTo` warn once and are skipped: the

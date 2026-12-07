@@ -1,7 +1,9 @@
 # Kino Documentation
 
-**Kino** is a TypeScript library that compiles video compositions to MP4 through
-FFmpeg.
+**Kino** is a TypeScript library that renders video compositions to MP4 through
+FFmpeg — by default by compiling them to a filter graph, or with the frame
+engine (`engine: "frames"`) by drawing each frame itself. See
+[Rendering](./rendering.md#render-engines).
 
 It is built to be authored by an agent as much as by a person. You can ask a
 composition what is wrong with it before rendering it (`inspect`), measure text
@@ -15,8 +17,8 @@ exactly without a render (`measureText`), and scrub one at ~30 ms a frame
 - [Getting started](./getting-started.md) — install, first video, then the
   guide in reading order: compositions, content, look, sound, checking,
   rendering.
-- [Rendering](./rendering.md) — the CLI, incremental renders, **post-render
-  passes** (`loudnorm`), and low-level `ffmpeg()`.
+- [Rendering](./rendering.md) — render engines, the CLI, incremental renders,
+  **post-render passes** (`loudnorm`), and low-level `ffmpeg()`.
 - [Programmatic API](./api-reference.md) — every exported function and option.
 - [Composition shape](./schema-reference.md) — the underlying data shape:
   scenes, elements, compositing, grading, animation, audio.

@@ -52,7 +52,7 @@ npx kino composition.ts -o out.mp4
 npx kino composition.ts --dry-run          # print the ffmpeg command
 npx kino composition.ts --preview          # fast 144p render
 npx kino composition.ts --crf 18           # higher quality (default 20)
-npx kino composition.ts --scene 2          # one scene only
+npx kino composition.ts --scene intro      # one scene only, by id
 npx kino out.kino -o out.mp4               # a pre-compiled artifact
 ```
 
@@ -63,16 +63,23 @@ npx kino out.kino -o out.mp4               # a pre-compiled artifact
 | `--preview [height]` | Downscaled render — composites at that height, not full size |
 | `--crf <n>` | Encoder quality, 0–51, lower is better. Default 20 |
 | `--preset <name>` | Encoder preset (x264, NVENC p1–p7, …) |
+| `-e, --encoder <name>` | Video encoder (`libx264`, `h264_nvenc`, `h264_qsv`, `h264_amf`, `h264_videotoolbox`, `auto`). `auto` probes for a GPU encoder and falls back to `libx264` — see [Hardware acceleration](#hardware-acceleration) |
+| `--gpu` | Alias for `--encoder auto` |
 | `--scale-cuda` | Resample scaled elements and key chroma-keyed elements on the GPU (`scale_cuda` / `chromakey_cuda`). Default off — see [Hardware acceleration](#hardware-acceleration) |
 | `--no-prescale-stills` | Disable pre-scaling still image elements to their drawn size at staging. On by default: a looped still is resampled once instead of on every frame |
-| `--scene <n>` | Render one scene |
+| `--scene <id>` | Render only this scene, by id (its timeline is rebased to zero) |
 | `--ffmpeg-path <path>` | Override the ffmpeg binary |
 | `--browser <engine>` | `chrome`, `obscura`, or `auto` for `html` elements |
 | `--browser-url <url>` | CDP endpoint for Obscura |
-| `--asset-cache [dir]` | Cache downloaded assets |
+| `--browser-path <path>` | Chrome/Chromium executable for `html` elements |
+| `--no-asset-cache` | Re-download remote assets instead of using the on-disk cache (caching downloaded assets is on by default) |
+| `--asset-cache-dir <path>` | Directory for the remote asset cache (default `./.kino-cache`) |
 | `--cache` | Incremental render — see [Incremental renders](#incremental-renders) |
+| `--no-cache` | Disable the segment cache |
 | `--cache-dir <path>` | Where cached scene segments live |
 | `--ytdlp` | Allow `yt:` sources |
+| `--ytdlp-cookies <file>` | Netscape cookie jar passed to yt-dlp as `--cookies` |
+| `--unsafe-inline-text` | Disable textfile delivery for text (apostrophes may render blank) |
 | `--verbose` | Show the ffmpeg command and its output |
 
 **`--preview` composites at the preview size.** Backgrounds, images, text and
