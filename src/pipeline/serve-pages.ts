@@ -5,7 +5,7 @@
  * the render page produces the final file. Everything else â€” the palette, the
  * type, the timecode â€” is the same so the two read as one tool.
  */
-function shell(opts: { title: string; nav: string; body: string; script: string; reload: boolean }): string {
+function shell(opts: { title: string; nav: string; body: string; script: string; reload: boolean; module?: boolean }): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -82,7 +82,7 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   </header>
   ${opts.body}
   <div class="status" id="st">Ready</div>
-<script>
+<script${opts.module ? ' type="module"' : ""}>
 const $ = (id) => document.getElementById(id);
 const st = $("st");
 function setStatus(html, isErr) {
@@ -135,7 +135,7 @@ pollBoot();`;
 export function previewPage(reload: boolean): string {
   return shell({
     title: "Kino preview",
-    nav: `<a href="/" class="on">Preview</a><a href="/render">Render</a>`,
+    nav: `<a href="/" class="on">Preview</a><a href="/live">Live</a><a href="/render">Render</a>`,
     body: `
   <div class="stage">
     <span class="hint" id="hint">Building the preview proxy.</span>
@@ -365,6 +365,210 @@ btn.addEventListener("click", async () => {
   }
 });
 document.querySelector("header").appendChild(btn);`,
+    reload,
+  });
+}
+
+/**
+ * The live page: the browser draws every frame itself.
+ *
+ * No proxy is built. The server hands over the normalized composition plus
+ * asset/font URLs; this page runs the same `FrameDraw` code the frame-engine
+ * export uses (`/api/frame-draw.js`), driven by a master clock against a
+ * canvas. Scrubbing is free because a frame is a pure function of `t`.
+ * Audio is the one global mix WAV, kept in sync by the clock.
+ */
+export function livePage(reload: boolean): string {
+  return shell({
+    title: "Kino live",
+    nav: `<a href="/">Preview</a><a href="/live" class="on">Live</a><a href="/render">Render</a>`,
+    module: true,
+    body: `
+  <div class="stage">
+    <span class="hint" id="hint">Loading the live composition.</span>
+    <canvas id="c"></canvas>
+  </div>
+  <div class="transport" id="transport">
+    <button class="act" id="play" title="Play / pause (space)">Play</button>
+    <span class="tc" id="tc">00:00.00</span>
+    <div class="track" id="track">
+      <div class="scenes" id="scenes"></div>
+      <div class="playhead" id="head"></div>
+    </div>
+    <span class="tc dim" id="dur">00:00.00</span>
+  </div>`,
+    script: `
+import { FrameDraw } from "/api/frame-draw.js";
+const c = $("c"), hint = $("hint"), track = $("track"), head = $("head");
+const playBtn = $("play"), tc = $("tc"), dur = $("dur"), scenesEl = $("scenes");
+const ctx = c.getContext("2d", { alpha: false });
+
+let W = 0, H = 0, DURATION = 0, FPS = 30;
+let drawer = null, audio = null;
+let playing = false, raf = 0, at = 0, lastTick = 0;
+let drawing = false, queuedDraw = false, failed = false;
+
+function fail(msg) {
+  failed = true;
+  hint.style.display = "block";
+  hint.textContent = msg;
+  setStatus(msg, true);
+}
+
+const fmt = (s) => {
+  const m = Math.floor(s / 60), r = s - m * 60;
+  return String(m).padStart(2, "0") + ":" + r.toFixed(2).padStart(5, "0");
+};
+
+async function loadImage(url) {
+  const img = new Image();
+  img.src = url;
+  try { await img.decode(); }
+  catch { await new Promise((res, rej) => { img.onload = res; img.onerror = rej; }); }
+  return img;
+}
+
+async function drawAt(t) {
+  if (!drawer || failed) return;
+  if (drawing) { queuedDraw = true; return; }
+  drawing = true;
+  try { await drawer.draw(ctx, t); }
+  catch (e) { fail("Frame engine: " + (e && e.message ? e.message : String(e))); }
+  drawing = false;
+  if (queuedDraw) { queuedDraw = false; drawAt(at); }
+}
+
+function seek(t) {
+  at = Math.max(0, Math.min(DURATION, t));
+  head.style.left = (at / DURATION * 100) + "%";
+  tc.textContent = fmt(at);
+  if (audio && !playing) { try { audio.currentTime = at; } catch {} }
+  drawAt(at);
+}
+
+function tick(now) {
+  if (!playing) return;
+  const dt = lastTick ? (now - lastTick) / 1000 : 0;
+  lastTick = now;
+  seek(at + dt);
+  if (audio && Math.abs(audio.currentTime - at) > 0.35) { try { audio.currentTime = at; } catch {} }
+  if (at >= DURATION) { setPlaying(false); return; }
+  raf = requestAnimationFrame(tick);
+}
+
+function setPlaying(on) {
+  playing = on;
+  playBtn.textContent = on ? "Pause" : "Play";
+  lastTick = 0;
+  if (audio) {
+    if (on) { try { audio.currentTime = at; } catch {} audio.play().catch(() => {}); }
+    else audio.pause();
+  }
+  if (on) raf = requestAnimationFrame(tick);
+  else cancelAnimationFrame(raf);
+}
+
+playBtn.addEventListener("click", () => {
+  if (!DURATION) return;
+  if (at >= DURATION) at = 0;
+  setPlaying(!playing);
+});
+
+addEventListener("keydown", (e) => {
+  if (e.code === "Space") { e.preventDefault(); playBtn.click(); }
+  if (e.code === "ArrowLeft") { setPlaying(false); seek(at - 1 / FPS); }
+  if (e.code === "ArrowRight") { setPlaying(false); seek(at + 1 / FPS); }
+});
+
+let dragging = false;
+function scrubTo(e) {
+  const r = track.getBoundingClientRect();
+  seek(((e.clientX - r.left) / r.width) * DURATION);
+}
+track.addEventListener("pointerdown", (e) => {
+  if (!DURATION) return;
+  dragging = true;
+  setPlaying(false);
+  track.setPointerCapture(e.pointerId);
+  scrubTo(e);
+});
+track.addEventListener("pointermove", (e) => { if (dragging) scrubTo(e); });
+track.addEventListener("pointerup", (e) => {
+  dragging = false;
+  try { track.releasePointerCapture(e.pointerId); } catch {}
+});
+
+async function init() {
+  busy = true;
+  const t0 = performance.now();
+  try {
+    const res = await fetch("/api/live-comp", { cache: "no-store" });
+    const d = await res.json();
+    if (!d.success) return fail(d.error || "live composition failed to load");
+    const norm = d.norm;
+    W = norm.width; H = norm.height; DURATION = norm.duration; FPS = norm.fps || 30;
+    c.width = W; c.height = H;
+    c.style.aspectRatio = W + " / " + H;
+
+    // Fonts: one FontFace per distinct fontFile URL in the composition.
+    const fontAlias = new Map();
+    const fontUrls = new Set();
+    for (const s of norm.scenes) for (const el of s.elements) if (el.fontFile) fontUrls.add(el.fontFile);
+    const loads = [];
+    let fi = 0;
+    for (const url of fontUrls) {
+      const alias = "f" + (fi++);
+      fontAlias.set(url, alias);
+      loads.push((async () => {
+        const f = new FontFace(alias, "url(" + url + ")");
+        await f.load();
+        document.fonts.add(f);
+      })());
+    }
+    loads.push((async () => {
+      const f = new FontFace("InterLive", "url(/api/font/default)");
+      await f.load();
+      document.fonts.add(f);
+    })());
+    await Promise.all(loads);
+
+    drawer = new FrameDraw(norm, {
+      loadImage,
+      fontAliasFor: (file) => (!file ? "InterLive" : (fontAlias.get(file) ?? "sans-serif")),
+      takumiSrcFor: (i) => d.takumi[String(i)],
+    });
+
+    if (d.hasAudio) { audio = new Audio("/api/mix.wav"); audio.preload = "auto"; }
+
+    hint.style.display = "none";
+    c.style.display = "block";
+    $("transport").style.display = "flex";
+    dur.textContent = fmt(DURATION);
+
+    scenesEl.innerHTML = "";
+    if (d.scenes && d.scenes.length) {
+      for (const s of d.scenes) {
+        const m = document.createElement("div");
+        m.className = "scene";
+        m.style.left = (s.start / DURATION) * 100 + "%";
+        m.style.width = (s.duration / DURATION) * 100 + "%";
+        m.title = s.id + " — " + s.duration.toFixed(2) + "s";
+        scenesEl.appendChild(m);
+      }
+    }
+
+    seek(0);
+    const wall = Math.round(performance.now() - t0);
+    setStatus("Live canvas · loaded in <span class='fig'>" + wall + " ms</span> · same draw code as the frame-engine export · scrub or press Play");
+  } catch (e) {
+    fail("Cannot load the live composition. " + (e && e.message ? e.message : String(e)));
+  } finally {
+    busy = false;
+    if (pending) location.reload();
+  }
+}
+
+init();`,
     reload,
   });
 }

@@ -76,7 +76,7 @@ function familyFor(file: string | undefined): string {
 }
 
 /** Render the composition's audio to one WAV through the existing mix graph. */
-async function renderAudioWav(
+export async function renderAudioWav(
   norm: NormalizedComposition,
   ffmpegBin: string,
   outWav: string

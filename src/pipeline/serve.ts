@@ -1,14 +1,20 @@
 ﻿import { Hono } from "hono";
 import { serve as honoServe } from "@hono/node-server";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, statSync } from "node:fs";
 import { createServer } from "node:net";
+import { dirname, extname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Preview } from "./preview.js";
 import { render } from "./render.js";
-import { previewPage, renderPage } from "./serve-pages.js";
+import { previewPage, renderPage, livePage } from "./serve-pages.js";
 import { buildAudioLevels } from "./audio-levels.js";
+import { renderTakumiElements } from "./elements/takumi-elements.js";
+import { renderAudioWav } from "./render-frames.js";
+import { defaultFontPath } from "./compile.js";
 import { getFFmpegBinaryPath } from "../encoder/probe.js";
 import { normalizeComposition } from "../normalize/composition.js";
 import { resolveTtsTracks, compositionHasTts } from "../tts/resolve.js";
+import { resolveIsolateTracks, compositionHasIsolate } from "./resolve-isolate.js";
 import type { KinoComposition } from "../types/index.js";
 import type { RenderOptions } from "../types/render.js";
 
@@ -327,6 +333,191 @@ export async function serve(
 
   /** The render screen. Produces the final mp4. Separate from the preview. */
   app.get("/render", (c) => html(renderPage(options.reload !== false)));
+
+  /**
+   * The live canvas preview (`/live`).
+   *
+   * No proxy is built: the browser draws every frame itself with the same
+   * `FrameDraw` code the frame-engine export uses. The server resolves the
+   * composition exactly like `render()` (TTS, isolation, Takumi), normalizes
+   * it, and rewrites local image/font files to indexed localhost URLs. Audio
+   * is the one global mix WAV, rendered once through the same graph the
+   * exporter uses.
+   */
+  const assetPaths: string[] = [];
+  const fontPaths: string[] = [];
+  const mixPath = `${dir}/live-mix.wav`;
+  let livePromise: Promise<{
+    norm: ReturnType<typeof normalizeComposition>;
+    takumi: Record<string, string>;
+    hasAudio: boolean;
+  }> | undefined;
+
+  function ensureLive() {
+    if (!livePromise) {
+      livePromise = (async () => {
+        const ffmpegBin = getFFmpegBinaryPath(options.ffmpegPath);
+        const step0 = compositionHasTts(composition)
+          ? await resolveTtsTracks(composition)
+          : composition;
+        const resolved = compositionHasIsolate(step0)
+          ? await resolveIsolateTracks(step0, { ffmpegBin, verbose: options.verbose })
+          : step0;
+        // Takumi temp files intentionally stay alive for the process: the
+        // live page keeps referencing them. A dev server's lifetime bounds it.
+        const takumi = await renderTakumiElements(resolved);
+        const norm = normalizeComposition(resolved);
+
+        const assetUrl = new Map<string, string>();
+        const fontUrl = new Map<string, string>();
+        const regAsset = (file: string): string => {
+          let u = assetUrl.get(file);
+          if (!u) {
+            u = `/api/asset/${assetPaths.length}`;
+            assetUrl.set(file, u);
+            assetPaths.push(file);
+          }
+          return u;
+        };
+        const regFont = (file: string): string => {
+          let u = fontUrl.get(file);
+          if (!u) {
+            u = `/api/font/${fontPaths.length}`;
+            fontUrl.set(file, u);
+            fontPaths.push(file);
+          }
+          return u;
+        };
+        const localFile = (src: string): string | undefined => {
+          if (/^https?:\/\//i.test(src) || src.startsWith("yt:")) return undefined;
+          const abs = resolve(src);
+          return existsSync(abs) ? abs : undefined;
+        };
+
+        const backgrounds = [norm.background, ...norm.scenes.map((s) => s.background)];
+        for (const bg of backgrounds) {
+          if (bg?.type === "image") {
+            const f = localFile(bg.src);
+            if (f) bg.src = regAsset(f);
+          }
+        }
+        for (const scene of norm.scenes) {
+          for (const el of scene.elements) {
+            if (el.type === "image") {
+              const f = localFile(el.src);
+              if (f) el.src = regAsset(f);
+            } else if (el.type === "text" && el.fontFile) {
+              const f = localFile(el.fontFile);
+              if (f) el.fontFile = regFont(f);
+            }
+          }
+        }
+        const takumiJson: Record<string, string> = {};
+        for (const [flat, path] of takumi.paths) {
+          takumiJson[String(flat)] = regAsset(resolve(path));
+        }
+        return { norm, takumi: takumiJson, hasAudio: norm.audio.length > 0 };
+      })();
+    }
+    return livePromise;
+  }
+
+  const MIME: Record<string, string> = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".svg": "image/svg+xml",
+    ".ttf": "font/ttf",
+    ".otf": "font/otf",
+    ".wav": "audio/wav",
+  };
+
+  function serveIndexed(paths: string[], n: string): Response {
+    const i = Number(n);
+    const file = Number.isInteger(i) && i >= 0 && i < paths.length ? paths[i] : undefined;
+    if (!file || !existsSync(file)) {
+      return new Response(JSON.stringify({ success: false, error: "not found" }), { status: 404 });
+    }
+    return new Response(createReadStream(file) as unknown as ReadableStream, {
+      headers: {
+        "Content-Type": MIME[extname(file).toLowerCase()] ?? "application/octet-stream",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  app.get("/api/live-comp", async (c) => {
+    try {
+      const live = await ensureLive();
+      return c.json({
+        success: true,
+        norm: { ...live.norm, audio: [] },
+        takumi: live.takumi,
+        hasAudio: live.hasAudio,
+        scenes: sceneMarkers,
+      });
+    } catch (err: unknown) {
+      const e = err as { message?: string };
+      return c.json({ success: false, error: e?.message ?? String(err) }, 500);
+    }
+  });
+
+  app.get("/api/asset/:n", (c) => serveIndexed(assetPaths, c.req.param("n")));
+
+  app.get("/api/font/:n", (c) => {
+    const n = c.req.param("n");
+    if (n === "default") {
+      const font = defaultFontPath();
+      if (!font) return c.json({ success: false, error: "no bundled default font" }, 404);
+      return new Response(createReadStream(font) as unknown as ReadableStream, {
+        headers: { "Content-Type": "font/ttf", "Cache-Control": "no-store" },
+      });
+    }
+    return serveIndexed(fontPaths, n);
+  });
+
+  /** The one global audio mix, rendered once and cached beside the proxy. */
+  app.get("/api/mix.wav", async (c) => {
+    try {
+      const live = await ensureLive();
+      if (!live.hasAudio) return c.json({ success: false, error: "no audio tracks" }, 404);
+      if (!existsSync(mixPath)) {
+        mkdirSync(dir, { recursive: true });
+        await enqueue(() =>
+          renderAudioWav(live.norm, getFFmpegBinaryPath(options.ffmpegPath), mixPath)
+        );
+      }
+      return new Response(createReadStream(mixPath) as unknown as ReadableStream, {
+        headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" },
+      });
+    } catch (err: unknown) {
+      const e = err as { message?: string };
+      return c.json({ success: false, error: e?.message ?? String(err) }, 500);
+    }
+  });
+
+  /** The browser draw bundle (tsup's second entry). Walk up like the fonts. */
+  app.get("/api/frame-draw.js", (c) => {
+    let dirWalk = resolve(dirname(fileURLToPath(import.meta.url)));
+    for (let i = 0; i < 5; i++) {
+      const p = join(dirWalk, "dist", "browser", "frame-draw.js");
+      if (existsSync(p)) {
+        return new Response(createReadStream(p) as unknown as ReadableStream, {
+          headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" },
+        });
+      }
+      dirWalk = dirname(dirWalk);
+    }
+    return c.json(
+      { success: false, error: "frame-draw bundle missing — run `pnpm exec tsup` in the kino package" },
+      404
+    );
+  });
+
+  /** The live canvas player. Draws frames in the browser; no proxy build. */
+  app.get("/live", (c) => html(livePage(options.reload !== false)));
   const port = await freePort(options.port ?? 3333);
   const server = await new Promise<ReturnType<typeof honoServe>>((resolve, reject) => {
     const s = honoServe({ fetch: app.fetch, port }, () => resolve(s));
