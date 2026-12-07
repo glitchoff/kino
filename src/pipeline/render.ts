@@ -6,6 +6,7 @@ import { scratchDir } from "./scratch.js";
 import { resolveTtsTracks, compositionHasTts } from "../tts/resolve.js";
 import { resolveIsolateTracks, compositionHasIsolate } from "./resolve-isolate.js";
 import { renderTakumiElements } from "./elements/takumi-elements.js";
+import { renderPrescaledAssets } from "./elements/prescale.js";
 import { renderGpuCaptions } from "./elements/gpu-text.js";
 import { extractKino, readKinoManifest } from "../artifact/index.js";
 import { renderSegmented } from "./render-segmented.js";
@@ -154,6 +155,13 @@ export async function render(
     // Takumi is not. Elements without the prefix still go to a browser inside
     // compile().
     const takumi = await renderTakumiElements(composition);
+    // Stills are pre-scaled to their drawn size once here (compile is sync and
+    // the graph would otherwise resample the looped source every frame).
+    // Falls back to originals per element on any failure; `cache:` renders
+    // above compile per scene without this pass and keep the original path.
+    const prescaled = await renderPrescaledAssets(composition, ffmpegBin, {
+      enabled: renderOptions.prescaleStills !== false,
+    });
     // GPU captions for the same reason: spawning gpucap is async in spirit and
     // compile() is not. Returns undefined when nothing opted in or the binary
     // is missing, in which case every caption stays on drawtext.
@@ -167,7 +175,7 @@ export async function render(
     kinoPath = join(kinoDir, "composition.kino");
     ownsKinoFile = true;
     try {
-      compile(composition, { ...renderOptions, kinoPath, takumiRenders: takumi.paths });
+      compile(composition, { ...renderOptions, kinoPath, takumiRenders: takumi.paths, prescaledAssets: prescaled.paths });
     } catch (err) {
       rmSync(kinoDir, { recursive: true, force: true });
       throw err;
@@ -175,6 +183,7 @@ export async function render(
       // compile() has copied the PNGs into the .kino by now. Cleaning up any
       // earlier would delete files the caller still has to read.
       takumi.cleanup();
+      prescaled.cleanup();
     }
   }
 

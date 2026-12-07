@@ -239,7 +239,7 @@ function coversFrame(elem: MediaLayerLike, frameW: number, frameH: number): bool
  * `undefined` and keep the per-frame resample path - a wrong bound would crop
  * the picture rather than animate it.
  */
-function peakScale(anim: unknown): number | undefined {
+export function peakScale(anim: unknown): number | undefined {
   const a = anim as { from?: unknown; to?: unknown; keyframes?: unknown; easing?: unknown } | undefined;
   if (!a || Array.isArray(a.keyframes)) return undefined;
   if (a.easing !== undefined && a.easing !== "linear") return undefined;

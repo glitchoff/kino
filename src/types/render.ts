@@ -77,6 +77,25 @@ export interface RenderOptions {
    */
   takumiRenders?: Map<unknown, string>;
   /**
+   * Pre-scale still image elements to their drawn size once, at staging time,
+   * instead of resampling the looped source on every frame. **Default on.**
+   *
+   * A still loops for the whole scene, so without this the graph decodes and
+   * resamples the same pixels every frame (measured 2,086 ms vs 836 ms for a
+   * 3 s 720×1280 still scene, 2026-12-07). The pre-pass uses the same ffmpeg
+   * binary and scaler flags as the graph, animated scales go to their peak
+   * size, and anything it cannot handle (remote/`yt:` sources, videos,
+   * `fit: "none"`, failures) silently falls back to the original source.
+   * `false` disables it; `KINO_PRESCALE_STILLS=0` does too.
+   */
+  prescaleStills?: boolean;
+  /**
+   * Pre-scaled still assets, keyed by index in `norm.elements`. Set by
+   * `render()`/`exportComposition()` from `renderPrescaledAssets`; direct
+   * `compile()` callers may pass their own.
+   */
+  prescaledAssets?: Map<unknown, string>;
+  /**
    * Which engine renders `type: "html"` elements.
    *
    * - `"chrome"` (default) launches Chrome/Chromium via Puppeteer.

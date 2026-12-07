@@ -46,6 +46,8 @@ export function parseRenderArgs(argv: string[]): ParsedArgs {
       options.preset = argv[++i];
     } else if (arg === "--scale-cuda") {
       options.scaleCuda = true;
+    } else if (arg === "--no-prescale-stills") {
+      options.prescaleStills = false;
     } else if (arg === "--crf") {
       options.crf = Number(argv[++i]);
     } else if (arg === "--dry-run") {
@@ -105,6 +107,7 @@ export const RENDER_FLAGS: ReadonlyArray<readonly [string, string]> = [
   ["--crf <n>", "Encoder quality, 0-51, lower is better (default 20)"],
   ["--gpu", "Enable GPU hardware acceleration (alias for --encoder auto with CPU fallback)"],
   ["--scale-cuda", "Resample scaled elements and key chroma on the GPU (scale_cuda/chromakey_cuda); default off"],
+  ["--no-prescale-stills", "Disable pre-scaling still elements to their drawn size at staging (on by default)"],
   ["--ffmpeg-path <path>", "Use a specific ffmpeg binary instead of the bundled one"],
   ["--browser-path <path>", "Chrome/Chromium executable for HTML elements"],
   ["--scene <id>", "Render only this scene (its timeline is rebased to zero)"],

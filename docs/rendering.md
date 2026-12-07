@@ -22,6 +22,7 @@ npx kino out.kino -o out.mp4               # a pre-compiled artifact
 | `--crf <n>` | Encoder quality, 0–51, lower is better. Default 20 |
 | `--preset <name>` | Encoder preset (x264, NVENC p1–p7, …) |
 | `--scale-cuda` | Resample scaled elements and key chroma-keyed elements on the GPU (`scale_cuda` / `chromakey_cuda`). Default off — see [Hardware acceleration](#hardware-acceleration) |
+| `--no-prescale-stills` | Disable pre-scaling still image elements to their drawn size at staging. On by default: a looped still is resampled once instead of on every frame |
 | `--scene <n>` | Render one scene |
 | `--ffmpeg-path <path>` | Override the ffmpeg binary |
 | `--browser <engine>` | `chrome`, `obscura`, or `auto` for `html` elements |

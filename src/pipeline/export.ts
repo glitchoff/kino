@@ -8,6 +8,7 @@ import { getFFmpegBinaryPath } from "../encoder/probe.js";
 import type { KinoComposition } from "../types/index.js";
 import { normalizeComposition } from "../normalize/composition.js";
 import { renderTakumiElements } from "./elements/takumi-elements.js";
+import { renderPrescaledAssets } from "./elements/prescale.js";
 import type { FrameRequest, FrameResult, ExportOptions, ExportResult } from "../types/export.js";
 import { scratchDir } from "./scratch.js";
 
@@ -167,12 +168,16 @@ export async function exportComposition(
   // build reuses the same PNGs, so cleaning up after the shared compile would
   // leave it pointing at deleted files.
   const takumi = await renderTakumiElements(compositionOrKinoPath as KinoComposition);
+  const prescaled = await renderPrescaledAssets(compositionOrKinoPath as KinoComposition, ffmpegBin, {
+    enabled: options.prescaleStills !== false,
+  });
 
   let sharedKino: string;
   let previewKino: string | undefined;
   try {
     sharedKino = compile(compositionOrKinoPath as KinoComposition, {
       takumiRenders: takumi.paths,
+      prescaledAssets: prescaled.paths,
       ...options,
       preview: false,
     }).kinoFilePath;
@@ -181,6 +186,7 @@ export async function exportComposition(
       // Its own compile: the preview scale lives in the graph.
       previewKino = compile(compositionOrKinoPath as KinoComposition, {
         takumiRenders: takumi.paths,
+        prescaledAssets: prescaled.paths,
         ...options,
         preview: options.preview,
       }).kinoFilePath;
@@ -188,6 +194,7 @@ export async function exportComposition(
   } finally {
     // Both compiles have copied the PNGs into their .kino by now.
     takumi.cleanup();
+    prescaled.cleanup();
   }
 
   try {

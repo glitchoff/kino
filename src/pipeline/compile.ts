@@ -349,6 +349,14 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
   norm.elements.forEach((el, index) => {
     if (el.type === "html" && isTakumiMarkup(el.html)) takumiIndexByElement.set(el, index);
   });
+  // Pre-scaled stills, same index convention: the caller resampled each still
+  // to its drawn size once, so the graph's scale becomes a same-size copy
+  // instead of a per-frame resample of the looped source.
+  const prescaledPathMap = (options?.prescaledAssets ?? new Map<number, string>()) as Map<number, string>;
+  const prescaledIndexByElement = new Map<object, number>();
+  norm.elements.forEach((el, index) => {
+    if (el.type === "image") prescaledIndexByElement.set(el, index);
+  });
 
   // Shapes are static, so each is drawn once to a PNG and then overlaid by the
   // image path. No browser, no second rendering model.
@@ -488,7 +496,13 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
                 } as NormalizedImageElement)
               : elem.type === "shape"
                 ? ({ ...elem, type: "image", src: shapePathMap.get(elem)! } as NormalizedImageElement)
-                : (elem as NormalizedImageElement | NormalizedVideoElement);
+                : (() => {
+                    const e = elem as NormalizedImageElement | NormalizedVideoElement;
+                    if (e.type !== "image") return e;
+                    const idx = prescaledIndexByElement.get(e);
+                    const pre = idx !== undefined ? prescaledPathMap.get(idx) : undefined;
+                    return pre ? { ...e, src: pre } : e;
+                  })();
           const currInputIdx = inputIndex++;
 
           if (isVideo) {
