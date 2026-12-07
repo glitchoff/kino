@@ -248,6 +248,8 @@ export interface TextOptions extends ElementOptions {
   fontSize?: number | string;
   color?: string;
   fontFile?: string;
+  /** Bundled family by name (`"Bebas Neue"`, `"Poppins"`…). See `listBundledFonts()`. */
+  fontFamily?: string;
   box?: boolean;
   boxColor?: string;
   boxPadding?: number | string;
@@ -340,7 +342,7 @@ function baseFrom(options: ElementOptions): Record<string, unknown> {
 // ---------------------------------------------------------------------------
 
 export function text(content: string, options: TextOptions = {}): TextElement {
-  const { fontSize, color, fontFile, box, boxColor, boxPadding, maxWidth, align, lineHeight, stroke, shadow, captionWords, highlight, fontStyle, letterSpacing, uppercase, underline } =
+  const { fontSize, color, fontFile, fontFamily, box, boxColor, boxPadding, maxWidth, align, lineHeight, stroke, shadow, captionWords, highlight, fontStyle, letterSpacing, uppercase, underline } =
     options;
   return {
     type: "text",
@@ -348,6 +350,7 @@ export function text(content: string, options: TextOptions = {}): TextElement {
     ...(fontSize !== undefined ? { fontSize } : {}),
     ...(color !== undefined ? { fontColor: color } : {}),
     ...(fontFile !== undefined ? { fontFile } : {}),
+    ...(fontFamily !== undefined ? { fontFamily } : {}),
     ...(box !== undefined ? { box } : {}),
     ...(boxColor !== undefined ? { boxColor } : {}),
     ...(boxPadding !== undefined ? { boxPadding } : {}),

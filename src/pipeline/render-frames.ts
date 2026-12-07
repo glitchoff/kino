@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readdirSync, rmSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Canvas, FontLibrary, loadImage } from "skia-canvas";
 import { normalizeComposition } from "../normalize/index.js";
 import { buildAudioMix } from "./audio.js";
+import { bundledFontsDir } from "../fonts.js";
 import { buildEncoderFlags, resolveEncoderSync } from "./encoder-flags.js";
 import { scratchDir } from "./scratch.js";
 import type {
@@ -161,14 +162,35 @@ function resolvePos(
 }
 
 const fontFamilies = new Map<string, string>();
+const registeredFamilies = new Set<string>();
 
 function familyFor(file: string | undefined): string {
   const bundled =
     file ??
     join(moduleDir, "..", "assets", "Inter-Regular.ttf");
   if (fontFamilies.has(bundled)) return fontFamilies.get(bundled)!;
-  const alias = `kino-${Math.abs([...bundled].reduce((a, c) => a * 31 + c.charCodeAt(0), 0)).toString(36)}`;
   if (!existsSync(bundled)) return "sans-serif";
+
+  // Bundled fonts register as a family group (every weight/italic of
+  // Poppins, Inter, …) so `fontStyle: "700"`/`"italic"` selects the real
+  // face instead of a synthesized one. User files register singly.
+  const dir = resolve(dirname(bundled));
+  const fontsDir = resolve(bundledFontsDir());
+  const assetsDir = dirname(fontsDir);
+  if (dir === fontsDir || dir === assetsDir) {
+    const prefix = basename(bundled).split("-")[0];
+    if (!registeredFamilies.has(prefix)) {
+      registeredFamilies.add(prefix);
+      const files = readdirSync(dir)
+        .filter((f) => f.toLowerCase().endsWith(".ttf") && f.startsWith(prefix))
+        .map((f) => join(dir, f));
+      FontLibrary.use({ [prefix]: files.length ? files : bundled });
+    }
+    fontFamilies.set(bundled, prefix);
+    return prefix;
+  }
+
+  const alias = `kino-${Math.abs([...bundled].reduce((a, c) => a * 31 + c.charCodeAt(0), 0)).toString(36)}`;
   FontLibrary.use({ [alias]: bundled });
   fontFamilies.set(bundled, alias);
   return alias;

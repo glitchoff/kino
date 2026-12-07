@@ -142,6 +142,38 @@ describe("frame engine", () => {
     expect(frameCount(out)).toBe(FPS * DUR);
   }, 180_000);
 
+  test("bundled fontFamily resolves and renders in the frame engine", async () => {
+    const comp = composition({ width: W, height: H, fps: FPS })
+      .scene({ duration: DUR, background: "#101018" }, (s) => {
+        s.text("bebas headline", {
+          fontSize: 56,
+          x: "center",
+          y: "center",
+          color: "#ffffff",
+          fontFamily: "Bebas Neue",
+          align: "center",
+        });
+        s.text("poppins bold sub", {
+          fontSize: 28,
+          x: "center",
+          y: 300,
+          color: "#ffd75e",
+          fontFamily: "Poppins",
+          fontStyle: "700",
+          align: "center",
+        });
+      })
+      .build();
+    const norm = normalizeComposition(comp);
+    const [a, b] = norm.scenes[0].elements as unknown as Record<string, unknown>[];
+    expect(String(a.fontFile)).toContain("BebasNeue-Regular.ttf");
+    expect(String(b.fontFile)).toContain("Poppins-Regular.ttf");
+
+    const out = join(dir, "fonts.mp4");
+    await render(comp, { output: out, engine: "frames", encoder: "libx264" });
+    expect(frameCount(out)).toBe(FPS * DUR);
+  }, 180_000);
+
   test("video elements are rejected loudly, not silently dropped", async () => {
     const comp = composition({ width: W, height: H, fps: FPS })
       .scene({ duration: 1, background: "#000000" }, (s) => {

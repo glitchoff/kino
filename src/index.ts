@@ -14,6 +14,7 @@ export type {
   LoudnessMeasurement,
 } from "./pipeline/passes.js";
 export { getFFmpegBinaryPath } from "./encoder/probe.js";
+export { listBundledFonts, resolveBundledFont } from "./fonts.js";
 export { Preview, previewFrames } from "./pipeline/preview.js";
 export type { PreviewOptions, PreviewFrame } from "./pipeline/preview.js";
 export { inspect } from "./inspect/index.js";

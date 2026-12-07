@@ -297,6 +297,13 @@ export interface TextElement extends BaseElement {
   fontSize?: number | string;
   fontColor?: string;
   fontFile?: string;
+  /**
+   * Bundled family by name (`"Bebas Neue"`, `"Poppins"`, … — see
+   * `listBundledFonts()`). Resolved to a bundled `fontFile` by the
+   * normalizer, so both engines draw the same face. An explicit `fontFile`
+   * wins.
+   */
+  fontFamily?: string;
   box?: boolean;
   boxColor?: string;
   boxPadding?: number | string;

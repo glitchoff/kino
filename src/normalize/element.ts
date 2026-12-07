@@ -9,6 +9,7 @@ import type {
 import { normalizeChromaKey } from "../pipeline/elements/media.js";
 import type { CutRange } from "../pipeline/cut-ranges.js";
 import { measureText } from "../measure/index.js";
+import { resolveBundledFont } from "../fonts.js";
 import {
   parseDuration,
   parseLineHeight,
@@ -363,7 +364,9 @@ export function normalizeElement(elem: any, options: NormalizeElementOptions = {
   //
   // A single word cannot be wrapped, so if it still overflows the frame the
   // font comes down until it fits — clipped text is worse than small text.
-  const fontFile = elem.fontFile;
+  // A bundled family name (or bare bundled filename) resolves here, once, so
+  // both engines stage/register the same absolute file downstream.
+  const fontFile = elem.fontFile ? resolveBundledFont(elem.fontFile) ?? elem.fontFile : resolveBundledFont(elem.fontFamily);
   if (resolvedMaxWidth && fontFile) {
     const words = rawContent.split(/\s+/).filter(Boolean);
     if (words.length) {
@@ -396,7 +399,7 @@ export function normalizeElement(elem: any, options: NormalizeElementOptions = {
     // wrap had already used the smaller size.
     fontSize: effectiveFontSize,
     fontColor: elem.fontColor,
-    fontFile: elem.fontFile,
+    fontFile,
     box: elem.box,
     boxColor: elem.boxColor,
     boxPadding,
