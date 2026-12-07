@@ -121,7 +121,17 @@ export function buildMotionBlurLayer(
   const outPad = `[mb_blurred_${elemIdx}]`;
   // `weights` left unset means every frame counts equally, which is the uniform
   // exposure a real shutter gives.
-  filterComplex.push(`${layer}tmix=frames=${frames}${outPad}`);
+  //
+  // `unpremultiply` is not optional here. Drawing the element on a transparent
+  // canvas stores it premultiplied (white inside, transparent black outside),
+  // so `tmix` averages *both* the colour and the alpha: a pixel the element
+  // covers for k of N frames comes out as colour 255 and alpha k/N. Overlaying
+  // that applies alpha a second time, and the smear's brightness falls with
+  // coverage squared — measured 255·0.5² = 64 at 4 samples and below the
+  // visibility threshold at 8+ (the layer went fully black, 2026-12-07).
+  // Un-premultiplying restores colour = 255, leaving brightness proportional to
+  // coverage, which is what a shutter actually integrates.
+  filterComplex.push(`${layer}tmix=frames=${frames},unpremultiply=inplace=1${outPad}`);
 
   return outPad;
 }
