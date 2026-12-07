@@ -6,7 +6,8 @@ import { extractKino, readKinoManifest } from "../artifact/index.js";
 import { normalizeComposition } from "../normalize/index.js";
 import { getFFmpegBinaryPath } from "../encoder/probe.js";
 import { resolveEncoderSync, buildEncoderFlags } from "./encoder-flags.js";
-import type { KinoComposition, RenderOptions } from "../types/index.js";
+import type { KinoComposition, NormalizedAudioTrack, RenderOptions } from "../types/index.js";
+import { retimedDuration } from "./speed.js";
 import {
   planSegments,
   writeConcatList,
@@ -99,6 +100,105 @@ export function renderSegmented(
 }
 
 /**
+ * Rebase composition audio tracks onto a segment's local timeline.
+ *
+ * Scenes in a segment sub-compilation are rebased to zero (their startTimes
+ * shift by `-baseStart`), but audio tracks kept their absolute startTimes —
+ * so a narration track starting at t=2 s got `adelay=2000` inside a 2 s
+ * segment and fell entirely outside the slice: every segment rendered
+ * silence for that track (measured 2026-12-07: cached multi-track renders
+ * came out at -91 dBFS; the 2026-11-21 finding of -55 LUFS cached vs
+ * -28 LUFS one-shot was this, not a gain bug). Tracks are shifted by the
+ * same base, trimmed at the segment edge via source offset, and dropped
+ * when they end before the segment starts. Ducking references to dropped
+ * tracks are pruned (and a duck with no remaining sidechains is removed,
+ * since sidechaincompress cannot run without a key).
+ *
+ * Fades: a fade-in that already played before the segment is dropped; a
+ * fade-out is kept only when the track has a declared duration (its
+ * maths is duration-relative and stays correct after shifting) — a
+ * duration-less track's fade-out is relative to the full composition end,
+ * which a segment cannot reproduce, so it is dropped rather than replayed
+ * at every segment boundary.
+ */
+function rebaseAudioTracks(
+  tracks: NormalizedAudioTrack[],
+  baseStart: number,
+  subDuration: number
+): NormalizedAudioTrack[] {
+  if (baseStart === 0) return tracks;
+  const sliceEnd = baseStart + subDuration;
+  const out: NormalizedAudioTrack[] = [];
+  for (const t of tracks) {
+    const speed = t.speed ?? 1;
+    const start = t.startTime ?? 0;
+    let end: number;
+    if (t.segments && t.segments.length > 0) {
+      end = start + t.segments.reduce((s, sg) => s + (sg.duration !== undefined ? retimedDuration(sg.duration, speed) : Infinity), 0);
+    } else if (t.duration !== undefined) {
+      end = start + retimedDuration(t.duration, speed);
+    } else {
+      end = Infinity;
+    }
+    if (end <= baseStart) continue;
+
+    const shift = Math.max(0, baseStart - start);
+    const rebased: NormalizedAudioTrack = { ...t, startTime: Math.max(0, start - baseStart) };
+    if (t.segments && t.segments.length > 0) {
+      rebased.segments = clipSegments(t.segments, shift, speed);
+      if (rebased.segments.length === 0) continue;
+      if (shift > 0) rebased.fadeIn = undefined;
+    } else if (shift > 0) {
+      rebased.offset = (t.offset ?? 0) + shift * speed;
+      if (t.duration !== undefined) {
+        rebased.duration = Math.max(0, t.duration - shift * speed);
+      } else {
+        // No declared duration: buildChain would trim to
+        // `atrim=offset:totalDuration`, and the shifted offset (source
+        // seconds) can exceed the sub-comp's totalDuration, emptying the
+        // track. Give it the slice's remaining length explicitly.
+        rebased.duration = Math.max(0, (sliceEnd - Math.max(start, baseStart)) * speed);
+      }
+      rebased.fadeIn = undefined;
+      if (t.duration === undefined) rebased.fadeOut = undefined;
+    }
+    out.push(rebased);
+  }
+  const ids = new Set(out.map((t) => t.id).filter((id): id is string => id !== undefined));
+  for (const t of out) {
+    if (!t.duck) continue;
+    const by = t.duck.by.filter((id) => ids.has(id));
+    t.duck = by.length > 0 ? { ...t.duck, by } : undefined;
+  }
+  return out;
+}
+
+/** Trim joined cuts to the portion at or after `shift` (timeline seconds). */
+function clipSegments(
+  segments: NonNullable<NormalizedAudioTrack["segments"]>,
+  shift: number,
+  speed: number
+): NonNullable<NormalizedAudioTrack["segments"]> {
+  const out: NonNullable<NormalizedAudioTrack["segments"]> = [];
+  let pos = 0;
+  for (const seg of segments) {
+    const cutDur = seg.duration !== undefined ? retimedDuration(seg.duration, speed) : Infinity;
+    const cutEnd = pos + cutDur;
+    if (cutEnd > shift) {
+      const consumed = Math.max(0, shift - pos);
+      out.push({
+        src: seg.src,
+        offset: (seg.offset ?? 0) + consumed * speed,
+        duration:
+          seg.duration !== undefined ? Math.max(0, seg.duration - consumed * speed) : undefined,
+      });
+    }
+    pos = cutEnd;
+  }
+  return out;
+}
+
+/**
  * Renders one segment: the scene, plus its predecessor when a transition joins
  * them, cut to the slice the segment owns.
  */
@@ -120,6 +220,13 @@ function renderOneSegment(
   const baseStart = Number(norm.scenes[firstIndex]?.startTime ?? 0);
   const sub = {
     ...norm,
+    // Audio tracks live on the composition timeline; rebase them onto this
+    // segment's zero or they land outside the slice (see rebaseAudioTracks).
+    audio: rebaseAudioTracks(
+      norm.audio ?? [],
+      baseStart,
+      norm.scenes.filter((_, i) => wanted.has(i)).reduce((s, sc) => s + (sc.duration ?? 0), 0)
+    ),
     scenes: norm.scenes
       .filter((_, i) => wanted.has(i))
       .map((scene, i) => ({

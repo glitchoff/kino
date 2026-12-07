@@ -22,6 +22,7 @@ export const HEAVY = [
   "test/captions.test.ts",
   "test/concurrent-export.test.ts",
   "test/layer-transition-render.test.ts",
+  "test/segment-cache-audio.test.ts",
   "test/video-startat-trim.test.ts",
 ];
 
