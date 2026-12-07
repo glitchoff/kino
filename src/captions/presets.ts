@@ -29,6 +29,7 @@ import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CaptionOptions } from "./index.js";
+import type { KinoTemplate } from "../types/template.js";
 import { measureText } from "../measure/index.js";
 
 /** A named look. Resolved under any options the caller passes. */
@@ -168,6 +169,40 @@ export const CAPTION_PRESETS = {
     },
   },
 } as const satisfies Record<string, CaptionPreset>;
+
+/**
+ * The billboard look as a composition text template, for hand-placed words
+ * instead of `captions()`:
+ *
+ * ```ts
+ * composition({ width: 720, height: 1280 })
+ *   .template(BILLBOARD_TEXT_TEMPLATE)
+ *   .scene({ duration: 2 }, (s) => {
+ *     s.text("orders", { template: "billboard-word" });
+ *   });
+ * ```
+ *
+ * `maxWidth` is sized for a 720px-wide frame (0.96 × 720); override it (and
+ * `fontSize`) per element for other frame sizes. Per-element options win
+ * over the template, as usual.
+ */
+export const BILLBOARD_TEXT_TEMPLATE: KinoTemplate = {
+  id: "billboard-word",
+  type: "text",
+  props: {
+    fontSize: 176,
+    fontColor: "#d7f24b",
+    fontFile: bundledAsset("Anton-Regular.ttf") ?? "Anton-Regular.ttf",
+    x: "center",
+    y: "center-180",
+    textAlign: "center",
+    maxWidth: 691,
+    animation: {
+      scale: { from: 0.85, to: 1, duration: 0.18, easing: "easeOutBack" },
+      opacity: { from: 0, to: 1, duration: 0.12 },
+    },
+  },
+};
 
 export type CaptionPresetName = keyof typeof CAPTION_PRESETS;
 

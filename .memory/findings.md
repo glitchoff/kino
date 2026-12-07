@@ -12,6 +12,32 @@ ticket teaches something that will outlive it, it belongs here.
 
 ---
 
+## 2026-12-08 — matte:true: builder dropped the option, VP9 drops alpha, captions sit at zIndex 100
+
+Three bugs stacked to make the first billboard render wrong (word drawn *over*
+the face, background black):
+
+1. **Builder factories drop unknown options.** `video()` destructures known
+   fields only, so `matte: true` (and `template:`) silently vanished before
+   render() ever saw them. Fixed passthroughs in `video()`/`baseFrom()`.
+   Lesson: a new element option is not done until the factory copies it.
+2. **libvpx-vp9 drops alpha on encode in this ffmpeg.** `yuva420p` in,
+   `yuv420p` out (verified on a synthetic alpha gradient). ProRes 4444
+   (`prores_ks`, `yuva444p10le`, `.mov`) keeps alpha — the matte cache now
+   writes `.mov`. The opaque fg layer also explained the black background:
+   its RGB is black where the subject was removed.
+3. **Captions default to `zIndex: 100`.** A subject matte on top of billboard
+   captions must outrank that; the resolver sets matte elements to
+   `zIndex: 9999` unless the author set one.
+
+Also: matte inference device is selectable (`matteProvider`, script
+`--provider auto|cpu|cuda`, default auto → CUDA when onnxruntime-gpu is
+installed). The billboard look is saved two ways: the `billboard` caption
+preset and `BILLBOARD_TEXT_TEMPLATE` (`billboard-word`) for hand-placed
+`text()` elements via composition templates.
+
+---
+
 ## 2026-12-08 — frame engine is the default renderer; billboard preset
 
 `engine` defaults to `"auto"`: the frame engine when the composition is inside

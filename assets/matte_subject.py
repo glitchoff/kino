@@ -55,6 +55,21 @@ def probe(path: str) -> dict:
     return json.loads(out.stdout)
 
 
+def pick_providers(want: str):
+    """onnxruntime provider list for the requested device (auto = CUDA if present)."""
+    import onnxruntime as ort
+
+    available = ort.get_available_providers()
+    if want == "cpu":
+        return ["CPUExecutionProvider"]
+    if "CUDAExecutionProvider" in available:
+        print("matte: using CUDAExecutionProvider", flush=True)
+        return ["CUDAExecutionProvider", "CPUExecutionProvider"]
+    if want == "cuda":
+        print("warning: CUDA provider requested but not available; falling back to CPU", file=sys.stderr)
+    return None
+
+
 def feather_alpha(im: Image.Image, radius: float) -> Image.Image:
     if radius <= 0 or im.mode != "RGBA":
         return im
@@ -68,10 +83,12 @@ def main() -> int:
     ap.add_argument("input")
     ap.add_argument("output")
     ap.add_argument("--model", default="u2net_human_seg")
+    ap.add_argument("--provider", choices=["auto", "cpu", "cuda"], default="auto",
+                    help="onnxruntime execution provider (auto: CUDA when available)")
     ap.add_argument("--feather", type=float, default=1.0, help="alpha edge blur radius px")
     args = ap.parse_args()
 
-    session = new_session(args.model)
+    session = new_session(args.model, providers=pick_providers(args.provider))
     ext = os.path.splitext(args.input)[1].lower()
 
     if ext in IMAGE_EXTS:
@@ -101,10 +118,18 @@ def main() -> int:
     ]
     if has_audio:
         enc_args += ["-map", "1:a", "-c:a", "copy"]
-    enc_args += [
-        "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "25",
-        "-deadline", "good", "-cpu-used", "2", "-shortest", args.output,
-    ]
+    # Alpha survival differs by codec in ffmpeg: libvpx-vp9 silently drops
+    # the alpha plane on encode (verified: yuva420p in, yuv420p out), while
+    # ProRes 4444 keeps it. Default .mov output to ProRes; .webm stays VP9
+    # for callers who explicitly ask for it.
+    if args.output.lower().endswith(".mov"):
+        vcodec = ["-c:v", "prores_ks", "-pix_fmt", "yuva444p10le", "-profile:v", "4444xq"]
+    else:
+        vcodec = [
+            "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "25",
+            "-deadline", "good", "-cpu-used", "2",
+        ]
+    enc_args += vcodec + ["-shortest", args.output]
     encode = subprocess.Popen(enc_args, stdin=subprocess.PIPE)
 
     frame_bytes = w * h * 3

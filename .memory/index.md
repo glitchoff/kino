@@ -39,7 +39,7 @@ frame, and `s.tak()` renders HTML with no browser to install.
 
 ## Health
 
-- `pnpm test` — **544/553 passing, 9 skipped** on 2026-12-07; CI green end to end
+- `pnpm test` (fast tier) — **507 passed, 58 skipped** measured 2026-12-08 (one earlier run crashed a worker natively under parallel skia load and passed on rerun — treat a lone `0xC0000005` with zero FAILs as flake, rerun once); CI green end to end
   (test + typecheck + build + `test:dist`). The nine skips are platform/render
   guards by design.
 - `pnpm test:heavy` — includes `segment-cache-audio` (~14 s) and captions

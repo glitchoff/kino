@@ -143,6 +143,7 @@ export async function render(
         python: options.mattePython,
         model: options.matteModel,
         feather: options.matteFeather,
+        provider: options.matteProvider,
       });
     }
     resolvedComposition = composition;

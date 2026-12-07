@@ -123,6 +123,7 @@ export { toSrt, exportSrt, srtTimestamp } from "./captions/srt.js";
 export { resolveGpuCap, bundledGpuCapPath, gpuCapPlatform } from "./captions/gpu.js";
 export {
   CAPTION_PRESETS,
+  BILLBOARD_TEXT_TEMPLATE,
   isCaptionPresetName,
   resolveCaptionPreset,
   bundledAsset,

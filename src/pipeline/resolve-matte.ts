@@ -13,6 +13,8 @@ export interface MatteResolveOptions {
   model?: string;
   /** Alpha edge blur radius in pixels. Default 1. */
   feather?: number;
+  /** onnxruntime device: `auto` (CUDA when available), `cpu`, or `cuda`. Default `auto`. */
+  provider?: "auto" | "cpu" | "cuda";
 }
 
 type RawElement = Record<string, unknown> & { type?: string; src?: unknown; matte?: unknown };
@@ -53,7 +55,8 @@ function runMatte(
   src: string,
   out: string,
   model: string,
-  feather: number
+  feather: number,
+  provider: string
 ): Promise<void> {
   return new Promise((resolveP, rejectP) => {
     const env = {
@@ -62,7 +65,7 @@ function runMatte(
     };
     const proc = spawn(
       python,
-      [script, src, out, "--model", model, "--feather", String(feather)],
+      [script, src, out, "--model", model, "--feather", String(feather), "--provider", provider],
       { env, stdio: ["ignore", "ignore", "pipe"] }
     );
     let err = "";
@@ -100,6 +103,7 @@ export async function resolveMatteElements(
   const python = options.python ?? process.env.KINO_MATTE_PYTHON ?? "python";
   const model = options.model ?? "u2net_human_seg";
   const feather = options.feather ?? 1;
+  const provider = options.provider ?? "auto";
   const script = matteScriptPath();
   const dir = join(cacheRoot(), "mattes");
   mkdirSync(dir, { recursive: true });
@@ -112,10 +116,12 @@ export async function resolveMatteElements(
     let pending = memo.get(key);
     if (!pending) {
       pending = (async () => {
-        const out = join(dir, `${key}.webm`);
+        // ProRes 4444 (.mov): the only ffmpeg alpha encode that survives
+        // round-trip in this build — VP9 silently drops the alpha plane.
+        const out = join(dir, `${key}.mov`);
         if (!existsSync(out)) {
           console.log(`[kino:matte] segmenting subject from ${abs} (first run downloads the model)…`);
-          await runMatte(python, script, abs, out, model, feather);
+          await runMatte(python, script, abs, out, model, feather, provider);
         }
         return out;
       })();
@@ -134,7 +140,15 @@ export async function resolveMatteElements(
           changed = true;
           const src = await matteOf(String(el.src));
           const { matte: _matte, ...rest } = el;
-          return { ...rest, src, preserveAlpha: true, volume: el.volume ?? 0 };
+          // Caption elements default to zIndex 100 (never buried) — a matte
+          // layer must sit above them or the word draws over the face.
+          return {
+            ...rest,
+            src,
+            preserveAlpha: true,
+            volume: el.volume ?? 0,
+            zIndex: el.zIndex ?? 9999,
+          };
         })
       );
       return changed ? { ...scene, elements: mapped } : scene;

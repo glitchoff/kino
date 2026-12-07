@@ -1,6 +1,6 @@
 import { describe, test, expect, afterAll } from "vitest";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { captions } from "../src/captions/index.js";
@@ -8,6 +8,7 @@ import { composition } from "../src/builder/index.js";
 import { render } from "../src/pipeline/render.js";
 import { compositionHasMatte } from "../src/pipeline/resolve-matte.js";
 import { getFFmpegBinaryPath } from "../src/encoder/probe.js";
+import { cacheRoot } from "../src/pipeline/scratch.js";
 
 const made: string[] = [];
 afterAll(() => {
@@ -17,7 +18,7 @@ afterAll(() => {
 function findMattePython(): string | undefined {
   const candidates = [
     process.env.KINO_MATTE_PYTHON,
-    resolve("../../paper-ghost/matte-tools/.venv/Scripts/python.exe"),
+    resolve("../paper-ghost/matte-tools/.venv/Scripts/python.exe"),
     "python",
   ].filter((c): c is string => !!c);
   for (const py of candidates) {
@@ -117,7 +118,32 @@ describe.skipIf(!MATTE_PYTHON)("matte video element (rembg)", () => {
     // The word is visible beside the head (plate has no text of its own)…
     expect(limeLeft).toBeGreaterThan(50);
     expect(limeRight).toBeGreaterThan(50);
-    // …and the head itself occludes the centre of the band.
+    // …and the head itself occludes the centre of the band. Counted over the
+    // whole head box, not one pixel: a single centre pixel can fall in a
+    // letter gap and pass while the word still sits on the forehead.
     expect(isLime(at(360, 460))).toBe(false);
+    let limeCenter = 0;
+    let centerSamples = 0;
+    for (let y = 400; y < 480; y += 2) {
+      for (let x = 300; x < 420; x += 2) {
+        centerSamples++;
+        if (isLime(at(x, y))) limeCenter++;
+      }
+    }
+    expect(limeCenter / centerSamples).toBeLessThan(0.03);
+
+    // The cached matte itself must carry alpha (pix_fmt yuva*): a yuv420p
+    // matte is opaque black-backed and puts the word on top of the face.
+    const mattes = readdirSync(join(cacheRoot(), "mattes"))
+      .filter((f) => f.endsWith(".mov"))
+      .map((f) => join(cacheRoot(), "mattes", f))
+      .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+    expect(mattes.length).toBeGreaterThan(0);
+    const probe = spawnSync(
+      getFFmpegBinaryPath(),
+      ["-hide_banner", "-i", mattes[0], "-f", "null", "-"],
+      { encoding: "utf8" }
+    );
+    expect(`${probe.stdout ?? ""}${probe.stderr ?? ""}`).toContain("yuva");
   }, 600_000);
 });

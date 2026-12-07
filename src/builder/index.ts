@@ -241,6 +241,8 @@ export interface ElementOptions {
    * Slides only: `slideLeft`/`Right`/`Up`/`Down`.
    */
   transitionTo?: LayerHandover;
+  /** Id of a composition template (`KinoTemplate`) supplying default props. */
+  template?: string;
 }
 
 /** Options accepted by `text()` — element options plus text styling. */
@@ -340,6 +342,7 @@ function baseFrom(options: ElementOptions): Record<string, unknown> {
   if (options.motionBlur !== undefined) out.motionBlur = options.motionBlur;
   if (options.transition !== undefined) out.transition = options.transition;
   if (options.transitionTo !== undefined) out.transitionTo = options.transitionTo;
+  if (options.template !== undefined) out.template = options.template;
   return out;
 }
 
@@ -389,7 +392,7 @@ export function image(src: string, options: MediaOptions = {}): ImageElement {
 }
 
 export function video(src: string, options: VideoOptions = {}): VideoElement {
-  const { width, height, fit, trimStart, trimEnd, cuts, keep, speed, loop, volume, chromaKey } = options;
+  const { width, height, fit, trimStart, trimEnd, cuts, keep, speed, loop, volume, chromaKey, matte } = options;
   return {
     type: "video",
     src,
@@ -404,6 +407,7 @@ export function video(src: string, options: VideoOptions = {}): VideoElement {
     ...(loop !== undefined ? { loop } : {}),
     ...(volume !== undefined ? { volume } : {}),
     ...(chromaKey !== undefined ? { chromaKey } : {}),
+    ...(matte !== undefined ? { matte } : {}),
     ...baseFrom(options),
   } as VideoElement;
 }

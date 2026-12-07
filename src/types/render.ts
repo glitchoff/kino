@@ -39,6 +39,8 @@ export interface RenderOptions {
   matteModel?: string;
   /** Alpha edge blur radius (px) for matte elements. Default 1. */
   matteFeather?: number;
+  /** Device for matte inference: `auto` (CUDA when available), `cpu`, or `cuda`. Default `auto`. */
+  matteProvider?: "auto" | "cpu" | "cuda";
   ffmpegPath?: string;
   verbose?: boolean;
   encoder?: VideoEncoder;
