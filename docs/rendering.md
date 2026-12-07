@@ -8,26 +8,28 @@ the other — pick whichever fits how you work.
 `render()` composes the picture with one of two engines:
 
 ```typescript
-await render(comp, { output: "out.mp4" });                    // ffmpeg — the default
-await render(comp, { output: "out.mp4", engine: "frames" });  // frame engine
+await render(comp, { output: "out.mp4" });                    // auto — frame engine, ffmpeg fallback
+await render(comp, { output: "out.mp4", engine: "frames" });  // frame engine, always
+await render(comp, { output: "out.mp4", engine: "ffmpeg" });  // filtergraph compiler, always
 ```
 
-The **ffmpeg engine** (default) compiles the composition to a filtergraph.
-Everything else on this page — the segment cache, GPU text, hardware
-acceleration — describes that engine unless stated otherwise.
+The default is **auto**: the **frame engine** draws each frame itself, one `t`
+at a time, on a canvas (skia-canvas in Node) — `draw(ctx, t)` is a pure
+function of time, so a frame is exact and seekable rather than whatever a
+filtergraph produced, and it's fast (no filtergraph graph build or per-element
+resampling per frame). ffmpeg then only decodes, encodes and muxes; the audio
+still mixes through the existing graph to one WAV. When a composition uses
+features the frame engine cannot draw yet (video elements/backgrounds, scene
+transitions, remote sources, browser HTML), auto falls back to the **ffmpeg
+engine** — which compiles the composition to a filtergraph — with a log line
+naming the blocker. An explicit `cache: true` also selects the ffmpeg
+segmented path (see below), unless `engine: "frames"` is set too. Everything
+else on this page — the segment cache, GPU text, hardware acceleration —
+describes the ffmpeg engine unless stated otherwise.
 
-The **frame engine** draws each frame itself, one `t` at a time, on a canvas
-(skia-canvas in Node): `draw(ctx, t)` is a pure function of time, so a frame is
-exact and seekable rather than whatever a filtergraph produced. ffmpeg then
-only decodes, encodes and muxes; the audio still mixes through the existing
-graph to one WAV.
-
-Use `engine: "frames"` for compositions inside its v1 scope — colour, gradient
-and image backgrounds, image, shape and text elements (including karaoke
-`captionWords`), and `tak:` HTML via its pre-rendered PNGs — especially when
-you need the extra text options in [Content](./content.md#frame-engine-text-options)
-or exact per-frame timing. There is no CLI flag for the engine yet; set it on
-`render()`.
+The frame engine's v1 scope is colour, gradient and image backgrounds, image,
+shape and text elements (including karaoke `captionWords`), and `tak:` HTML via
+its pre-rendered PNGs. The CLI takes `--engine <frames|ffmpeg|auto>`.
 
 ### Frame engine v1 limits
 
@@ -41,9 +43,10 @@ or exact per-frame timing. There is no CLI flag for the engine yet; set it on
 | Expression-string positions, e.g. `"(h-text_h)/2+320"` | not evaluated — use numbers, percentages, or named positions such as `"center"` and `"bottom-140"` |
 
 Post-render `passes` still run after a frame-engine render. The scene segment
-cache does not: `cache: true` is ignored with `engine: "frames"`, because the
-audio mixes once globally and there are no per-scene segments to reuse. See
-[Incremental renders](#incremental-renders).
+cache does not apply there: the audio mixes once globally and there are no
+per-scene segments to reuse, so `cache: true` selects the ffmpeg segmented
+path instead — unless `engine: "frames"` is also set, which wins and ignores
+the cache. See [Incremental renders](#incremental-renders).
 
 The same limits apply at `/live`, the one preview player `serve()` serves
 (`/` redirects there): the browser draws frames with the frame-engine code and

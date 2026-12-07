@@ -22,8 +22,9 @@ import type {
  * This is the renderer the ffmpeg filtergraph cannot be: `draw(ctx, t)` is a
  * pure function of time, so the same drawing code can drive the Studio's
  * live browser preview (canvas) and the Node exporter (skia-canvas) without
- * drifting apart. The old compiler stays the default engine until this one
- * passes the parity gates; see `.memory/index.md` (frame engine row).
+ * drifting apart. This is the default engine (`engine: "auto"`): render()
+ * falls back to the ffmpeg compiler only for compositions using features
+ * this engine cannot draw yet (see {@link frameEngineBlocker}).
  *
  * v1 scope: colour/gradient/image backgrounds, image, shape and text
  * elements (including karaoke caption words), `tak:` HTML via its
@@ -119,6 +120,30 @@ export async function renderAudioWav(
     );
   });
   return true;
+}
+
+/**
+ * Why a composition cannot use the frame engine, or `undefined` when it can.
+ * Mirrors the throws in frame-draw.ts (video elements/backgrounds, scene
+ * transitions, remote sources, browser HTML). Warn-only features (layer
+ * transitions, blends, masks, grades, chroma key, blur, motion blur) are
+ * deliberately not blockers: the draw core warns once and skips them.
+ */
+export function frameEngineBlocker(norm: NormalizedComposition): string | undefined {
+  const backgrounds = [norm.background, ...norm.scenes.map((s) => s.background)];
+  for (const bg of backgrounds) {
+    if ((bg as { type: string })?.type === "video") return "video backgrounds";
+    if (bg?.type === "image" && isRemote(bg.src)) return "remote background images";
+  }
+  for (const scene of norm.scenes) {
+    if (scene.transition) return `scene transition in scene "${scene.id}"`;
+    for (const el of scene.elements) {
+      if (el.type === "video") return "video elements";
+      if (el.type === "html") return "browser HTML elements";
+      if (el.type === "image" && isRemote(el.src)) return `remote image "${el.src}"`;
+    }
+  }
+  return undefined;
 }
 
 export async function renderFrames(

@@ -15,9 +15,9 @@ export type VideoEncoder =
 export interface RenderOptions {
   output: string;
   /**
-   * Which renderer composes the picture. **Default `"ffmpeg"`.**
+   * Which renderer composes the picture. **Default `"auto"`.** `"auto"` is the frame engine with ffmpeg fallback for features it cannot draw yet (video elements/backgrounds, scene transitions, remote sources, browser HTML); an explicit `cache: true` also selects the ffmpeg segmented path unless `engine: "frames"` is set too.
    *
-   * - `"ffmpeg"` — the filtergraph compiler (default, unchanged).
+   * - `"ffmpeg"` — the filtergraph compiler (always the filtergraph compiler).
    * - `"frames"` — the frame engine: `renderFrame(t)` draws each frame on a
    *   canvas (skia-canvas in Node; the same drawing code drives the live
    *   browser preview), and ffmpeg only decodes inputs, encodes the raw
@@ -28,7 +28,7 @@ export interface RenderOptions {
    * grades or chroma key; remote/`yt:` sources are rejected; `html`
    * elements need their Takumi PNGs (browser HTML is a later slice).
    */
-  engine?: "ffmpeg" | "frames";
+  engine?: "ffmpeg" | "frames" | "auto";
   ffmpegPath?: string;
   verbose?: boolean;
   encoder?: VideoEncoder;

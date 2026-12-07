@@ -10,7 +10,8 @@ import { renderPrescaledAssets } from "./elements/prescale.js";
 import { renderGpuCaptions } from "./elements/gpu-text.js";
 import { extractKino, readKinoManifest } from "../artifact/index.js";
 import { renderSegmented } from "./render-segmented.js";
-import { renderFrames } from "./render-frames.js";
+import { normalizeComposition } from "../normalize/index.js";
+import { renderFrames, frameEngineBlocker } from "./render-frames.js";
 import { applyPasses } from "./apply-passes.js";
 import type { Pass } from "./passes.js";
 import {
@@ -137,11 +138,28 @@ export async function render(
     resolvedComposition = composition;
     await assertDrawtextSupport(ffmpegBin, composition);
 
-    // The frame engine: kino composes pixels itself and ffmpeg only encodes
-    // and muxes. It needs Takumi PNGs for `tak:` elements like compile()
+    // Engine selection. The frame engine is the default ("auto"): it draws
+    // every frame itself and ffmpeg only encodes/muxes, which is both faster
+    // and frame-exact. It falls back to the ffmpeg compiler for compositions
+    // it cannot draw yet. An explicit `cache: true` is an explicit ask for
+    // the segmented ffmpeg path and wins over auto; an explicit
+    // `engine: "frames"` wins over the cache.
+    let useFrames = options.engine === "frames";
+    if (!useFrames && options.engine !== "ffmpeg" && !options.cache) {
+      const blocker = frameEngineBlocker(normalizeComposition(composition));
+      if (!blocker) {
+        useFrames = true;
+      } else {
+        console.log(
+          `[kino] frame engine cannot draw ${blocker} — falling back to ffmpeg (engine: "ffmpeg" to make it explicit)`
+        );
+      }
+    }
+
+    // The frame engine needs Takumi PNGs for `tak:` elements like compile()
     // does, and it ignores the segment cache (audio is mixed once globally
     // here, not per segment).
-    if (options.engine === "frames") {
+    if (useFrames) {
       const takumi = await renderTakumiElements(composition);
       try {
         await renderFrames(
