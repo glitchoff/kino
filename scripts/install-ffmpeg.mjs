@@ -12,6 +12,13 @@
 // Extraction is pure-JS (xz-decompress + tar) so it works on minimal Linux
 // images (e.g. debian-slim) that lack an `xz` binary or even `tar`.
 //
+// Pure-JS is the *fallback*, not the only path: xz-embedded (the wasm behind
+// xz-decompress) has a fixed dictionary memory cap, and BtbN's rolling archive
+// started exceeding it on 2026-12-07 — every fresh install died with
+// "get_next_output failed with error code 4" (XZ_MEMLIMIT_ERROR) after 64 KB.
+// The system `tar -xJ` reads that archive fine, so it is tried first and the
+// JS extractor only runs when `tar`/`xz` is missing.
+//
 // Source: BtbN/FFmpeg-Builds, pinned to an immutable dated release.
 // License: GPLv3 (see https://github.com/BtbN/FFmpeg-Builds).
 //
@@ -102,7 +109,7 @@ function download(url, dest, onProgress) {
       });
       const file = createWriteStream(dest);
       res.pipe(file);
-      file.on("finish", () => file.close(onResolve));
+      file.on("finish", () => file.close(() => onResolve({ received, total })));
       file.on("error", onReject);
     });
 
@@ -124,6 +131,33 @@ function findFfmpeg(dir) {
     } else if (entry === "ffmpeg") {
       return path;
     }
+  }
+  return null;
+}
+
+/**
+ * Extract the ffmpeg binary with the platform's own tar, which reads the rolling
+ * BtbN archive that xz-embedded cannot (see the file header). Returns the
+ * binary path, or null when tar is missing or unable — the caller then falls
+ * back to the pure-JS extractor.
+ *
+ * Two attempts: a filtered extract on GNU tar, then a full extract for tars
+ * that do not support `--wildcards` (bsdtar, busybox). The temporary tree is
+ * deleted by the caller either way.
+ */
+function extractWithSystemTar(tarball, extractDir) {
+  const attempts = [
+    ["-xJf", tarball, "-C", extractDir, "--wildcards", "*/bin/ffmpeg"],
+    ["-xJf", tarball, "-C", extractDir],
+  ];
+  for (const args of attempts) {
+    try {
+      execFileSync("tar", args, { stdio: "ignore", timeout: 5 * 60 * 1000 });
+    } catch {
+      continue;
+    }
+    const found = findFfmpeg(extractDir);
+    if (found) return found;
   }
   return null;
 }
@@ -176,20 +210,27 @@ async function installLinux() {
   const extractDir = mkdtempSync(join(tmpdir(), "kino-ffmpeg-"));
   try {
     log(`[kino] Downloading bundled Linux ffmpeg (${asset})...`);
-    await download(`${BASE_URL}/${asset}`, tarball, progressLogger());
+    const { received, total } = await download(`${BASE_URL}/${asset}`, tarball, progressLogger());
+    if (total > 0 && received !== total) {
+      fail(`download truncated (${received} of ${total} bytes)`);
+    }
 
     log("[kino] Extracting ffmpeg...");
-    const compressed = Readable.toWeb(createReadStream(tarball));
-    const decompressed = new XzReadableStream(compressed);
-    await pipeline(
-      Readable.fromWeb(decompressed),
-      tar.x({
-        cwd: extractDir,
-        filter: (path) => /\/bin\/ffmpeg$/.test(path),
-      })
-    );
+    let binary = extractWithSystemTar(tarball, extractDir);
+    if (!binary) {
+      log("[kino] system tar/xz unavailable or unable to read the archive; using the pure-JS extractor");
+      const compressed = Readable.toWeb(createReadStream(tarball));
+      const decompressed = new XzReadableStream(compressed);
+      await pipeline(
+        Readable.fromWeb(decompressed),
+        tar.x({
+          cwd: extractDir,
+          filter: (path) => /\/bin\/ffmpeg$/.test(path),
+        })
+      );
+      binary = findFfmpeg(extractDir);
+    }
 
-    const binary = findFfmpeg(extractDir);
     if (!binary) {
       fail("no ffmpeg binary found inside the archive");
     }
