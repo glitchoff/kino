@@ -36,14 +36,17 @@ jobs:
           node scripts/install-ffmpeg.mjs --print-path > /tmp/kino-ffmpeg-path
           "$(cat /tmp/kino-ffmpeg-path)" -filters | grep -q drawtext
 
-      - name: Test
-        run: pnpm test
-
+      # Build before test: a few suites import `@glitchoff/kino`, which resolves
+      # to `dist/`. Without the build those fail with "Failed to resolve entry
+      # for package" — ci.yml has always run tsup first, publish.yml did not.
       - name: Typecheck
         run: pnpm run typecheck
 
       - name: Build
         run: pnpm run build
+
+      - name: Test
+        run: pnpm test
 
       # gpucap is optional, but a release that ships without it cannot honour
       # `render: "gpu"` on any machine. Wait for the binary job and assert the
