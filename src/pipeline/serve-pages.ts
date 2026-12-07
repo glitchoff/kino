@@ -71,13 +71,85 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .status .fig { font-family:ui-monospace,"SF Mono",Menlo,monospace;
     font-variant-numeric:tabular-nums; color:var(--text-1); }
   .status .live { color:var(--amber); }
+
+  /* Live editor (/live): scene rail + stage + multi-track timeline. */
+  .topmeta { color:var(--text-3); font-family:ui-monospace,monospace; font-size:12px; font-variant-numeric:tabular-nums; }
+  .workbench { display:flex; flex:1; min-height:0; }
+  .rail { width:300px; flex:0 0 auto; border-right:1px solid var(--ink-400); background:var(--ink-200);
+    display:flex; flex-direction:column; overflow:hidden; }
+  .railhead { padding:14px 16px 10px; display:flex; flex-direction:column; gap:10px; }
+  .railhead h3 { margin:0; font-size:13px; font-weight:500; color:var(--text-1); display:flex; align-items:baseline; gap:8px; }
+  .railhead h3 .count { color:var(--text-3); font-size:11px; font-family:ui-monospace,monospace; }
+  .railhead input { width:100%; height:32px; border-radius:8px; border:1px solid var(--ink-400); background:var(--ink-300);
+    color:var(--text-1); font:inherit; font-size:12px; padding:0 10px; outline:none; }
+  .railhead input::placeholder { color:var(--text-3); }
+  .railhead input:focus { border-color:var(--ink-500); }
+  .railrows { overflow-y:auto; padding:2px 8px 8px; }
+  .scenerow { display:flex; gap:10px; align-items:center; width:100%; text-align:left; background:none;
+    border:0; border-radius:8px; color:var(--text-2); padding:6px 8px; font:inherit; cursor:pointer; }
+  .scenerow:hover { background:var(--ink-300); }
+  .scenerow.on { background:var(--ink-300); color:var(--text-1); box-shadow:inset 2px 0 0 var(--amber); }
+  .scenerow .thumb { width:64px; height:36px; flex:0 0 auto; border-radius:6px; border:1px solid var(--ink-400);
+    background-size:cover; background-position:center; background-color:var(--ink-300); }
+  .scenerow .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
+  .scenerow .du { font-family:ui-monospace,monospace; font-size:11px; color:var(--text-3); font-variant-numeric:tabular-nums; }
+  .rail .meta { margin-top:auto; padding:12px 16px; border-top:1px solid var(--ink-400); color:var(--text-3);
+    font-size:12px; line-height:1.7; }
+  .rail .meta b { color:var(--text-2); font-weight:500; }
+  .workbench .stage { display:flex; overflow:auto; place-items:unset; }
+  .workbench .stage canvas { margin:auto; max-width:none; max-height:none; flex:0 0 auto; }
+  .workbench .hint { margin:auto; }
+  .fitpill { position:absolute; right:16px; bottom:16px; height:28px; padding:0 12px; border-radius:14px;
+    background:var(--ink-300); border:1px solid var(--ink-400); color:var(--text-1); font:inherit; font-size:12px;
+    display:none; align-items:center; gap:6px; cursor:pointer; z-index:3; }
+  .fitpill:hover { background:var(--ink-400); }
+  .tlpanel { border-top:1px solid var(--ink-400); background:var(--ink-200); flex:0 0 auto; }
+  .trow { display:flex; align-items:center; gap:8px; padding:10px 16px 0; }
+  .trow .tc { font-family:ui-monospace,monospace; font-size:13px; color:var(--text-1); font-variant-numeric:tabular-nums; }
+  .trow .tc.dim { color:var(--text-3); font-size:12px; }
+  .trow .center { display:flex; align-items:center; gap:4px; margin:0 auto; }
+  .tbtn { display:grid; place-items:center; width:32px; height:32px; border-radius:8px; background:transparent;
+    border:0; color:var(--text-2); cursor:pointer; padding:0; }
+  .tbtn:hover { background:var(--ink-300); color:var(--text-1); }
+  .tbtn:focus-visible { outline:2px solid var(--amber); outline-offset:1px; }
+  .tbtn.on { color:var(--amber); }
+  .tbtn svg { display:block; }
+  .trow input[type=range] { width:140px; accent-color:var(--amber); }
+  .tlbody { display:flex; padding:10px 16px 12px 0; }
+  .thead-col { width:104px; flex:0 0 auto; padding-left:16px; }
+  .thead { display:flex; align-items:center; gap:6px; color:var(--text-3); font-size:11px; }
+  .thead.rulerhead { height:22px; }
+  .thead.cap { height:28px; } .thead.gfx { height:28px; }
+  .thead.vid { height:44px; } .thead.mus { height:44px; }
+  .thead svg { flex:0 0 auto; }
+  .tlscroll { flex:1; min-width:0; overflow-x:auto; overflow-y:hidden; }
+  .tlinner { position:relative; }
+  .ruler { position:relative; height:22px; color:var(--text-3); font-family:ui-monospace,monospace; font-size:10px; }
+  .ruler .tick { position:absolute; top:12px; width:1px; height:6px; background:var(--ink-500); }
+  .ruler .ticklab { position:absolute; top:0; transform:translateX(3px); }
+  .trackrow { position:relative; }
+  .trackrow.cap { height:28px; } .trackrow.gfx { height:28px; }
+  .trackrow.vid { height:44px; } .trackrow.mus { height:44px; background:#122019; border-radius:6px; }
+  .chip { position:absolute; top:4px; height:20px; border-radius:6px; padding:0 7px; font-size:10px; line-height:20px;
+    color:#f2eefc; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .chip-cap { background:#6a5bc0; }
+  .chip-gfx { background:#b45a7d; }
+  .vidblock { position:absolute; top:2px; height:40px; border-radius:6px; border-right:1px solid var(--ink-000);
+    background-color:#2b4a73; background-size:cover; background-position:center; overflow:hidden; }
+  .vidblock span { position:absolute; left:6px; bottom:4px; font-size:10px; color:#dbe7f5;
+    text-shadow:0 1px 3px rgba(0,0,0,.8); white-space:nowrap; }
+  .wave { position:absolute; inset:0; width:100%; height:100%; }
+  .tlpanel .playhead { top:0; bottom:0; width:2px; margin-left:-1px; background:rgba(255,255,255,.92);
+    box-shadow:none; z-index:4; }
+  .tlpanel .playhead::before { content:""; position:absolute; top:14px; left:-5px; width:12px; height:12px; border-radius:50%;
+    background:var(--amber); border:2px solid #121214; }
 </style>
 </head>
 <body>
   <header>
     <p class="title">Kino</p>
     <nav>${opts.nav}</nav>
-    <span class="spacer"></span>
+    <span class="spacer"><span class="topmeta" id="topmeta"></span></span>
     ${opts.body.includes("<!--actions-->") ? "" : ""}
   </header>
   ${opts.body}
@@ -377,6 +449,12 @@ document.querySelector("header").appendChild(btn);`,
  * export uses (`/api/frame-draw.js`), driven by a master clock against a
  * canvas. Scrubbing is free because a frame is a pure function of `t`.
  * Audio is the one global mix WAV, kept in sync by the clock.
+ *
+ * Layout follows an editor bench: scene rail on the left, canvas centre,
+ * transport and a multi-track timeline underneath (captions, graphics,
+ * video scenes, music waveform). Timeline rows come from the normalized
+ * composition: caption words, plain text elements, scenes, and the mix
+ * waveform decoded in-page.
  */
 export function livePage(reload: boolean): string {
   return shell({
@@ -384,29 +462,73 @@ export function livePage(reload: boolean): string {
     nav: `<a href="/">Preview</a><a href="/live" class="on">Live</a><a href="/render">Render</a>`,
     module: true,
     body: `
-  <div class="stage">
-    <span class="hint" id="hint">Loading the live composition.</span>
-    <canvas id="c"></canvas>
-  </div>
-  <div class="transport" id="transport">
-    <button class="act" id="play" title="Play / pause (space)">Play</button>
-    <span class="tc" id="tc">00:00.00</span>
-    <div class="track" id="track">
-      <div class="scenes" id="scenes"></div>
-      <div class="playhead" id="head"></div>
+  <div class="workbench">
+    <aside class="rail">
+      <div class="railhead">
+        <h3>Scenes <span class="count" id="sceneCount"></span></h3>
+        <input id="sceneSearch" type="search" placeholder="Search scenes" aria-label="Search scenes">
+      </div>
+      <div class="railrows" id="railScenes"></div>
+      <div class="meta" id="meta"></div>
+    </aside>
+    <div class="stage" id="stage">
+      <span class="hint" id="hint">Loading the live composition.</span>
+      <canvas id="c"></canvas>
+      <button class="fitpill" id="fitpill" title="Cycle zoom: fit, 100%, 200%">Fit</button>
     </div>
-    <span class="tc dim" id="dur">00:00.00</span>
+  </div>
+  <div class="tlpanel">
+    <div class="trow">
+      <span class="tc" id="tc">00:00:00</span>
+      <span class="tc dim" id="dur">/ 00:00:00</span>
+      <div class="center">
+        <button class="tbtn" id="toStart" title="Go to start (Home)"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3 2.5h1.8v11H3z"/><path d="M13.5 2.8v10.4L6 8z"/></svg></button>
+        <button class="tbtn" id="prevF" title="Previous frame (Left arrow)"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M11 2.8v10.4L3.5 8z"/></svg></button>
+        <button class="tbtn" id="play" title="Play / pause (Space)"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2.5v11l8-5.5z"/></svg></button>
+        <button class="tbtn" id="nextF" title="Next frame (Right arrow)"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M5 2.8v10.4L12.5 8z"/></svg></button>
+        <button class="tbtn" id="toEnd" title="Go to end (End)"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M11.2 2.5H13v11h-1.8z"/><path d="M2.5 2.8v10.4L10 8z"/></svg></button>
+      </div>
+      <button class="tbtn" id="loop" title="Loop playback (L)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13.2 6.2A5 5 0 1 0 13.5 9"/><path d="M13.6 2.8v3.6h-3.6" fill="none"/></svg></button>
+      <input type="range" id="zoom" min="6" max="160" step="1" value="24" title="Timeline zoom" aria-label="Timeline zoom">
+    </div>
+    <div class="tlbody">
+      <div class="thead-col">
+        <div class="thead rulerhead"></div>
+        <div class="thead cap"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M4 7h5M4 10h8"/></svg>Captions</div>
+        <div class="thead gfx"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 13L8 3l5 10M4.8 9.5h6.4"/></svg>Graphics</div>
+        <div class="thead vid"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="4" width="8" height="8" rx="1.5"/><path d="M9.5 6.5l5-2.5v8l-5-2.5"/></svg>Video</div>
+        <div class="thead mus"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6 12.5V4l7-1.5v8"/><circle cx="4" cy="12.5" r="2"/><circle cx="11" cy="10.5" r="2"/></svg>Music</div>
+      </div>
+      <div class="tlscroll" id="tlscroll">
+        <div class="tlinner" id="tlinner">
+          <div class="ruler" id="ruler"></div>
+          <div class="trackrow cap" id="rowCap"></div>
+          <div class="trackrow gfx" id="rowGfx"></div>
+          <div class="trackrow vid" id="rowVid"></div>
+          <div class="trackrow mus" id="rowMus"><canvas class="wave" id="wave"></canvas></div>
+          <div class="playhead" id="head"></div>
+        </div>
+      </div>
+    </div>
   </div>`,
     script: `
 import { FrameDraw } from "/api/frame-draw.js";
-const c = $("c"), hint = $("hint"), track = $("track"), head = $("head");
-const playBtn = $("play"), tc = $("tc"), dur = $("dur"), scenesEl = $("scenes");
+const c = $("c"), hint = $("hint"), stage = $("stage"), fitpill = $("fitpill");
+const playBtn = $("play"), tc = $("tc"), dur = $("dur");
+const tlinner = $("tlinner"), tlscroll = $("tlscroll"), head = $("head");
+const railScenes = $("railScenes"), meta = $("meta"), topmeta = $("topmeta");
 const ctx = c.getContext("2d", { alpha: false });
 
+const SVG_PLAY = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2.5v11l8-5.5z"/></svg>';
+const SVG_PAUSE = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5h2.6v11H4zM9.4 2.5H12v11H9.4z"/></svg>';
+
 let W = 0, H = 0, DURATION = 0, FPS = 30;
-let drawer = null, audio = null;
-let playing = false, raf = 0, at = 0, lastTick = 0;
+let drawer = null, audio = null, peaks = null;
+let playing = false, looping = false, raf = 0, at = 0, lastTick = 0;
 let drawing = false, queuedDraw = false, failed = false;
+let drawMs = 0, lastStatus = 0;
+let SCENES = [], sceneRows = [], CAPS = [], GFX = [], zoomMode = 0, pxPerSec = 24;
+const ZOOM_LABELS = ["Fit", "100%", "200%"];
 
 function fail(msg) {
   failed = true;
@@ -415,10 +537,38 @@ function fail(msg) {
   setStatus(msg, true);
 }
 
-const fmt = (s) => {
-  const m = Math.floor(s / 60), r = s - m * 60;
-  return String(m).padStart(2, "0") + ":" + r.toFixed(2).padStart(5, "0");
+const fmtTC = (s) => {
+  const m = Math.floor(s / 60), sec = Math.floor(s - m * 60);
+  const f = Math.min(FPS - 1, Math.floor(((s - Math.floor(s)) * FPS) + 0.0001));
+  const p = (n) => String(n).padStart(2, "0");
+  return p(m) + ":" + p(sec) + ":" + p(f);
 };
+const fmtSec = (s) => {
+  const m = Math.floor(s / 60), sec = Math.floor(s - m * 60);
+  return String(m).padStart(2, "0") + ":" + String(sec).padStart(2, "0");
+};
+
+function applyCanvasSize() {
+  if (!W) return;
+  if (zoomMode === 0) {
+    const r = stage.getBoundingClientRect();
+    const aw = Math.max(160, r.width - 48), ah = Math.max(160, r.height - 48);
+    const s = Math.min(aw / W, ah / H);
+    c.style.width = Math.floor(W * s) + "px";
+    c.style.height = Math.floor(H * s) + "px";
+  } else {
+    const z = zoomMode === 1 ? 1 : 2;
+    c.style.width = W * z + "px";
+    c.style.height = H * z + "px";
+  }
+  fitpill.textContent = ZOOM_LABELS[zoomMode];
+}
+fitpill.addEventListener("click", () => {
+  zoomMode = (zoomMode + 1) % 3;
+  applyCanvasSize();
+  drawAt(at);
+});
+addEventListener("resize", () => { applyCanvasSize(); drawAt(at); });
 
 async function loadImage(url) {
   const img = new Image();
@@ -428,20 +578,46 @@ async function loadImage(url) {
   return img;
 }
 
+function curSceneIdx() {
+  let idx = 0;
+  SCENES.forEach((s, i) => { if (at >= s.start) idx = i; });
+  return idx;
+}
+function markActive() {
+  const i = curSceneIdx();
+  sceneRows.forEach((el, j) => el.classList.toggle("on", i === j));
+}
+
 async function drawAt(t) {
   if (!drawer || failed) return;
   if (drawing) { queuedDraw = true; return; }
   drawing = true;
+  const t0 = performance.now();
   try { await drawer.draw(ctx, t); }
   catch (e) { fail("Frame engine: " + (e && e.message ? e.message : String(e))); }
+  const ms = performance.now() - t0;
+  drawMs = drawMs ? drawMs * 0.8 + ms * 0.2 : ms;
   drawing = false;
+  const now = performance.now();
+  if (now - lastStatus > 600) {
+    lastStatus = now;
+    setStatus("Draw <span class='fig'>" + drawMs.toFixed(1) + " ms</span> per frame \\u00b7 engine frames");
+  }
   if (queuedDraw) { queuedDraw = false; drawAt(at); }
 }
 
 function seek(t) {
+  if (!DURATION) return;
   at = Math.max(0, Math.min(DURATION, t));
-  head.style.left = (at / DURATION * 100) + "%";
-  tc.textContent = fmt(at);
+  head.style.left = (at * pxPerSec) + "px";
+  tc.textContent = fmtTC(at);
+  markActive();
+  if (playing) {
+    const ph = at * pxPerSec;
+    if (ph < tlscroll.scrollLeft || ph > tlscroll.scrollLeft + tlscroll.clientWidth - 48) {
+      tlscroll.scrollLeft = Math.max(0, ph - 48);
+    }
+  }
   if (audio && !playing) { try { audio.currentTime = at; } catch {} }
   drawAt(at);
 }
@@ -450,15 +626,19 @@ function tick(now) {
   if (!playing) return;
   const dt = lastTick ? (now - lastTick) / 1000 : 0;
   lastTick = now;
-  seek(at + dt);
+  if (at + dt >= DURATION) {
+    if (looping) { at = 0; if (audio) { try { audio.currentTime = 0; } catch {} } }
+    else { setPlaying(false); seek(DURATION); return; }
+  } else {
+    seek(at + dt);
+  }
   if (audio && Math.abs(audio.currentTime - at) > 0.35) { try { audio.currentTime = at; } catch {} }
-  if (at >= DURATION) { setPlaying(false); return; }
   raf = requestAnimationFrame(tick);
 }
 
 function setPlaying(on) {
   playing = on;
-  playBtn.textContent = on ? "Pause" : "Play";
+  playBtn.innerHTML = on ? SVG_PAUSE : SVG_PLAY;
   lastTick = 0;
   if (audio) {
     if (on) { try { audio.currentTime = at; } catch {} audio.play().catch(() => {}); }
@@ -470,33 +650,139 @@ function setPlaying(on) {
 
 playBtn.addEventListener("click", () => {
   if (!DURATION) return;
-  if (at >= DURATION) at = 0;
+  if (!playing && at >= DURATION) at = 0;
   setPlaying(!playing);
+});
+$("prevF").addEventListener("click", () => { setPlaying(false); seek(at - 1 / FPS); });
+$("nextF").addEventListener("click", () => { setPlaying(false); seek(at + 1 / FPS); });
+$("toStart").addEventListener("click", () => { setPlaying(false); seek(0); });
+$("toEnd").addEventListener("click", () => { setPlaying(false); seek(DURATION); });
+$("loop").addEventListener("click", (e) => {
+  looping = !looping;
+  e.currentTarget.classList.toggle("on", looping);
 });
 
 addEventListener("keydown", (e) => {
+  if (e.target && e.target.tagName === "INPUT") return;
   if (e.code === "Space") { e.preventDefault(); playBtn.click(); }
-  if (e.code === "ArrowLeft") { setPlaying(false); seek(at - 1 / FPS); }
-  if (e.code === "ArrowRight") { setPlaying(false); seek(at + 1 / FPS); }
+  else if (e.code === "ArrowLeft") { setPlaying(false); seek(at - (e.shiftKey ? 1 : 1 / FPS)); }
+  else if (e.code === "ArrowRight") { setPlaying(false); seek(at + (e.shiftKey ? 1 : 1 / FPS)); }
+  else if (e.code === "Home") { setPlaying(false); seek(0); }
+  else if (e.code === "End") { setPlaying(false); seek(DURATION); }
+  else if (e.code === "KeyL") { $("loop").click(); }
 });
 
 let dragging = false;
 function scrubTo(e) {
-  const r = track.getBoundingClientRect();
+  const r = tlinner.getBoundingClientRect();
   seek(((e.clientX - r.left) / r.width) * DURATION);
 }
-track.addEventListener("pointerdown", (e) => {
+tlinner.addEventListener("pointerdown", (e) => {
   if (!DURATION) return;
   dragging = true;
   setPlaying(false);
-  track.setPointerCapture(e.pointerId);
+  tlinner.setPointerCapture(e.pointerId);
   scrubTo(e);
 });
-track.addEventListener("pointermove", (e) => { if (dragging) scrubTo(e); });
-track.addEventListener("pointerup", (e) => {
+tlinner.addEventListener("pointermove", (e) => { if (dragging) scrubTo(e); });
+tlinner.addEventListener("pointerup", (e) => {
   dragging = false;
-  try { track.releasePointerCapture(e.pointerId); } catch {}
+  try { tlinner.releasePointerCapture(e.pointerId); } catch {}
 });
+
+function layoutTimeline() {
+  const innerW = Math.max(320, Math.ceil(DURATION * pxPerSec));
+  tlinner.style.width = innerW + "px";
+  head.style.left = (at * pxPerSec) + "px";
+  const ruler = $("ruler");
+  ruler.innerHTML = "";
+  const step = pxPerSec >= 90 ? 1 : pxPerSec >= 40 ? 2 : pxPerSec >= 18 ? 5 : 10;
+  for (let t = 0; t <= DURATION + 0.001; t += step) {
+    const tickEl = document.createElement("div");
+    tickEl.className = "tick";
+    tickEl.style.left = (t * pxPerSec) + "px";
+    ruler.appendChild(tickEl);
+    const lab = document.createElement("div");
+    lab.className = "ticklab";
+    lab.style.left = (t * pxPerSec) + "px";
+    lab.textContent = fmtSec(t);
+    ruler.appendChild(lab);
+  }
+  const rowCap = $("rowCap"), rowGfx = $("rowGfx"), rowVid = $("rowVid");
+  rowCap.innerHTML = ""; rowGfx.innerHTML = ""; rowVid.innerHTML = "";
+  for (const w of CAPS) {
+    const d = document.createElement("div");
+    d.className = "chip chip-cap";
+    d.style.left = (w.start * pxPerSec) + "px";
+    d.style.width = Math.max(18, (w.end - w.start) * pxPerSec) + "px";
+    d.textContent = w.label;
+    d.title = w.label;
+    rowCap.appendChild(d);
+  }
+  for (const g of GFX) {
+    const d = document.createElement("div");
+    d.className = "chip chip-gfx";
+    d.style.left = (g.start * pxPerSec) + "px";
+    d.style.width = Math.max(18, (g.end - g.start) * pxPerSec) + "px";
+    d.textContent = g.label;
+    d.title = g.label;
+    rowGfx.appendChild(d);
+  }
+  for (const s of SCENES) {
+    const d = document.createElement("div");
+    d.className = "vidblock";
+    d.style.left = (s.start * pxPerSec) + "px";
+    d.style.width = Math.max(10, s.duration * pxPerSec - 2) + "px";
+    if (s.thumb) d.style.backgroundImage = "linear-gradient(rgba(24,40,64,.66), rgba(24,40,64,.66)), url(" + s.thumb + ")";
+    const lab = document.createElement("span");
+    lab.textContent = s.id;
+    d.appendChild(lab);
+    rowVid.appendChild(d);
+  }
+  drawWave();
+}
+
+function drawWave() {
+  const cv = $("wave");
+  if (!peaks) return;
+  // Cap the bitmap: a long composition at high zoom would exceed canvas
+  // size limits. The CSS stretches it to the row; peaks stay readable.
+  const w = Math.min(16384, Math.max(2, Math.ceil(DURATION * pxPerSec)));
+  cv.width = w; cv.height = 44;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#3fae7c";
+  const n = peaks.length;
+  for (let x = 0; x < w; x += 2) {
+    const p = peaks[Math.floor((x / w) * n)] || 0;
+    const h = Math.max(2, p * 40);
+    g.fillRect(x, (44 - h) / 2, 1.4, h);
+  }
+}
+
+$("zoom").addEventListener("input", (e) => {
+  pxPerSec = Number(e.target.value);
+  layoutTimeline();
+  drawAt(at);
+});
+
+async function loadPeaks() {
+  try {
+    const buf = await (await fetch("/api/mix.wav")).arrayBuffer();
+    const ac = new AudioContext();
+    const decoded = await ac.decodeAudioData(buf);
+    const data = decoded.getChannelData(0);
+    const buckets = 2048;
+    peaks = new Float32Array(buckets);
+    const per = Math.max(1, Math.floor(data.length / buckets));
+    for (let i = 0; i < buckets; i++) {
+      let m = 0;
+      const off = i * per;
+      for (let j = 0; j < per; j += 16) { const v = Math.abs(data[off + j] || 0); if (v > m) m = v; }
+      peaks[i] = m;
+    }
+    ac.close();
+  } catch { peaks = null; }
+}
 
 async function init() {
   busy = true;
@@ -507,10 +793,8 @@ async function init() {
     if (!d.success) return fail(d.error || "live composition failed to load");
     const norm = d.norm;
     W = norm.width; H = norm.height; DURATION = norm.duration; FPS = norm.fps || 30;
-    c.width = W; c.height = H;
-    c.style.aspectRatio = W + " / " + H;
+    SCENES = norm.scenes.map((s) => ({ id: s.id, start: s.startTime, duration: s.duration, thumb: null }));
 
-    // Fonts: one FontFace per distinct fontFile URL in the composition.
     const fontAlias = new Map();
     const fontUrls = new Set();
     for (const s of norm.scenes) for (const el of s.elements) if (el.fontFile) fontUrls.add(el.fontFile);
@@ -538,28 +822,75 @@ async function init() {
       takumiSrcFor: (i) => d.takumi[String(i)],
     });
 
-    if (d.hasAudio) { audio = new Audio("/api/mix.wav"); audio.preload = "auto"; }
+    // Timeline data from the normalized composition.
+    CAPS = []; GFX = [];
+    norm.scenes.forEach((s, si) => {
+      for (const el of s.elements) {
+        const gStart = s.startTime + el.startAt;
+        if (el.type === "text" && el.captionWords && el.captionWords.length) {
+          for (const w of el.captionWords) {
+            CAPS.push({ start: gStart + w.at, end: gStart + w.at + w.duration, label: w.word });
+          }
+        } else if (el.type === "text") {
+          const gEnd = gStart + (el.duration !== undefined ? el.duration : Math.max(0.2, s.duration - el.startAt));
+          GFX.push({ start: gStart, end: gEnd, label: String(el.content || "").split("\\n")[0].slice(0, 48) });
+        }
+      }
+      const imgEl = s.elements.find((e) => e.type === "image");
+      const bgImg = s.background && s.background.type === "image" ? s.background.src : null;
+      if (SCENES[si]) SCENES[si].thumb = (imgEl && imgEl.src) || bgImg || null;
+    });
 
+    if (d.hasAudio) {
+      audio = new Audio("/api/mix.wav");
+      audio.preload = "auto";
+      loadPeaks().then(() => drawWave());
+    }
+
+    c.width = W; c.height = H;
     hint.style.display = "none";
     c.style.display = "block";
-    $("transport").style.display = "flex";
-    dur.textContent = fmt(DURATION);
+    fitpill.style.display = "inline-flex";
+    applyCanvasSize();
+    dur.textContent = "/ " + fmtTC(DURATION);
+    topmeta.textContent = W + "\\u00d7" + H + " \\u00b7 " + FPS + " fps";
+    meta.innerHTML = "<b>" + W + "\\u00d7" + H + "</b> \\u00b7 " + FPS + " fps<br><b>" + fmtSec(DURATION) + "</b> \\u00b7 engine frames";
+    $("sceneCount").textContent = SCENES.length + "";
 
-    scenesEl.innerHTML = "";
-    if (d.scenes && d.scenes.length) {
-      for (const s of d.scenes) {
-        const m = document.createElement("div");
-        m.className = "scene";
-        m.style.left = (s.start / DURATION) * 100 + "%";
-        m.style.width = (s.duration / DURATION) * 100 + "%";
-        m.title = s.id + " — " + s.duration.toFixed(2) + "s";
-        scenesEl.appendChild(m);
-      }
-    }
+    // Scene rail with thumbnails + search filter.
+    railScenes.innerHTML = "";
+    sceneRows = SCENES.map((s) => {
+      const b = document.createElement("button");
+      b.className = "scenerow";
+      const thumb = document.createElement("span");
+      thumb.className = "thumb";
+      if (s.thumb) thumb.style.backgroundImage = "url(" + s.thumb + ")";
+      const nm = document.createElement("span");
+      nm.className = "nm";
+      nm.textContent = s.id;
+      const du = document.createElement("span");
+      du.className = "du";
+      du.textContent = s.duration.toFixed(1) + "s";
+      b.appendChild(thumb); b.appendChild(nm); b.appendChild(du);
+      b.addEventListener("click", () => { setPlaying(false); seek(s.start); });
+      railScenes.appendChild(b);
+      return b;
+    });
+    $("sceneSearch").addEventListener("input", (e) => {
+      const q = e.target.value.toLowerCase();
+      SCENES.forEach((s, i) => {
+        sceneRows[i].style.display = s.id.toLowerCase().includes(q) ? "" : "none";
+      });
+    });
+
+    const fitScale = Math.min(160, Math.max(6, Math.floor(tlscroll.clientWidth / Math.max(1, DURATION))));
+    pxPerSec = fitScale;
+    $("zoom").value = String(fitScale);
+    layoutTimeline();
 
     seek(0);
     const wall = Math.round(performance.now() - t0);
-    setStatus("Live canvas · loaded in <span class='fig'>" + wall + " ms</span> · same draw code as the frame-engine export · scrub or press Play");
+    setStatus("Loaded in <span class='fig'>" + wall + " ms</span> \\u00b7 drawing live in the browser");
   } catch (e) {
     fail("Cannot load the live composition. " + (e && e.message ? e.message : String(e)));
   } finally {

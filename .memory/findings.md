@@ -12,6 +12,36 @@ ticket teaches something that will outlive it, it belongs here.
 
 ---
 
+## 2026-12-08 — the `/live` editor UI: absolute timeline rows collapse; backticks in CSS comments end the shell template
+
+The editor UI (scene rail, multi-track timeline) lived only as a prototype
+(`.kino/ffmpeg-probe/livepage-v3.ts`) served from a long-running tsx process;
+`src/` still had the minimal player. Merged properly into
+`src/pipeline/serve-pages.ts`: editor CSS appended to the shared shell (before
+`</style>`), a `topmeta` span in the header, and the new `livePage` replacing
+the old one as the file tail. Proxy (`/`) and render (`/render`) pages keep
+working off the same shell.
+
+Two bugs in the prototype, both visible in one screenshot:
+
+- `.trackrow { position:absolute }` inside `.tlinner` whose height came only
+  from the ruler: all four rows took overlapping static positions and the
+  timeline collapsed to the ruler's 22 px. Rows must be in-flow
+  (`position:relative`); chips/blocks inside them stay absolute. The playhead
+  then spans the container's real height.
+- A backtick in a CSS comment (`` `/live` ``) terminated the shell's template
+  literal, producing `Cannot find name 'live'` at the comment and nonsense
+  errors at the function head. No backticks anywhere inside the shell
+  template — CSS comments included.
+
+Verified: `tsc --noEmit`, `tsup`, fast tier 495 passed / 58 skipped, and the
+server restarted on the new code — `/live` serves the editor markup,
+`/api/live-comp` returns the normalized composition (scenes derived from
+`norm.scenes`, not the raw markers), and the served module script passes
+`node --check`.
+
+---
+
 ## 2026-12-07 — the segment cache rendered every scene after the first **silent**
 
 `renderSegmented` rebased scene `startTime`s to zero per segment but passed the
