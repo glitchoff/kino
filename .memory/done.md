@@ -3,6 +3,27 @@
 Newest first. Detail lives below each summary; the summaries are what to read if
 you only want the shape of a day.
 
+## 2026-12-07
+
+**The segment cache was silently dropping delayed audio; GPU filters lose end to end; stills are pre-scaled once.**
+
+- `renderSegmented` rebased scene times but not audio `startTime`s, so a
+  narration track at t=2 s landed outside every segment after the first. Cached
+  multi-track renders measured **-91 dBFS** vs **-33 dBFS** one-shot. Fixed with
+  `rebaseAudioTracks` (shift, edge trim, duration-less length, duck pruning,
+  fade drops). New heavy test `test/segment-cache-audio.test.ts` compares
+  one-shot and cached windows and fails (5.7 dB gap) with the fix reverted.
+  Commit `91c37ca`. Fast suite after: **495 passed, 58 skipped**.
+- Pre-scale stills at staging (`30e2cc7`): 3 s scene at 720×1280 **2073 ms vs
+  3048 ms**, graph unchanged, default on.
+- GPU (battery re-checked plugged in): `chromakey_cuda` keys 1080p in 2.1 s vs
+  9.1 s isolated, but end to end at 720×1280 is 3.48 s vs 2.68 s. Wired behind
+  `--scale-cuda`, default off, commit `af42d9b`. `fit: "contain"` excluded from
+  the CUDA branch (no `pad_cuda`; it was stretching). NVENC encode remains the
+  only end-to-end GPU win.
+
+---
+
 ## 2026-12-05
 
 **`startAt` vs `trimStart` — two clocks, now stated plainly and locked by a render test.**

@@ -1,6 +1,6 @@
 # Current state
 
-Last updated: 2026-11-28
+Last updated: 2026-12-07
 
 ## What kino is
 
@@ -39,9 +39,10 @@ frame, and `s.tak()` renders HTML with no browser to install.
 
 ## Health
 
-- `pnpm test` — 398/455 passing, **5 failures**: 1 export (`frames are named from
-  the timestamp`), 4 ytdlp (a Windows/vitest stub problem — see the 2026-11-21
-  findings entry; the tests' *cause* changed this session, not the count)
+- `pnpm test` — 495/553 passing, 58 skipped (the skips are platform/render
+  guards by design). Fast tier runs in ~20 s wall on the 12-core box.
+- `pnpm test:heavy` — includes `segment-cache-audio` (~14 s) and captions
+  (~99 s); run before a release, not per push.
 - `pnpm test:dist` — 9 tests against the built bundle
 - `pnpm typecheck` — clean
 - `pnpm exec tsup` — builds library + CLI
@@ -61,8 +62,8 @@ marked done is closed. Per-session detail: [`changelog-2026-11-20.md`](./changel
 | **023** | Still input lifetime | `trim=end` on the still branch so a panel stops decoding when it leaves the screen. Shipped in `613f948`. |
 | **024** | Preview resolution | `--preview` composites at the preview size instead of downscaling at the end. 36 s bench: 20.4 s at 144p. |
 | **025** | `zoompan` scale | Linear 1–10 scale ramps on opaque full-frame images compile to `zoompan`, ~2× faster, parity verified to 1–2 px. |
-| **026** | GPU `scale_cuda` | Measured: `scale_cuda` ~3× faster in isolation but **slower end to end** (44.5 s vs 39.1 s); `overlay_cuda` slower still. Shipped default-off. |
-| **027** | Incremental render | **Done.** `render(comp, { cache: true })` and `npx kino --cache` segment by scene hash and re-encode only what changed. Transitions are handled: a joined segment renders its predecessor and keeps its own slice, so any 2+ scene composition can be segmented. Was listed as "blocked on transitions"; that is stale — see `src/pipeline/segment-cache.ts`. |
+| **026** | GPU `scale_cuda` | Measured: `scale_cuda` ~3× faster in isolation but **slower end to end** (44.5 s vs 39.1 s); `overlay_cuda` slower still. `chromakey_cuda` same pattern (2.1 s vs 9.1 s isolated, 3.48 s vs 2.68 s plugged in at 720×1280). All behind `--scale-cuda`, default off; only NVENC encoding wins. |
+| **027** | Incremental render | **Done.** `render(comp, { cache: true })` and `npx kino --cache` segment by scene hash and re-encode only what changed. Transitions are handled: a joined segment renders its predecessor and keeps its own slice, so any 2+ scene composition can be segmented. Audio is rebased onto each segment's timeline (`rebaseAudioTracks`, 2026-12-07) — before that, every scene after the first rendered silent. Note the cache key does not version render logic: clear `.kino-cache` after changing render code. |
 | **028** | Merge static layers | One overlay per scene instead of per layer, merging only provably-static groups. Proposed. |
 | **029** | Scratch on fast storage | **Done 2026-11-21.** All eight `tmpdir()` sites now use `scratchDir()`; `Preview.open` adds an `exit` hook so a killed server cannot leave its proxy behind. |
 | **030** | Assets in RAM, batched | Hold staged assets in memory under a byte budget; spill to disk when a scene exceeds it. Proposed. |

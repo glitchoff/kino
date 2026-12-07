@@ -12,6 +12,51 @@ ticket teaches something that will outlive it, it belongs here.
 
 ---
 
+## 2026-12-07 — the segment cache rendered every scene after the first **silent**
+
+`renderSegmented` rebased scene `startTime`s to zero per segment but passed the
+composition's audio tracks through unchanged. A narration track at `startTime:
+2` therefore compiled to `adelay=2000` inside a 2 s segment and fell outside
+the slice; every segment whose base was non-zero produced no audio for it.
+Measured on a 3-scene probe: cached multi-track **-91 dBFS** against one-shot
+**-33 dBFS**. This is also the 2026-11-21 "cached -55 vs one-shot -28 LUFS"
+finding — that was this bug, not a gain problem.
+
+The fix (`rebaseAudioTracks`) shifts each track by the segment's base, trims at
+the segment edge through the source offset, gives a duration-less track the
+slice's remaining length (otherwise `atrim=offset:totalDuration` empties it),
+and prunes duck references to tracks that start after the segment. Fades are
+dropped where a segment cannot reproduce them (a fade-in that already played; a
+duration-less fade-out that is relative to the full composition end).
+
+**The cache key does not version render logic**, so after fixing render code,
+clear `.kino-cache` or old silent segments will be reused.
+
+`test/segment-cache-audio.test.ts` (heavy tier, ~14 s) renders the same
+composition one-shot and cached and compares per-window dBFS; verified it fails
+with the fix reverted (5.7 dB gap at the 2 s window).
+
+---
+
+## 2026-12-07 — pre-scaling stills once at staging is a real win; GPU filters are not
+
+A still that is scaled/keyframed used to be resampled on every looped frame.
+`prescale.ts` now resamples each looped still **once** at staging, at the peak
+size any animation will ask for, so the per-frame path only crops/overlays.
+Measured 3 s scene at 720×1280: **2073 ms vs 3048 ms**. Default on; the graph is
+unchanged.
+
+`chromakey_cuda` is behind the same `scaleCuda` opt-in (default off). In
+isolation it keys 1080p in **2.1 s vs 9.1 s** CPU, but end to end at 720×1280 it
+is **3.48 s vs 2.68 s** — the per-frame upload/download round trip costs more
+than the kernel saves, the same pattern as `overlay_cuda` and GPU captions. The
+CUDA branch also must not serve `fit: "contain"`: there is no `pad_cuda` in the
+bundled ffmpeg, so it stretched instead of letterboxing.
+
+**NVENC encode remains the only GPU path that wins end to end on this card.**
+
+---
+
 ## 2026-11-28 — layer transitions: `T` and `t` are not interchangeable
 
 Layer transitions (slide, wipe, zoom, page flip) emit ffmpeg expressions in two
