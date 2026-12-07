@@ -456,6 +456,36 @@ Also exported: `measureTexts(texts, options)` for many strings at once,
 Use `estimateTextWidth` when you want a rough number with no font file at hand;
 use `measureText` when the number has to match the render.
 
+### `listBundledFonts()`
+
+Display names of the bundled font families available in this build, sorted —
+the names `fontFamily` accepts on a text element (see [Content](./content.md#fonts)).
+
+```typescript
+import { listBundledFonts } from "@glitchoff/kino";
+
+listBundledFonts(); // ["Alfa Slab One", "Anton", "Archivo Black", …]
+```
+
+Only families whose default font file is present in the bundle are listed.
+
+### `resolveBundledFont(name)`
+
+Resolves a bundled family name (`"Bebas Neue"`, case-insensitive) or a bare
+bundled filename (`"Poppins-Bold.ttf"`, for an exact weight or italic) to an
+absolute path. Returns `undefined` when nothing bundled matches — callers
+then treat the value as an ordinary user path. This is the resolution the
+normalizer applies to `fontFamily` (and to a bundled `fontFile`) before
+either engine draws the text.
+
+```typescript
+import { resolveBundledFont } from "@glitchoff/kino";
+
+resolveBundledFont("Poppins");        // …/assets/fonts/Poppins-Regular.ttf
+resolveBundledFont("Poppins-Bold.ttf"); // …/assets/fonts/Poppins-Bold.ttf
+resolveBundledFont("./fonts/mine.ttf"); // undefined — not bundled
+```
+
 ---
 
 ## Captions
@@ -650,13 +680,19 @@ Accepts either a `KinoComposition` object (compiles it to a `.kino` first) or a 
 async function render(
   compositionOrKinoPath: KinoComposition | string,
   options: RenderOptions
-): Promise<{ output: string }>
+): Promise<{ output: string; reused?: number; rendered?: number; passesApplied?: number }>
 ```
+
+`reused`/`rendered` are present only with `cache: true`; `passesApplied` only when `passes` were requested.
 
 ### `RenderOptions`
 - `output: string` — Output video file path (e.g., `./out.mp4`).
+- `engine?: "ffmpeg" | "frames"` — Which renderer composes the picture. Default `"ffmpeg"` (the filtergraph compiler). `"frames"` draws each frame on a canvas (skia-canvas in Node) with ffmpeg only decoding, encoding and muxing, so frames are exact and seekable; it has v1 limits (no video elements, scene transitions, blends, masks, grades or chroma key; remote/`yt:` rejected). See [Rendering](./rendering.md#render-engines).
 - `encoder?: VideoEncoder` — Target video encoder (`"libx264"`, `"h264_nvenc"`, `"hevc_nvenc"`, `"h264_qsv"`, `"h264_amf"`, `"h264_videotoolbox"`, or `"auto"`). Defaults to `"auto"`. With `"auto"`, Kino probes the host's ffmpeg binary and hardware (NVENC → QSV → AMF on Windows, VideoToolbox on macOS, NVENC → QSV → VAAPI on Linux) and picks the first GPU encoder that actually works, falling back to `"libx264"` if none does.
 - `preset?: string` — Encoder speed/quality preset. Presets are validated per encoder: NVENC accepts `p1`–`p7` (defaults to `"p2"` when unset or when given an x264-only name like `"veryfast"`), AMF maps to `"speed"`/`"balanced"`/`"quality"` (default `"speed"`), QSV and `libx264` accept x264-style presets (`"veryfast"`, `"ultrafast"`, `"medium"`, `"slow"`, …; default `"veryfast"`), VideoToolbox ignores it.
+- `crf?: number` — Encoder quality, 0–51 for libx264 where lower is better. Default `20`, which keeps text crisp; hardware encoders map this to their own quality control.
+- `scaleCuda?: boolean` — Resample scaled elements with `scale_cuda` and key chroma-keyed elements with `chromakey_cuda`, each behind a runtime probe of the ffmpeg binary. **Default off**: on graphs with CPU-only filters (`drawtext`, `zoompan`) the per-element GPU round trip measured slower end to end. `KINO_SCALE_CUDA=0` disables both probes.
+- `zoomMode?: "auto" | "scale" | "zoompan"` — Which path scale animations take. Unset/`"auto"` uses `zoompan` only when the total scale delta is at least `0.12` and the fractional `scale` path below that (slow ramps judder under `zoompan`'s integer offsets); `"scale"` never uses `zoompan` (smoothest, slowest), `"zoompan"` prefers it whenever a ramp qualifies. `KINO_ZOOM_MODE=scale|zoompan` overrides this from the environment.
 - `ffmpegPath?: string` — Custom path to `ffmpeg` binary. Defaults to system `ffmpeg`, the bundled drawtext-enabled Linux build, or bundled `ffmpeg-static`. Run `npx kino setup ffmpeg` to install or verify the bundled binary manually.
 - `verbose?: boolean` — Set to `true` to log FFmpeg command and stream output.
 - `kinoPath?: string` — Where `compile()` writes the `.kino` artifact. Defaults to `<output>.kino`.
@@ -664,14 +700,24 @@ async function render(
 - `browserPath?: string` — Custom Chrome/Chromium executable path for `HtmlElement` compilation. If omitted, Puppeteer uses its bundled browser or automatically installs Chrome when needed.
 - `browser?: "chrome" | "obscura" | "auto"` — Which engine rasterises `HtmlElement`s. Defaults to `"chrome"`. `"obscura"` connects to a running [Obscura](https://docs.obscura.sh/) instance; `"auto"` uses Obscura when one is reachable and Chrome otherwise.
 - `browserUrl?: string` — Obscura's CDP endpoint. Defaults to `OBSCURA_URL`, then `http://127.0.0.1:9222`.
+- `takumiRenders?: Map<unknown, string>` — Pre-rendered PNGs for `tak:` markup, keyed by element. `compile()` is synchronous and Takumi is not, so `render()`/`exportComposition()` produce these automatically; direct `compile()` callers pass their own.
 - `gpuText?: boolean | number` — Render caption text through a GPU glyph atlas instead of `drawtext`. `false` (default) keeps every caption on `drawtext`; `true` sends every caption to the GPU; a **number is a cap**, so only a caption track with more lines than that switches. A caption's own `render` option wins over this. Needs the `gpucap` binary — see `gpuTextPath`. Without it, the GPU path falls back to `drawtext` and logs once.
 - `gpuTextThreshold?: number` — Line count at which `render: "auto"` picks the GPU path. Default `20`.
 - `gpuTextPath?: string` — Path to the `gpucap` binary. Defaults to `gpucap` on `PATH`, then the binary shipped in `bin/<platform>-<arch>/`. A path given here that does not exist **throws**, because it is a configuration mistake; every other failure falls back to `drawtext`.
 
 > **The GPU path is not automatically faster.** Measured on a 5:16 chapter at 720×1280 it was 10% *slower* than `drawtext` (238 s against 216 s) — a caption costs 22 ms plus a PNG round-trip, against a filtergraph that runs entirely inside ffmpeg. Time both before switching. See [Content](./content.md#measure-before-you-switch).
-- `preview?: boolean | number` — Fast preview mode. `true` downscales the output to 144p; a number sets the height in pixels (width follows the source aspect). The encoder also switches to `ultrafast` unless `preset` is given. Only the **output stage** changes, so the scene graph a preview shows is identical to a full render.
+- `preview?: boolean | number` — Fast preview mode. `true` means 144p; a number sets the height in pixels (width follows the source aspect). The composition **composites at the preview size**, so per-frame cost scales with the resolution, while the scene graph is otherwise unchanged; fine detail (a 1.5px stroke, a sub-pixel text offset) can round differently. The encoder also switches to `ultrafast` unless `preset` is given.
 - `assetCache?: boolean` — Cache remote assets on disk, keyed by a SHA-256 of the URL, so re-renders skip the download. Defaults to `true`.
 - `assetCacheDir?: string` — Where the asset cache lives. Defaults to `.kino-cache/` in the working directory, falling back to `~/.cache/kino/assets` if that is not writable.
+- `cache?: boolean` — Render as cached scene segments and join them with `-c copy`. **Opt-in**, and ffmpeg-engine only (`engine: "frames"` ignores it). Each segment is keyed by a hash of its scene, so editing one scene re-renders only the segments containing it (a transition couples neighbouring scenes, so at most two). Costs a second pass, so a one-shot render is faster without it; not compatible with `preview`.
+- `cacheDir?: string` — Where cached scene segments live. Default `.kino-cache/` beside the output; the cache never garbage-collects, so delete the directory to reclaim space.
+- `passes?: Pass[]` — Post-render passes applied in order to the finished file (video is stream-copied, so a pass costs seconds; the `speed` pass is the exception and re-encodes). With `cache: true` they run on the joined file, not per segment. See [Rendering](./rendering.md#post-render-passes).
+- `ytdlp?: boolean` — Allow `yt:` sources, fetched with the `yt-dlp` binary on `PATH`. Off by default; kino never installs yt-dlp.
+- `ytdlpCookies?: string` — Netscape cookie jar forwarded to yt-dlp as `--cookies`.
+- `scene?: string` — Render only this scene, by id; its timeline is rebased to zero.
+- `ram?: boolean` — Keep render scratch (staging files, caption PNGs, extracted artifacts) in memory instead of on disk. **Opt-in, default off.** On Windows there is no built-in RAM disk, so `KINO_RAMDISK` must name one or this falls back to disk with a warning.
+- `prescaleStills?: boolean` — Pre-scale still image elements to their drawn size once at staging time instead of resampling the looped source every frame. **Default on**; `false` (or `KINO_PRESCALE_STILLS=0`) disables it, and anything the pre-pass cannot handle (remote/`yt:` sources, videos, `fit: "none"`, failures) falls back to the original source.
+- `prescaledAssets?: Map<unknown, string>` — Pre-scaled still assets, keyed by element index. Set by `render()`/`exportComposition()`; direct `compile()` callers may pass their own. See `prescaleStills`.
 
 ```typescript
 // ~2x faster iteration while authoring

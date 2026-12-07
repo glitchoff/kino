@@ -151,18 +151,31 @@ interface BaseElement {
 {
   type: "text",
   content: string,
-  fontSize?, fontColor?, fontFile?,
+  fontSize?, fontColor?, fontFile?, fontFamily?,
   box?, boxColor?, boxPadding?,
-  maxWidth?, textAlign?, lineHeight?,
+  maxWidth?, widthRatio?, textAlign?, lineHeight?,
   stroke?: { color, width },
   shadow?: { color, x?, y? },
   captionWords?: CaptionWord[],
   highlight?: string,
+  render?: "drawtext" | "gpu" | "auto",
+  fontStyle?, letterSpacing?, uppercase?, underline?,
 }
 ```
 
 Builder options use `color` and `align`, which map to `fontColor` and
 `textAlign`.
+
+`fontFamily` names a bundled family (`"Bebas Neue"` — see
+`listBundledFonts()`); the normalizer resolves it to a bundled `fontFile`, so
+both engines draw the same face, and an explicit `fontFile` wins.
+`widthRatio` is a fraction of the frame width (`0`–`1`) resolved to a pixel
+`maxWidth` by the normalizer — prefer it over `maxWidth` when the same element
+may render at more than one frame size. `render` selects the caption text
+renderer; unset defers to the render options, which default to `drawtext`.
+`fontStyle` (CSS style/weight shorthand such as `"italic"` or `"700"`),
+`letterSpacing` (extra pixels after each character), `uppercase` and
+`underline` are frame-engine only — the ffmpeg engine warns and ignores them.
 
 ### Image
 

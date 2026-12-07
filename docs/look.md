@@ -67,6 +67,10 @@ same numbers in a different order look different, so the order is the contract.
 Called `grade`, not `color`, because `color` already means font colour on text.
 A neutral grade adds no filter at all.
 
+**Frame engine:** an element `grade` warns once and is skipped, and a
+composition-level grade is currently ignored — grades are an ffmpeg-engine
+feature for now. See [Render engines](./rendering.md#frame-engine-v1-limits).
+
 :::preview name="feature-grade-curves" caption="curves — a contrast S-curve on a grey ramp"
 :::
 
@@ -122,6 +126,10 @@ s.image("./photo.jpg", { mask: { src: "./gradient.png" } });  // luma matte
 Masks are applied **after** the element is positioned, so their coordinates are
 frame coordinates: a `linear` mask fades the bottom of the frame wherever the
 element sits.
+
+**Frame engine:** `blend` and `mask` warn once and are skipped — the element
+draws with normal compositing and no matte. See
+[Render engines](./rendering.md#frame-engine-v1-limits).
 
 > **Cost.** A blended or masked element is a subgraph, not a single overlay —
 > it is laid onto a transparent full-frame canvas first, because ffmpeg's
@@ -293,6 +301,11 @@ Two independent things share the name, and they are not interchangeable.
 | --- | --- | --- | --- |
 | **Scene transition** | a scene arriving after another | all eleven | `xfade` between two scene pads |
 | **Layer transition** | any single element | `fade` | an alpha ramp on the element's own layer |
+
+**Frame engine:** scene transitions **throw** — use hard cuts or the ffmpeg
+engine. Layer transitions and `transitionTo` warn once and are skipped: the
+layer simply appears and disappears at the edges of its window. See
+[Render engines](./rendering.md#frame-engine-v1-limits).
 
 ### Scene transitions
 
