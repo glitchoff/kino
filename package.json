@@ -21,7 +21,8 @@
     "docs",
     "assets",
     "scripts",
-    "bin"
+    "bin",
+    "THIRD_PARTY_LICENSES.md"
   ],
   "publishConfig": {
     "access": "public"
