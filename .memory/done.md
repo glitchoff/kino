@@ -34,6 +34,16 @@ you only want the shape of a day.
   resolves in the normalizer to a bundled `fontFile` for both engines;
   `listBundledFonts()` exported. Frame engine registers a bundled family's
   weights as one Skia family, so `fontStyle: "700"` picks the real bold.
+  `THIRD_PARTY_LICENSES.md` added (`546c151`).
+- Live browser preview (`b739b36`): draw core split into
+  `src/pipeline/frame-draw.ts` (no Node imports, injected deps) with a
+  tsup browser entry (`dist/browser/frame-draw.js`). `serve()` gains
+  `/live`: browser draws every frame itself on canvas — master clock,
+  play/pause/scrub, one global mix WAV synced to the clock — for the
+  frame-engine subset; proxy preview at `/` unchanged as fallback.
+  Smoke-verified endpoints live (`/api/live-comp`, `/api/asset`, `/api/font`,
+  `/api/mix.wav`, `/api/frame-draw.js`). Docs overhaul running in a
+  background subagent (slices 1–3 committed).
 
 ---
 
