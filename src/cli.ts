@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { readFileSync, watch } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { render, compile } from "./pipeline/index.js";
 import { renderTakumiElements } from "./pipeline/elements/takumi-elements.js";
-import { parseRenderArgs, RENDER_FLAGS } from "./cli-args.js";
+import { parseRenderArgs, RENDER_FLAGS, previewWatchEnabled, serveChildCommand } from "./cli-args.js";
 import { replaceTtsWithPlaceholders } from "./tts/resolve.js";
 import type { KinoComposition } from "./types/index.js";
 
@@ -187,6 +187,100 @@ async function loadComposition(fullPath: string): Promise<KinoComposition> {
   return value as KinoComposition;
 }
 
+/**
+ * `kino preview` with file watching: run the server in a child (`__serve`)
+ * and restart it whenever a code file beside the composition changes. The
+ * page polls `/api/boot`, so a restart reloads the browser in place with the
+ * new cut (the playhead position survives the reload). A child that dies on
+ * a composition error stays down until the next save — fixing the file and
+ * saving brings the preview back without restarting the CLI.
+ *
+ * Only the composition's own directory is watched (non-recursive), filtered
+ * to code extensions, so generated caches beside it (`.kino-serve/`,
+ * segments, logs) never trigger a restart.
+ */
+async function runPreviewWatching(fullPath: string, port: number, height: number): Promise<void> {
+  const dir = dirname(fullPath);
+  const { command, args: spawnArgs } = serveChildCommand(process.argv[1], process.execPath, [
+    "__serve",
+    fullPath,
+    "--port",
+    String(port),
+    "--height",
+    String(height),
+  ]);
+
+  let child: ChildProcess | null = null;
+  let stopping = false;
+  let restartQueued = false;
+  let debounce: NodeJS.Timeout | undefined;
+
+  const start = () => {
+    child = spawn(command, spawnArgs, { stdio: "inherit" });
+    child.on("exit", (code, signal) => {
+      child = null;
+      if (stopping) return;
+      if (restartQueued) {
+        restartQueued = false;
+        setTimeout(start, 50);
+        return;
+      }
+      if (code === 0) process.exit(0);
+      console.error(
+        `[kino] preview server stopped (code ${code}${signal ? `, signal ${signal}` : ""}). ` +
+          `Fix the error and save — it will restart. Ctrl+C to quit.`
+      );
+    });
+  };
+
+  const restart = () => {
+    if (!child) {
+      start();
+      return;
+    }
+    restartQueued = true;
+    const old = child;
+    old.kill();
+    setTimeout(() => {
+      try {
+        old.kill("SIGKILL");
+      } catch {
+        /* already gone */
+      }
+    }, 2000).unref();
+  };
+
+  start();
+  console.log(`[kino] watching ${dir} — saving a code file restarts the preview (--no-watch to disable)`);
+
+  const watcher = watch(dir, (_event, filename) => {
+    if (!filename || !/\.(ts|mts|cts|js|mjs|cjs)$/.test(filename)) return;
+    clearTimeout(debounce);
+    debounce = setTimeout(() => {
+      console.log(`[kino] ${filename} changed — restarting preview...`);
+      restart();
+    }, 150);
+  });
+  watcher.on("error", () => {
+    /* watched directory vanished; the child server is unaffected */
+  });
+
+  const shutdown = () => {
+    stopping = true;
+    watcher.close();
+    try {
+      child?.kill();
+    } catch {
+      /* already gone */
+    }
+    process.exit(0);
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+
+  await new Promise<void>(() => {});
+}
+
 async function main() {
   const args = process.argv.slice(2);
 
@@ -219,10 +313,10 @@ async function main() {
     process.exit(result.exitCode);
   }
 
-  if (args[0] === "preview" || args[0] === "serve") {
+  if (args[0] === "preview" || args[0] === "serve" || args[0] === "__serve") {
     const file = args.slice(1).find((a) => !a.startsWith("-"));
     if (!file) {
-      console.error("Usage: npx kino preview <composition.ts> [--port <n>] [--height <px>]");
+      console.error("Usage: npx kino preview <composition.ts> [--port <n>] [--height <px>] [--no-watch]");
       process.exit(1);
     }
 
@@ -232,10 +326,16 @@ async function main() {
     const height = heightIdx !== -1 && args[heightIdx + 1] ? Number(args[heightIdx + 1]) || 360 : 360;
 
     const fullPath = resolve(file);
+
+    // The hidden __serve child is what the watcher (re)spawns; user-facing
+    // `preview` goes through the watcher unless --no-watch is passed.
+    if (args[0] !== "__serve" && previewWatchEnabled(args)) {
+      await runPreviewWatching(fullPath, port, height);
+      return;
+    }
+
     const composition = await loadComposition(fullPath);
     const { serve } = await import("./pipeline/serve.js");
-    // Held open until the process is killed; a watcher restarting the process
-    // is how a source change reaches the browser.
     await serve(composition, { port, height });
     return;
   }
@@ -247,7 +347,7 @@ async function main() {
   Usage:
     npx kino <file> [options]
     npx kino render <file> [options]
-    npx kino preview <file> [--port <number>] [--height <px>]
+    npx kino preview <file> [--port <number>] [--height <px>] [--no-watch]
     npx kino docs [topic] [--section <name>]
     npx kino setup [browser|ffmpeg|tts|captions|gpucap]
 
@@ -273,6 +373,7 @@ async function main() {
   }
   console.log(`    -p, --port <number>    Port for the preview server (default: 3333)
     --height <px>          Preview proxy height (default: 360)
+    --no-watch             Don't restart the preview on file changes (default: watch)
 `);
     process.exit(0);
   }

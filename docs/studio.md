@@ -23,34 +23,50 @@ npx kino preview composition.ts
 npx kino preview composition.ts --port 4000 --height 480
 ```
 
-## Two modes, because they answer different questions
+## One player: the live canvas (`/live`)
 
-**Seek** scrubs the timeline. The first press renders the composition once to a
-small all-keyframe proxy, then decodes that whole proxy into memory as raw
-frames. A seek after that is an array lookup: measured **4.75 ms per frame over
-HTTP** (211 fps) on a real 21.5 s composition, against 623 ms when each frame
-spawned ffmpeg. That 623 ms was almost entirely process startup — on this
-machine `ffmpeg -version` alone costs ~640 ms.
+There used to be a second player that sought a small all-keyframe proxy; it is
+gone. `/live` is the preview: the browser draws every frame itself, so scrubbing
+is free and nothing is rendered until you ask for a frame. The **Export** button
+(top right) renders the full-size MP4 through cached segments — a re-export
+after an edit only re-encodes what changed.
 
-Memory is the constraint, so the cache has a budget (`frameCacheMB`, default
-512). A 21.5 s clip at 640×360 is ~568 MB and fits entirely; a longer one keeps
-the first part resident and seeks the proxy for the rest, which is slower (~17 ms)
-rather than broken.
+## Live canvas preview (`/live`)
 
-**Play** renders a real mp4 with audio, joined from cached segments. Re-render
-after an edit and only the segments that changed are encoded again, so the
-second render is much cheaper than the first.
+`/live` skips the proxy entirely: the browser draws every frame itself on a
+canvas, using the same `FrameDraw` code as the frame-engine export (served at
+`/api/frame-draw.js` from `dist/browser/frame-draw.js`). The server resolves
+the composition exactly like `render()` — TTS, isolation, Takumi — normalizes
+it, and rewrites local image and font files to localhost URLs
+(`/api/live-comp`, `/api/asset/:n`, `/api/font/:n`, plus `/api/font/default`
+for the bundled Inter). Scrubbing is free because a frame is a pure function
+of time.
 
-The first interaction in either mode is a full render at proxy size. There is no
-way around that: nothing can show you a frame it has not drawn yet. For a real
-266 s composition that build is ~580 s at 144p; everything after it is realtime.
+Audio is one global mix WAV (`/api/mix.wav`), rendered once through the usual
+mix graph and kept in sync with the clock: seeking sets its position.
+
+Because the drawing code is the frame engine's, its
+[limits](./rendering.md#frame-engine-v1-limits) apply — video elements and
+scene transitions are outside the subset and error in the page, with no
+fallback player behind them. Render those with `render()` instead.
+
+There is no proxy build to wait for: the browser draws the frame you ask
+for, when you ask for it.
 
 ## HMR
 
 `serve()` writes a boot id on start, and the page polls it. When the id changes
-the page reloads. Under a watcher that restarts the process — `tsx watch`,
-`node --watch`, `nodemon` — that means a source change reaches the browser
-without a manual refresh.
+the page reloads. `npx kino preview <file>` watches the composition's folder
+itself (code files only; `--no-watch` disables): saving restarts the server
+child, the new boot id reloads the page in place — playhead position included —
+and the audio mix re-keys by content hash so a stale mix is never served
+against a new cut. Under `serve()` called from your own script, an external
+watcher (`tsx watch`, `node --watch`, `nodemon`) does the same job.
+
+On `/live`, narration lines whose TTS audio is not in the cache yet do not
+block the preview: their caption chips show as dashed **TTS not rendered**
+placeholders, and clicking one synthesizes just that line (Piper by default, or
+the line's own command engine) and reloads the preview with its audio.
 
 The composition is rebuilt when the process restarts, so what you see is always
 what the file says.
@@ -63,23 +79,17 @@ reverse proxy or when you drive the page yourself.
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `port` | `3333` | First port tried; the next 20 are used if it is taken |
-| `height` | `360` | Height of the seek proxy |
-| `frameCacheMB` | `512` | RAM budget for decoded frames; `0` disables the cache |
-| `dir` | `.kino-serve` | Where the proxy and segment cache live |
+| `height` | `360` | Height for `POST /api/render` without `?full=1` (the Export button always renders full size) |
+| `dir` | `.kino-serve` | Where the segment cache and live mix live |
 | `reload` | `true` | Poll for a restart and reload the page |
-| `encoder`, `crf`, `preset` | — | Passed through to the render |
-
-Sizing the cache: one frame is `width × height × 4` bytes. At `height: 360` a
-16:9 proxy is 640×360, so a frame is 921 KB and 512 MB holds ~568 frames —
-about 19 s at 30 fps. Raise it if the clip is short and you want the whole thing
-resident; a 21.5 s clip needs ~640 MB.
+| `encoder`, `crf`, `preset`, `engine` | — | Passed through to the Export render. `engine` does not change the preview: `/live` always uses the frame-draw code |
 
 `serve()` resolves to a handle:
 
 ```ts
 const handle = await serve(video, { port: 3333 });
 console.log(handle.url);   // http://localhost:3333
-await handle.close();      // stops the server, frees the proxy
+await handle.close();      // stops the server
 ```
 
 ## What it is not

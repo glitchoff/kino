@@ -12,6 +12,38 @@ ticket teaches something that will outlive it, it belongs here.
 
 ---
 
+## 2026-12-08 — `kino preview` watches files itself; unrendered TTS is click-to-render in `/live`
+
+`kino preview <file>` now runs the server as a hidden `__serve` child and
+restarts it when a code file beside the composition changes (debounced,
+extension-filtered, so `.kino-serve/` caches and logs never trigger it).
+Restart = new boot id = the page's poll reloads it in place; the playhead is
+preserved via `sessionStorage`. `--no-watch` opts out. A child that dies on a
+composition error stays down until the next save.
+
+Two sync bugs this exposed:
+
+- **Stale mix:** `/api/mix.wav` was cached by fixed filename in a directory
+  that survives restarts, so after an edit the old cut's audio played against
+  the new picture. The filename is now keyed by a hash of the resolved audio
+  tracks.
+- **Cold TTS blocked the preview:** `ensureLive` resolved every `tts()` line
+  before serving. It now resolves with `skipUnrendered`, so cold lines become
+  `tts-pending.wav` placeholders; their caption chips render dashed amber
+  ("TTS not rendered") and clicking one POSTs `/api/tts-render`, which
+  synthesizes that single line through its own spec (Piper by default;
+  command engines by their command cache key) and drops the live cache so
+  the mix re-keys. Pending detection follows the code as written: `say()`
+  stores specs (a `Voice` stores its spec), collected audio-first then
+  narration, zipped against placeholder tracks in normalized order.
+
+Limit that remains: a composition that `await voice()`s at import (the usual
+generated pattern) still blocks on synthesis before any server starts when
+the cache is cold — placeholders cover lazily resolved lines (`tts()` tracks,
+`say("text")`, a Voice cache cleared after import), not import-time awaits.
+
+---
+
 ## 2026-12-08 — `renderAudioWav` doubled its input indices; `/live` served no audio at all
 
 **Claim:** `renderAudioWav` (`src/pipeline/render-frames.ts`) passed

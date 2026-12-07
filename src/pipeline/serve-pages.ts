@@ -1,9 +1,8 @@
 ﻿/**
  * Shared page chrome.
  *
- * The two pages differ only in their body and script: the preview plays a proxy,
- * the render page produces the final file. Everything else â€” the palette, the
- * type, the timecode â€” is the same so the two read as one tool.
+ * One page now: the live editor. The palette, the type and the timecode
+ * below are the chrome around it.
  */
 function shell(opts: { title: string; nav: string; body: string; script: string; reload: boolean; module?: boolean }): string {
   return `<!doctype html>
@@ -138,6 +137,7 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
     color:#f2eefc; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   .chip-cap { background:#6a5bc0; }
   .chip-gfx { background:#b45a7d; }
+  .chip-pending { background:transparent; border:1px dashed var(--amber); color:var(--amber); cursor:pointer; }
   .vidblock { position:absolute; top:2px; height:40px; border-radius:6px; border-right:1px solid var(--ink-000);
     background-color:#2b4a73; background-size:cover; background-position:center; overflow:hidden; }
   .vidblock span { position:absolute; left:6px; bottom:4px; font-size:10px; color:#dbe7f5;
@@ -199,250 +199,6 @@ async function pollBoot() {  try {
   setTimeout(pollBoot, 1000);
 }
 pollBoot();`;
-}
-
-/**
- * The preview page: a player.
- *
- * It plays the proxy, which is a real all-keyframe mp4. Playback is smooth
- * because the browser is decoding a video file, and seeking is instant because
- * every frame is a keyframe. Nothing is re-rendered while you watch.
- */
-export function previewPage(reload: boolean): string {
-  return shell({
-    title: "Kino preview",
-    nav: `<a href="/" class="on">Preview</a><a href="/live">Live</a><a href="/render">Render</a>`,
-    body: `
-  <div class="stage">
-    <span class="hint" id="hint">Building the preview proxy.</span>
-    <canvas id="c"></canvas>
-  </div>
-  <div class="transport" id="transport">
-    <button class="act" id="play" title="Play / pause (space)">Play</button>
-    <span class="tc" id="tc">00:00.00</span>
-    <div class="track" id="track">
-      <div class="scenes" id="scenes"></div>
-      <div class="playhead" id="head"></div>
-    </div>
-    <span class="tc dim" id="dur">00:00.00</span>
-  </div>`,
-    script: `
-const c = $("c"), hint = $("hint"), track = $("track"), head = $("head");
-const playBtn = $("play"), tc = $("tc"), dur = $("dur"), scenes = $("scenes");
-const ctx = c.getContext("2d", { alpha: false });
-
-let W = 0, H = 0, DURATION = 0, FPS = 30;
-let playing = false, raf = 0, at = 0, lastTick = 0;
-let inFlight = false, queued = null;
-
-function fail(msg) {
-  hint.style.display = "block";
-  hint.textContent = msg;
-  setStatus(msg, true);
-}
-
-const fmt = (s) => {
-  const m = Math.floor(s / 60), r = s - m * 60;
-  return String(m).padStart(2, "0") + ":" + r.toFixed(2).padStart(5, "0");
-};
-
-/**
- * Draw the frame at \`t\`.
- *
- * Frames come back as raw rgb24 and are painted with putImageData — a memcpy,
- * no decode. Requests are coalesced: while one is in flight the newest target
- * is remembered, so a fast drag never queues a backlog of stale frames.
- */
-async function drawFrame(t) {
-  if (inFlight) { queued = t; return; }
-  inFlight = true;
-  try {
-    const r = await fetch("/api/frame?raw=1&t=" + t.toFixed(4), { cache: "no-store" });
-    if (!r.ok) {
-      const d = await r.json().catch(() => ({}));
-      if (d.error) setStatus(d.error, true);
-      return;
-    }
-    const buf = new Uint8Array(await r.arrayBuffer());
-    if (!W) {
-      W = Number(r.headers.get("X-Frame-Width"));
-      H = Number(r.headers.get("X-Frame-Height"));
-      c.width = W; c.height = H;
-      c.style.aspectRatio = W + " / " + H;
-    }
-    // Already rgba and already the right length — wrap it, no conversion.
-    ctx.putImageData(new ImageData(new Uint8ClampedArray(buf.buffer, buf.byteOffset, W * H * 4), W, H), 0, 0);
-  } catch (e) {
-    // transient — a drag can outrun the server, which is expected
-  } finally {
-    inFlight = false;
-    if (queued !== null) {
-      const q = queued; queued = null;
-      drawFrame(q);
-    }
-  }
-}
-
-function seek(t) {
-  at = Math.max(0, Math.min(DURATION, t));
-  head.style.left = (at / DURATION) * 100 + "%";
-  tc.textContent = fmt(at);
-  drawFrame(at);
-}
-
-function tick(now) {
-  if (!playing) return;
-  const dt = lastTick ? (now - lastTick) / 1000 : 0;
-  lastTick = now;
-  seek(at + dt);
-  if (at >= DURATION) { setPlaying(false); return; }
-  raf = requestAnimationFrame(tick);
-}
-
-function setPlaying(on) {
-  playing = on;
-  playBtn.textContent = on ? "Pause" : "Play";
-  lastTick = 0;
-  if (on) raf = requestAnimationFrame(tick);
-  else cancelAnimationFrame(raf);
-}
-
-playBtn.addEventListener("click", () => {
-  if (!DURATION) return;
-  if (at >= DURATION) at = 0;
-  setPlaying(!playing);
-});
-
-addEventListener("keydown", (e) => {
-  if (e.code === "Space") { e.preventDefault(); playBtn.click(); }
-  if (e.code === "ArrowLeft") { setPlaying(false); seek(at - 1 / FPS); }
-  if (e.code === "ArrowRight") { setPlaying(false); seek(at + 1 / FPS); }
-});
-
-// Drag anywhere on the track to scrub. Pointer capture keeps the drag alive
-// when the cursor leaves the track, which is what makes a scrub feel continuous.
-let dragging = false;
-function scrubTo(e) {
-  const r = track.getBoundingClientRect();
-  seek(((e.clientX - r.left) / r.width) * DURATION);
-}
-track.addEventListener("pointerdown", (e) => {
-  if (!DURATION) return;
-  dragging = true;
-  setPlaying(false);
-  track.setPointerCapture(e.pointerId);
-  scrubTo(e);
-});
-track.addEventListener("pointermove", (e) => { if (dragging) scrubTo(e); });
-track.addEventListener("pointerup", (e) => {
-  dragging = false;
-  try { track.releasePointerCapture(e.pointerId); } catch {}
-});
-
-async function build() {
-  busy = true;
-  hint.textContent = "Building the preview proxy…";
-  setStatus('<span class="live">Building proxy</span>');
-  const t0 = performance.now();
-  try {
-    const res = await fetch("/api/proxy", { method: "POST" });
-    const d = await res.json();
-    if (!d.success) return fail(d.error || "proxy build failed");
-
-    DURATION = d.duration;
-    FPS = d.fps;
-    W = d.size.width; H = d.size.height;
-    c.width = W; c.height = H;
-    c.style.aspectRatio = W + " / " + H;
-
-    hint.style.display = "none";
-    c.style.display = "block";
-    $("transport").style.display = "flex";
-    dur.textContent = fmt(DURATION);
-
-    // Scene markers, so the timeline shows structure instead of one bar.
-    scenes.innerHTML = "";
-    if (d.scenes && d.scenes.length) {
-      for (const s of d.scenes) {
-        const m = document.createElement("div");
-        m.className = "scene";
-        m.style.left = (s.start / DURATION) * 100 + "%";
-        m.style.width = (s.duration / DURATION) * 100 + "%";
-        m.title = s.id + " — " + s.duration.toFixed(2) + "s";
-        scenes.appendChild(m);
-      }
-    }
-
-    seek(0);
-
-    const wall = Math.round(performance.now() - t0);
-    setStatus("Proxy built in <span class='fig'>" + wall + " ms</span>" +
-      (d.cacheMs ? " &nbsp;·&nbsp; cached in <span class='fig'>" + d.cacheMs + " ms</span>" : "") +
-      (d.cache ? " &nbsp;·&nbsp; <span class='fig'>" + d.cache.frames + "</span> frames, <span class='fig'>" + (d.cache.bytes / 1048576).toFixed(0) + " MB</span>" : "") +
-      " &nbsp;·&nbsp; scrub with the timeline or \u2190 \u2192");
-  } catch (e) {
-    fail("Cannot reach the preview server. Is it still running?");
-  } finally {
-    busy = false;
-    if (pending) location.reload();
-  }
-}
-
-build();`,
-    reload,
-  });
-}
-
-/**
- * The render page: produces the final file.
- *
- * Deliberately separate from the preview. This is the deliverable at full
- * quality, not a proxy, and it is slow on purpose â€” it is the export.
- */
-export function renderPage(reload: boolean): string {
-  return shell({
-    title: "Kino render",
-    nav: `<a href="/">Preview</a><a href="/render" class="on">Render</a>`,
-    body: `
-  <div class="stage">
-    <span class="hint" id="hint">Press Render to produce the final video.</span>
-    <video id="v" controls playsinline></video>
-  </div>`,
-    script: `
-const v = $("v"), hint = $("hint");
-
-const btn = document.createElement("button");
-btn.className = "act primary";
-btn.textContent = "Render";
-btn.style.marginLeft = "auto";
-btn.addEventListener("click", async () => {
-  btn.disabled = true;
-  busy = true;
-  setStatus('<span class="live">Rendering</span>');
-  const t0 = performance.now();
-  try {
-    const d = await (await fetch("/api/render", { method: "POST" })).json();
-    if (!d.success) return setStatus(d.error, true);
-
-    hint.style.display = "none";
-    v.style.display = "block";
-    v.src = d.url;
-
-    const wall = Math.round(performance.now() - t0);
-    setStatus("Rendered in <span class='fig'>" + wall + " ms</span>" +
-      " &nbsp;Â·&nbsp; reused <span class='fig'>" + d.reused + "</span>" +
-      " &nbsp;Â·&nbsp; rendered <span class='fig'>" + d.rendered + "</span>");
-  } catch (e) {
-    setStatus(String(e), true);
-  } finally {
-    btn.disabled = false;
-    busy = false;
-    if (pending) location.reload();
-  }
-});
-document.querySelector("header").appendChild(btn);`,
-    reload,
-  });
 }
 
 /**
@@ -532,7 +288,7 @@ let drawer = null, audio = null, peaks = null;
 let playing = false, looping = false, raf = 0, at = 0, lastTick = 0;
 let drawing = false, queuedDraw = false, failed = false;
 let drawMs = 0, lastStatus = 0;
-let SCENES = [], sceneRows = [], CAPS = [], GFX = [], zoomMode = 0, pxPerSec = 24;
+let SCENES = [], sceneRows = [], CAPS = [], GFX = [], PENDING = [], zoomMode = 0, pxPerSec = 24;
 const ZOOM_LABELS = ["Fit", "100%", "200%"];
 
 function fail(msg) {
@@ -695,6 +451,30 @@ tlinner.addEventListener("pointerup", (e) => {
   try { tlinner.releasePointerCapture(e.pointerId); } catch {}
 });
 
+async function renderPending(pend, el) {
+  if (el.dataset.busy) return;
+  el.dataset.busy = "1";
+  el.textContent = "rendering…";
+  setStatus('<span class="live">Rendering TTS line</span>');
+  try {
+    const d = await (await fetch("/api/tts-render", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: pend.key }),
+    })).json();
+    if (!d.success) {
+      el.textContent = "TTS failed";
+      setStatus(d.error || "TTS render failed", true);
+      return;
+    }
+    setStatus("TTS line rendered — reloading preview");
+    setTimeout(() => location.reload(), 350);
+  } catch (e) {
+    el.textContent = "TTS failed";
+    setStatus(String(e), true);
+  }
+}
+
 function layoutTimeline() {
   const innerW = Math.max(320, Math.ceil(DURATION * pxPerSec));
   tlinner.style.width = innerW + "px";
@@ -722,6 +502,17 @@ function layoutTimeline() {
     d.style.width = Math.max(18, (w.end - w.start) * pxPerSec) + "px";
     d.textContent = w.label;
     d.title = w.label;
+    const pend = PENDING.find((p) => w.start >= p.start && w.start < p.end);
+    if (pend) {
+      d.classList.add("chip-pending");
+      d.textContent = "TTS not rendered";
+      d.title = "TTS not rendered — click to render this line";
+      d.addEventListener("pointerdown", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        renderPending(pend, d);
+      });
+    }
     rowCap.appendChild(d);
   }
   for (const g of GFX) {
@@ -827,6 +618,7 @@ async function init() {
       takumiSrcFor: (i) => d.takumi[String(i)],
     });
 
+    PENDING = d.pendingTts || [];
     // Timeline data from the normalized composition.
     CAPS = []; GFX = [];
     norm.scenes.forEach((s, si) => {
@@ -894,6 +686,11 @@ async function init() {
     layoutTimeline();
 
     seek(0);
+    // HMR reloads land back where you were scrubbing, not at zero.
+    try {
+      const savedAt = Number(sessionStorage.getItem("kino-live-at"));
+      if (savedAt > 0 && savedAt < DURATION) seek(savedAt);
+    } catch {}
     const wall = Math.round(performance.now() - t0);
     setStatus("Loaded in <span class='fig'>" + wall + " ms</span> \\u00b7 drawing live in the browser");
   } catch (e) {
@@ -955,6 +752,11 @@ exportBtn.addEventListener("click", async () => {
     exportBar.style.display = "none";
     setStatus(String(e), true);
   }
+});
+
+// Keep the playhead across HMR reloads: save on unload, restore after init.
+addEventListener("beforeunload", () => {
+  try { sessionStorage.setItem("kino-live-at", String(at)); } catch {}
 });
 
 init();`,

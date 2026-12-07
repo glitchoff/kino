@@ -99,6 +99,31 @@ export function parseRenderArgs(argv: string[]): ParsedArgs {
   return { input, options, dryRun, help };
 }
 
+/**
+ * Whether `kino preview` should restart its server when code files change.
+ * Default on (preview only loads code files); `--no-watch` opts out.
+ * `--watch` is accepted for symmetry and scripts that pass it explicitly.
+ */
+export function previewWatchEnabled(args: string[]): boolean {
+  return !args.includes("--no-watch");
+}
+
+/**
+ * How to spawn the hidden `__serve` child from the preview watcher.
+ * The published CLI entry is plain JS; under `tsx` in a checkout the entry
+ * is TypeScript and needs the tsx loader imported into the child.
+ */
+export function serveChildCommand(
+  entry: string,
+  nodePath: string,
+  rest: string[]
+): { command: string; args: string[] } {
+  if (/\.(ts|mts|cts)$/.test(entry)) {
+    return { command: nodePath, args: ["--import", "tsx", entry, ...rest] };
+  }
+  return { command: nodePath, args: [entry, ...rest] };
+}
+
 /** The flags accepted by `parseRenderArgs`, for help text. */
 export const RENDER_FLAGS: ReadonlyArray<readonly [string, string]> = [
   ["-o, --output <path>", "Output video file path (default: ./out.mp4)"],

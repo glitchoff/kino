@@ -1,6 +1,17 @@
 import type { KinoComposition } from "../types/composition.js";
 import type { AudioTrack } from "../types/audio.js";
-import { isTtsSpec, synthesizeToWav, type TtsSpec } from "./piper.js";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import {
+  defaultTtsCacheDir,
+  isTtsSpec,
+  isVoice,
+  resolveVoice,
+  synthesizeToWav,
+  ttsCacheKey,
+  type TtsSpec,
+} from "./piper.js";
+import { commandCacheKey, type CommandEngineOptions } from "./command.js";
 
 /** Synthesises one spec, memoised so repeated lines are only spoken once. */
 async function synthesizeAll(specs: TtsSpec[]): Promise<Map<TtsSpec, string>> {
@@ -21,28 +32,78 @@ async function synthesizeAll(specs: TtsSpec[]): Promise<Map<TtsSpec, string>> {
  * awaits this and then hands compile a composition that contains only real
  * files. Scene structure and timings are untouched.
  */
-export async function resolveTtsTracks(comp: KinoComposition): Promise<KinoComposition> {
+/** Every `tts()` spec in a composition: audio tracks first, then scene narration. */
+export function collectTtsSpecs(comp: KinoComposition): TtsSpec[] {
   const audio = comp.audio;
   const tracks: AudioTrack[] = audio ? (Array.isArray(audio) ? audio : [audio]) : [];
-
   const specs: TtsSpec[] = [];
   for (const track of tracks) {
     const src: unknown = (track as { src?: unknown }).src;
     if (isTtsSpec(src)) specs.push(src);
+    else if (isVoice(src)) specs.push(src.spec);
   }
   for (const scene of comp.scenes) {
     const narration = (scene as { narration?: unknown[] }).narration;
     if (Array.isArray(narration)) {
-      for (const spec of narration) if (isTtsSpec(spec)) specs.push(spec);
+      for (const entry of narration) {
+        if (isTtsSpec(entry)) specs.push(entry);
+        else if (isVoice(entry)) specs.push(entry.spec);
+      }
     }
   }
+  return specs;
+}
 
+/** The cache key a spec synthesises to, for either engine. */
+export function ttsSpecCacheKey(spec: TtsSpec): string {
+  const o = spec.options;
+  const rate = o.rate ?? 1;
+  if (o.engine === "command") {
+    return commandCacheKey(spec.text, o as CommandEngineOptions, rate);
+  }
+  return ttsCacheKey(spec.text, resolveVoice(o.voice), rate);
+}
+
+/**
+ * True when this spec's WAV is already in the cache — synthesis would be a
+ * file read, not a subprocess. Specs that opt out of caching report false:
+ * there is no stable file to point at.
+ */
+export function ttsSpecRendered(spec: TtsSpec): boolean {
+  const o = spec.options;
+  if (o.cache === false || o.cacheDir === false) return false;
+  try {
+    const dir = typeof o.cacheDir === "string" ? o.cacheDir : defaultTtsCacheDir();
+    return existsSync(join(dir, `${ttsSpecCacheKey(spec)}.wav`));
+  } catch {
+    return false;
+  }
+}
+
+export async function resolveTtsTracks(
+  comp: KinoComposition,
+  options?: { skipUnrendered?: boolean }
+): Promise<KinoComposition> {
+  const audio = comp.audio;
+  const tracks: AudioTrack[] = audio ? (Array.isArray(audio) ? audio : [audio]) : [];
+
+  const specs = collectTtsSpecs(comp);
   if (!specs.length) return comp;
-  const wavs = await synthesizeAll(specs);
+  // With skipUnrendered, cold specs become the placeholder path instead of
+  // blocking on synthesis — the live preview's click-to-render flow.
+  const toSynthesize = options?.skipUnrendered ? specs.filter(ttsSpecRendered) : specs;
+  const wavs = await synthesizeAll(toSynthesize);
+  const pathFor = (spec: TtsSpec) => wavs.get(spec) ?? "tts-pending.wav";
 
   const resolvedTracks: AudioTrack[] = tracks.map((track) => {
     const src: unknown = (track as { src?: unknown }).src;
-    return isTtsSpec(src) ? { ...track, src: wavs.get(src)! } : track;
+    if (isTtsSpec(src)) return { ...track, src: pathFor(src) };
+    // A `voice()` whose cache was cleared after import: point at the
+    // placeholder so the preview can offer it as click-to-render.
+    if (isVoice(src) && options?.skipUnrendered && !ttsSpecRendered(src.spec)) {
+      return { ...track, src: "tts-pending.wav" };
+    }
+    return track;
   });
 
   const resolvedScenes = comp.scenes.map((scene) => {
@@ -50,7 +111,13 @@ export async function resolveTtsTracks(comp: KinoComposition): Promise<KinoCompo
     if (!Array.isArray(narration)) return scene;
     return {
       ...scene,
-      narration: narration.map((spec) => (isTtsSpec(spec) ? wavs.get(spec)! : spec)),
+      narration: narration.map((entry) => {
+        if (isTtsSpec(entry)) return pathFor(entry);
+        if (isVoice(entry) && options?.skipUnrendered && !ttsSpecRendered(entry.spec)) {
+          return "tts-pending.wav";
+        }
+        return entry;
+      }),
     };
   });
 

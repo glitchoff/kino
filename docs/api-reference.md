@@ -19,7 +19,7 @@ produce the same data shape.
 | [Builder](#builder) | `composition()`, scenes, element factories, animation |
 | [Rendering](#rendering) | `render()`, `compile()`, `exportComposition()`, `RenderOptions` |
 | [Checking a composition](#checking-a-composition) | `inspect()`, `measureText()` — no render |
-| [Live preview](#live-preview) | `Preview.open()` — scrubbing at ~30 ms/frame |
+| [Live preview](#live-preview) | `Preview.open()`, `serve()` — proxy scrubbing and the `/live` canvas player |
 | [Captions](#captions) | `captions()`, `captionElements()`, `captionImages()`, `toSrt()` |
 | [Audio tracks](#audio-tracks) | Tracks, ducking, narration |
 | [Artifacts](#the-kino-artifact-format) | The `.kino` zip format |
@@ -354,6 +354,9 @@ preview.close();
 | `height` | `number` | Proxy height in pixels. Default 360 |
 | `format` | `"png" \| "jpg"` | Default `png` |
 | `ffmpegPath` | `string` | Override the binary |
+| `frameCacheMB` | `number` | RAM budget (MB) for the decoded-frame cache, so a resident seek is an array lookup; a clip larger than the budget keeps its first part resident and seeks the proxy for the rest. Default 512; `0` disables the cache |
+| `scratchDir` | `string` | Where scratch (proxy, extracted assets) may live. Defaults to `.kino/` in the cwd |
+| `live` | `boolean` | **Experimental.** Composite frames live with ffmpeg instead of building a proxy. Default `false` — the proxy path is the recommended one. Not the `serve()` `/live` page |
 
 **Cost.** Measured on a 10-second 640×360 composition: opening a session is
 ~570 ms (compile plus proxy render), then each frame is ~30 ms. `exportComposition({ frames })`
@@ -365,6 +368,39 @@ timing, not colour. Render with `render()` when it looks right.
 
 `previewFrames(comp, timestamps, options)` is the one-shot form: open, sample,
 close.
+
+### `serve(composition, options?)`
+
+Serves a composition for browser preview and resolves to a handle
+(`{ port, url, close() }`) once listening. One player: `/live` draws frames in
+the browser with the frame-engine draw code — no proxy build — with audio as
+one global mix WAV synced to the clock; `/` redirects there. Unrendered TTS
+lines appear as click-to-render placeholders in the timeline instead of
+blocking the preview. The
+[frame-engine limits](./rendering.md#frame-engine-v1-limits) apply at `/live`;
+compositions outside that subset error in the page (render them with
+`render()`). See [Live preview](./studio.md).
+
+```typescript
+import { serve } from "@glitchoff/kino";
+
+const handle = await serve(comp, { port: 3333 });
+console.log(handle.url);   // http://localhost:3333
+await handle.close();      // stops the server
+```
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `port` | `number` | First port tried; the next 20 are tried if it is taken. Default 3333 |
+| `height` | `number` | Height for `POST /api/render` without `?full=1`, in pixels. Default 360 |
+| `reload` | `boolean` | Poll the boot id and reload the page when the server restarts (HMR under a watcher). Default `true` |
+| `dir` | `string` | Directory for the segment cache and live mix. Default `.kino-serve` beside the cwd |
+
+`ServeOptions` extends `RenderOptions` without `output`, `cache` and
+`cacheDir` — serve chooses those itself. Picture-affecting options
+(`encoder`, `crf`, `preset`, `engine`, …) pass through to the Export render;
+`engine` does not change the preview — `/live` always uses the frame-draw
+code.
 
 ---
 

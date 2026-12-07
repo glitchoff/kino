@@ -1,19 +1,25 @@
 ﻿import { Hono } from "hono";
 import { serve as honoServe } from "@hono/node-server";
 import { createReadStream, existsSync, mkdirSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Preview } from "./preview.js";
 import { render } from "./render.js";
-import { previewPage, renderPage, livePage } from "./serve-pages.js";
-import { buildAudioLevels } from "./audio-levels.js";
+import { livePage } from "./serve-pages.js";
 import { renderTakumiElements } from "./elements/takumi-elements.js";
 import { renderAudioWav } from "./render-frames.js";
 import { defaultFontPath } from "./compile.js";
 import { getFFmpegBinaryPath } from "../encoder/probe.js";
 import { normalizeComposition } from "../normalize/composition.js";
-import { resolveTtsTracks, compositionHasTts } from "../tts/resolve.js";
+import {
+  resolveTtsTracks,
+  compositionHasTts,
+  collectTtsSpecs,
+  ttsSpecCacheKey,
+  ttsSpecRendered,
+} from "../tts/resolve.js";
+import { synthesizeToWav } from "../tts/piper.js";
 import { resolveIsolateTracks, compositionHasIsolate } from "./resolve-isolate.js";
 import type { KinoComposition } from "../types/index.js";
 import type { RenderOptions } from "../types/render.js";
@@ -21,24 +27,20 @@ import type { RenderOptions } from "../types/render.js";
 /**
  * A live preview server for a composition.
  *
- * Two things a browser needs from an editor, and they are different:
- *
- * - **Seek.** Scrub the timeline and see the frame under the cursor. This works
- *   by rendering the composition once to a small all-keyframe proxy, then
- *   seeking it â€” ~23 ms per frame, flat, regardless of timestamp. The first
- *   build is a full render at proxy size; after that scrubbing is instant.
- * - **Play.** A real mp4 with audio, joined from cached segments, so a re-render
- *   after an edit only re-encodes what changed.
+ * One player: `/live`, where the browser draws every frame itself with the
+ * frame-engine draw code — no proxy build — and audio plays as one global
+ * mix WAV synced to the clock. The Export button there renders the
+ * full-size MP4 through cached segments (`/api/render?full=1`, served back
+ * at `/api/video`).
  *
  * ## HMR
  *
- * Pass `reload: true` and the page reloads itself when the server restarts.
- * Under `tsx watch` (or any watcher that restarts the process) that means a
- * source change reaches the browser without a manual refresh: the page polls a
- * boot id, and a new id triggers `location.reload()`.
+ * Pass `reload: true` (default) and the page reloads itself when the server
+ * restarts: it polls a boot id, and a new id triggers `location.reload()`.
+ * `kino preview` restarts the server itself on file changes; under
+ * `serve()` called from your own script, a watcher (`tsx watch`,`node --watch`, `nodemon`) picking up edits is what restarts it.
  *
- * The composition itself is not re-read here â€” the caller owns that. A watcher
- * restarting the process is what picks up a code change.
+ * The composition itself is not re-read here — the caller owns that.
  *
  * ```ts
  * import { serve } from "@glitchoff/kino";
@@ -62,30 +64,11 @@ import type { RenderOptions } from "../types/render.js";
 export interface ServeOptions extends Omit<RenderOptions, "output" | "cache" | "cacheDir"> {
   /** Port to listen on. Default 3333; the next 20 are tried if it is taken. */
   port?: number;
-  /** Height of the seek proxy, in pixels. Default 360. */
+  /** Height for POST /api/render without ?full=1, in pixels. Default 360. */
   height?: number;
-  /**
-   * RAM budget for the decoded frame cache, in megabytes. Default 512.
-   *
-   * Frames are decoded once into memory so a seek is an array lookup instead of
-   * a process spawn. A clip whose raw frames exceed this keeps the first part
-   * resident and seeks the proxy for the rest.
-   */
-  frameCacheMB?: number;
-  /**
-   * Composite frames live instead of building a proxy. **Default false.**
-   *
-   * Kept as an option because the graph work behind it is sound (see
-   * `.memory/findings-live-render.md`), but it is not the recommended path: a
-   * heavy composition composites at ~15 fps and the HTTP path was never made
-   * reliable. The proxy is what works — build once, then 0.5-5 ms per frame.
-   *
-   * Enable it only to experiment, and expect it to be slower than the proxy.
-   */
-  live?: boolean;
   /** Reload the page when the server restarts. Default true. */
   reload?: boolean;
-  /** Directory for the proxy and segment cache. Default `.kino-serve` beside cwd. */
+  /** Directory for the render cache and live mix. Default `.kino-serve` beside cwd. */
   dir?: string;
 }
 
@@ -94,7 +77,7 @@ export interface ServeHandle {
   port: number;
   /** URL to open. */
   url: string;
-  /** Stops the server and frees the proxy. */
+  /** Stops the server. */
   close: () => Promise<void>;
 }
 
@@ -119,7 +102,6 @@ export async function serve(
   const bootId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   app.get("/api/boot", (c) => c.json({ bootId }));
 
-  let session: Preview | undefined;
   let queue: Promise<unknown> = Promise.resolve();
 
   /** Serialises renders: two would fight over the same cache directory. */
@@ -142,136 +124,6 @@ export async function serve(
   })();
 
   /**
-   * Audio peaks for the timeline, built once.
-   *
-   * Audio is buffered differently from video on purpose: a second of it is tens
-   * of KB, so the whole clip's envelope fits in a few KB and there is nothing to
-   * window or evict. It is computed from the composition's resolved tracks (the
-   * proxy itself is video-only), which is also why it has to wait for TTS.
-   */
-  let audioLevels: Awaited<ReturnType<typeof buildAudioLevels>> | undefined;
-  let audioPromise: Promise<void> | undefined;
-
-  function ensureAudio(): Promise<void> {
-    if (audioLevels) return Promise.resolve();
-    if (audioPromise) return audioPromise;
-    audioPromise = (async () => {
-      try {
-        const resolved = compositionHasTts(composition)
-          ? await resolveTtsTracks(composition)
-          : composition;
-        const norm = normalizeComposition(resolved);
-        audioLevels = await buildAudioLevels(
-          getFFmpegBinaryPath(options.ffmpegPath),
-          norm.audio as { src: string; startTime?: number; duration?: number; volume?: number }[],
-          norm.duration
-        );
-      } catch (err) {
-        // A waveform is a nicety; a failure must not break the preview.
-        console.warn(`[kino] audio levels unavailable: ${(err as Error).message}`);
-      }
-    })();
-    return audioPromise;
-  }
-
-  /** Builds the seek proxy. Slow once; flat cost per frame afterwards. */
-  app.post("/api/proxy", async (c) => {
-    const started = Date.now();
-    try {
-      if (!session) {
-        session = await enqueue(() =>
-          Preview.open(composition, {
-            height,
-            format: "jpg",
-            frameCacheMB: options.frameCacheMB,
-            live: options.live,
-          })
-        );
-      }
-      // Decode the proxy into RAM now, so the first scrub is not the first
-      // decode. In live mode there is no proxy or cache, so this is a no-op.
-      const warmStart = Date.now();
-      await session.warmCache();
-      const cacheMs = Date.now() - warmStart;
-
-      return c.json({
-        success: true,
-        ms: Date.now() - started,
-        cacheMs,
-        live: session.isLive,
-        duration: session.length,
-        fps: session.frameRate,
-        size: session.size,
-        cache: await session.getCacheStats(),
-        scenes: sceneMarkers,
-      });
-    } catch (err: unknown) {
-      const e = err as { message?: string };
-      return c.json({ success: false, error: e?.message ?? String(err) }, 500);
-    }
-  });
-
-  /**
-   * One frame.
-   *
-   * `?raw=1` returns rgb24 bytes with the dimensions in headers — the browser
-   * paints them with `putImageData`, which is a memcpy. That path is ~0.2 ms.
-   * Without `raw` the frame is JPEG, which needs a process spawn (~640 ms on
-   * Windows), so it exists for `<img>` and vision models, not for scrubbing.
-   */
-  app.get("/api/frame", async (c) => {
-    if (!session) return c.json({ success: false, error: "no proxy yet" }, 409);
-    const t = Number(c.req.query("t") ?? "0");
-    if (!Number.isFinite(t)) return c.json({ success: false, error: "bad t" }, 400);
-
-    if (c.req.query("raw")) {
-      // Cache hit is an array lookup; a miss seeks the proxy. Neither path
-      // errors for a valid timestamp, so dragging past the end of the cache
-      // feels slower instead of breaking.
-      try {
-        const frame = await session.rawFrameAt(t);
-        return new Response(new Uint8Array(frame.data), {
-          headers: {
-            "Content-Type": "application/octet-stream",
-            "Cache-Control": "no-store",
-            "X-Frame-Width": String(frame.width),
-            "X-Frame-Height": String(frame.height),
-          },
-        });
-      } catch (err: unknown) {
-        const e = err as { message?: string };
-        return c.json({ success: false, error: e?.message ?? String(err) }, 500);
-      }
-    }
-
-    try {
-      const frame = await session.frame(t);
-      return new Response(new Uint8Array(frame.data), {
-        headers: {
-          "Content-Type": "image/jpeg",
-          "Cache-Control": "no-store",
-          "X-Frame-Ms": String(frame.ms),
-        },
-      });
-    } catch (err: unknown) {
-      const e = err as { message?: string };
-      return c.json({ success: false, error: e?.message ?? String(err) }, 500);
-    }
-  });
-
-  /**
-   * The proxy as a playable video.
-   *
-   * Every frame in it is a keyframe, so a `<video>` plays it smoothly and seeks
-   * instantly. This is the same artifact the frame endpoint reads, which means
-   * playback and scrubbing can never disagree about what the clip looks like.
-   */
-  app.get("/api/proxy.mp4", (c) => {
-    if (!session) return c.json({ success: false, error: "no proxy yet" }, 409);
-    return rangeServe(session.proxyFile, c.req.header("range"), "video/mp4");
-  });
-
-  /**
    * Renders the final mp4, reusing cached segments.
    *
    * Separate from the preview on purpose: this is the deliverable, at full
@@ -285,8 +137,8 @@ export async function serve(
       // a stray `port` never lands in a render.
       const { port, height: _h, reload, dir: _d, ...renderOptions } = options;
       // `?full=1` (the /live Export button) renders at the composition's own
-      // size; the default keeps the proxy-height render the /render page asks
-      // for, so exporting a long chapter from the browser stays quick.
+      // size; without it the render runs at the proxy height (the
+      // `height` option) for a quick small file.
       const full = c.req.query("full") !== undefined;
       const result = await enqueue(() =>
         render(composition, {
@@ -332,11 +184,8 @@ export async function serve(
       },
     });
 
-  /** The preview player. Builds a proxy, then plays and scrubs it. */
-  app.get("/", (c) => html(previewPage(options.reload !== false)));
-
-  /** The render screen. Produces the final mp4. Separate from the preview. */
-  app.get("/render", (c) => html(renderPage(options.reload !== false)));
+  /** The live editor is the only player now; land there from the root. */
+  app.get("/", (c) => c.redirect("/live"));
 
   /**
    * The live canvas preview (`/live`).
@@ -350,19 +199,22 @@ export async function serve(
    */
   const assetPaths: string[] = [];
   const fontPaths: string[] = [];
-  const mixPath = `${dir}/live-mix.wav`;
+  // The mix filename is content-keyed (see /api/mix.wav below).
   let livePromise: Promise<{
     norm: ReturnType<typeof normalizeComposition>;
     takumi: Record<string, string>;
     hasAudio: boolean;
+    pendingTts: { index: number; key: string; start: number; end: number }[];
   }> | undefined;
 
   function ensureLive() {
     if (!livePromise) {
       livePromise = (async () => {
         const ffmpegBin = getFFmpegBinaryPath(options.ffmpegPath);
+        // Cold TTS lines stay placeholders instead of blocking the preview
+        // on synthesis; the timeline offers click-to-render for each.
         const step0 = compositionHasTts(composition)
-          ? await resolveTtsTracks(composition)
+          ? await resolveTtsTracks(composition, { skipUnrendered: true })
           : composition;
         const resolved = compositionHasIsolate(step0)
           ? await resolveIsolateTracks(step0, { ffmpegBin, verbose: options.verbose })
@@ -420,7 +272,31 @@ export async function serve(
         for (const [flat, path] of takumi.paths) {
           takumiJson[String(flat)] = regAsset(resolve(path));
         }
-        return { norm, takumi: takumiJson, hasAudio: norm.audio.length > 0 };
+        // Placeholder tracks ↔ pending specs, both in collect order (audio
+        // tracks, then scene narration); zip by position among the pending.
+        const pendingSpecs = collectTtsSpecs(composition).filter((s) => !ttsSpecRendered(s));
+        const pendingTts: { index: number; key: string; start: number; end: number }[] = [];
+        norm.audio.forEach((t, i) => {
+          if (t.src !== "tts-pending.wav") return;
+          const spec = pendingSpecs[pendingTts.length];
+          const later = norm.audio.slice(i + 1).find((x) => x.startTime > t.startTime);
+          pendingTts.push({
+            index: i,
+            key: spec ? ttsSpecCacheKey(spec) : "",
+            start: t.startTime,
+            end: later
+              ? later.startTime
+              : t.duration !== undefined
+                ? t.startTime + t.duration
+                : norm.duration,
+          });
+        });
+        return {
+          norm,
+          takumi: takumiJson,
+          hasAudio: norm.audio.some((t) => t.src !== "tts-pending.wav"),
+          pendingTts,
+        };
       })();
     }
     return livePromise;
@@ -460,6 +336,7 @@ export async function serve(
         norm: { ...live.norm, audio: [] },
         takumi: live.takumi,
         hasAudio: live.hasAudio,
+        pendingTts: live.pendingTts,
         scenes: sceneMarkers,
       });
     } catch (err: unknown) {
@@ -482,20 +359,62 @@ export async function serve(
     return serveIndexed(fontPaths, n);
   });
 
-  /** The one global audio mix, rendered once and cached beside the proxy. */
+  /**
+   * The one global audio mix, rendered once and cached beside the proxy.
+   *
+   * The filename is keyed by a hash of the resolved audio tracks: under a
+   * watcher the process restarts on every edit, but this directory persists,
+   * so a fixed name would serve the previous cut's mix against the new
+   * picture. Changed audio → new name → re-render; unchanged → cache hit.
+   */
   app.get("/api/mix.wav", async (c) => {
     try {
       const live = await ensureLive();
-      if (!live.hasAudio) return c.json({ success: false, error: "no audio tracks" }, 404);
-      if (!existsSync(mixPath)) {
+      if (!live.hasAudio) return c.json({ success: false, error: "no rendered audio tracks" }, 404);
+      // Unrendered TTS lines are placeholders: mix what exists so ready lines
+      // are audible now; click-to-render fills the rest in.
+      const audible = live.norm.audio.filter((t) => t.src !== "tts-pending.wav");
+      const audibleIds = new Set(audible.map((t) => t.id).filter((id): id is string => !!id));
+      const mixAudio = audible.map((t) => {
+        if (!t.duck || t.duck.by.some((id) => audibleIds.has(id))) return t;
+        const copy = { ...t };
+        delete copy.duck;
+        return copy;
+      });
+      const mixNorm = { ...live.norm, audio: mixAudio };
+      const key = createHash("sha256").update(JSON.stringify(mixAudio)).digest("hex").slice(0, 12);
+      const file = `${dir}/live-mix-${key}.wav`;
+      if (!existsSync(file)) {
         mkdirSync(dir, { recursive: true });
         await enqueue(() =>
-          renderAudioWav(live.norm, getFFmpegBinaryPath(options.ffmpegPath), mixPath)
+          renderAudioWav(mixNorm, getFFmpegBinaryPath(options.ffmpegPath), file)
         );
       }
-      return new Response(createReadStream(mixPath) as unknown as ReadableStream, {
+      return new Response(createReadStream(file) as unknown as ReadableStream, {
         headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" },
       });
+    } catch (err: unknown) {
+      const e = err as { message?: string };
+      return c.json({ success: false, error: e?.message ?? String(err) }, 500);
+    }
+  });
+
+  /**
+   * Render one pending TTS line (click-to-render from the timeline). The
+   * client sends the spec's cache key; synthesis goes through the normal
+   * cache path (Piper by default), then the live composition is dropped so
+   * the next fetch re-resolves with the line present and the mix re-keys.
+   */
+  app.post("/api/tts-render", async (c) => {
+    try {
+      const body = (await c.req.json().catch(() => ({}))) as { key?: unknown };
+      const key = typeof body.key === "string" ? body.key : "";
+      if (!key) return c.json({ success: false, error: "missing TTS key" }, 400);
+      const spec = collectTtsSpecs(composition).find((s) => ttsSpecCacheKey(s) === key);
+      if (!spec) return c.json({ success: false, error: "no such TTS line" }, 404);
+      await enqueue(() => synthesizeToWav(spec.text, spec.options));
+      livePromise = undefined;
+      return c.json({ success: true, key });
     } catch (err: unknown) {
       const e = err as { message?: string };
       return c.json({ success: false, error: e?.message ?? String(err) }, 500);
@@ -534,7 +453,6 @@ export async function serve(
     port,
     url: `http://localhost:${port}`,
     close: async () => {
-      session?.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };
