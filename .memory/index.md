@@ -78,6 +78,7 @@ marked done is closed. Per-session detail: [`changelog-2026-11-20.md`](./changel
 | — | **4 ytdlp tests** | Stub loses to the installed `.exe` via PATHEXT; `KINO_YTDLP` override added but the failure persists under vitest only. Isolate before closing. |
 | — | **Vendored pinned ffmpeg** | Proposed. `install-ffmpeg.mjs` pulls BtbN's rolling `latest` asset, which already changed twice under us (xz dictionary size, then FFmpeg 8's `overlay alpha` default). Upload one archive to a `ffmpeg-8.1-r1` release, pin its SHA-256, and bump deliberately. |
 | — | **Text motion blur** | `compile.ts:865` runs `tmix` on the painted text layer with no `unpremultiply`, the same double-dimming bug fixed for elements in `cb843bf`. Needs the same treatment. |
+| — | **Frame engine (`renderFrame`)** | Decided 2026-12-08: one TS/canvas draw path is the source of truth for export and live browser preview; ffmpeg keeps decode/encode/mux only; Chrome only for `html` elements. Audio mixed once globally (absolute timeline) — segment cache is out of v1, video-only cache may return later. Order: audio fix → one-scene frame export → live preview → transitions/blend/rotate parity → cache. Probing skia-canvas in `.kino/ffmpeg-probe/skia-probe`. |
 
 Deliberately out of scope: adjustment layers, nesting, speed ramps, time
 remapping. Real editor features that restructure the scene model; none unblock

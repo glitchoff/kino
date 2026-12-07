@@ -3,6 +3,24 @@
 Newest first. Detail lives below each summary; the summaries are what to read if
 you only want the shape of a day.
 
+## 2026-12-08
+
+**Audio mix fixed at the root (`normalize=0`); frame-engine direction decided.**
+
+- `amix` was dividing the programme by its input count (ffmpeg default
+  `normalize=1`) at both mix sites in `src/pipeline/audio.ts`. Now sums;
+  1-track vs 8-track identical sine renders measure equal (−27.1 dB mean).
+  Commit `4857e62`.
+- Direction (human, 2026-12-08): a `renderFrame(t)` compositor becomes the
+  single source of truth for export and live browser preview; ffmpeg keeps
+  decode/encode/mux only. Segment cache is out of v1 (audio is mixed once,
+  globally, absolute timeline); browser preview draws live on canvas — no
+  proxy pre-render. Rust/wgpu renderer rejected in favour of the Canvas API
+  (same draw code must run in the browser). Probe stage: skia-canvas in
+  `.kino/ffmpeg-probe/skia-probe` (not yet a dependency).
+
+---
+
 ## 2026-12-07
 
 **The segment cache was silently dropping delayed audio; GPU filters lose end to end; stills are pre-scaled once; 2.0.0 shipped.**

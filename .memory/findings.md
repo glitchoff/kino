@@ -790,3 +790,25 @@ dictionary exceeds xz-embedded's cap. CI had been green only because the
 fallback; check downloaded bytes against `Content-Length`. Prefer pinning the
 archive (immutable URL + SHA-256) over BtbN's `latest` — the rolling asset
 changed both its compression and, via FFmpeg 8, its filter behaviour.
+
+---
+
+## 2026-12-08 — `amix` normalizes by default, so loudness depended on track count
+
+**Claim:** every `amix` without `normalize=0` divides the programme by its
+input count. A mix's level therefore changed with how many tracks existed,
+and one-shot vs per-segment renders inherited different divisors.
+
+**Evidence:** identical sine at volume 0.5 rendered through kino: 1 track and
+8 sequential tracks now measure the same (`mean -27.1 dB, max -24 dB` both).
+Before the fix the 8-track render sat ~9 dB lower; on real chapters the
+collapse reached tens of dB (paper-ghost measured −2.3 dB per doubling,
+−65 dB on a 116-track chapter, worked around with an external loudnorm).
+
+**Implication:** both `amix` sites in `src/pipeline/audio.ts` (final mix,
+duck sidechain keys) carry `normalize=0`. Track volumes already state the
+intended levels. Overlapping peaks can now exceed full scale at the mix
+point — the `loudnorm` pass measures and targets the finished file, and a
+standalone PCM mixer (frame-engine work) must sum, never average.
+
+**Cross-refs:** commit `4857e62`.
