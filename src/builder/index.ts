@@ -304,6 +304,12 @@ export interface VideoOptions extends MediaOptions {
   speed?: number;
   loop?: boolean;
   volume?: number | string;
+  /**
+   * Segment the subject out of this video (rembg) and composite only the
+   * cut-out with alpha. The standard billboard stack: this same video as
+   * the plate, billboard captions, then this element on top.
+   */
+  matte?: boolean;
 }
 
 export interface HtmlOptions extends ElementOptions {

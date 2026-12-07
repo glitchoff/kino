@@ -239,18 +239,27 @@ the middle of every word:
 
 ```typescript
 comp.scene({ duration: line.seconds + 0.4 }, (s) => {
-  s.video("./plate.mp4", { x: 0, y: 0, width: 720, height: 1280, fit: "fill" });
+  s.video("./talking-head.mp4", { x: 0, y: 0, width: 720, height: 1280, fit: "fill" });
   s.addAll(captions(line, { preset: "billboard" }));
-  // Subject matte with alpha: a transparent WebM/PNG of just the person.
-  s.video("./subject-alpha.webm", { x: 0, y: 0, width: 720, height: 1280, fit: "fill" });
+  s.video("./talking-head.mp4", { x: 0, y: 0, width: 720, height: 1280, fit: "fill", matte: true });
 });
 ```
 
-The matte needs alpha, not a chroma key: segment the subject from the same
-footage (rembg's human-segmentation model does this frame by frame; see
-`examples/billboard.ts` for the stack with a still matte). Video elements take
-the ffmpeg engine — `auto` falls back to it automatically for this stack. With
-a still matte PNG instead of a video, the frame engine draws the same stack.
+The top layer needs alpha, not a chroma key. `matte: true` segments the
+subject out of that very clip (rembg human segmentation, cached by content)
+and composites only the cut-out — one talking-head video is both layers:
+
+```typescript
+s.video("./talking-head.mp4", { x: 0, y: 0, width: 720, height: 1280, fit: "fill" });
+s.addAll(captions(line, { preset: "billboard" }));
+s.video("./talking-head.mp4", { x: 0, y: 0, width: 720, height: 1280, fit: "fill", matte: true });
+```
+
+Matting needs a Python with rembg installed (`mattePython` option or
+`$KINO_MATTE_PYTHON`); the model downloads on first use into the kino cache.
+Video elements take the ffmpeg engine — `auto` falls back automatically for
+this stack. With a still matte PNG instead of a video, the frame engine draws
+the same stack (`examples/billboard.ts`).
 
 ### GPU text (opt-in)
 

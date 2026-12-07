@@ -1,0 +1,136 @@
+"""Matte the subject out of a single video (face + background in one plate).
+
+Bundled with kino for `matte: true` video elements; usually invoked by
+render(), not by hand:
+
+    python matte_subject.py in.mp4 fg-alpha.webm [--model u2net_human_seg] [--feather 1.0]
+
+Output: VP9 WebM with alpha (yuva420p) — subject pixels, transparent
+elsewhere, original audio carried over. Images (png/jpg) produce a
+transparent PNG instead.
+
+The billboard stack this feeds: the same footage as the plate, billboard
+captions, then this matte layer on top — the head occludes the word. No
+chroma/green screen needed: the alpha comes from rembg's
+human-segmentation model (u2net_human_seg by default, ~170 MB downloaded
+on first run to U2NET_HOME, which kino sets under its cache root).
+
+Requires: rembg + onnxruntime installed for the chosen interpreter
+(`pip install rembg onnxruntime`), pillow, numpy, and ffmpeg/ffprobe on
+PATH. Per-frame matting can shimmer at hair edges; --feather softens the
+alpha edge.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+os.environ.setdefault(
+    "U2NET_HOME", os.path.join(os.path.expanduser("~"), ".cache", "kino", "rembg")
+)
+
+import numpy as np
+from PIL import Image, ImageFilter
+from rembg import new_session, remove
+
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+
+
+def tool(name: str) -> str:
+    p = shutil.which(name)
+    if not p:
+        sys.exit(f"{name} not on PATH (the Gyan ffmpeg build provides both)")
+    return p
+
+
+def probe(path: str) -> dict:
+    out = subprocess.run(
+        [tool("ffprobe"), "-v", "quiet", "-print_format", "json",
+         "-show_streams", "-show_format", path],
+        capture_output=True, text=True, check=True,
+    )
+    return json.loads(out.stdout)
+
+
+def feather_alpha(im: Image.Image, radius: float) -> Image.Image:
+    if radius <= 0 or im.mode != "RGBA":
+        return im
+    alpha = im.getchannel("A").filter(ImageFilter.GaussianBlur(radius))
+    im.putalpha(alpha)
+    return im
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("input")
+    ap.add_argument("output")
+    ap.add_argument("--model", default="u2net_human_seg")
+    ap.add_argument("--feather", type=float, default=1.0, help="alpha edge blur radius px")
+    args = ap.parse_args()
+
+    session = new_session(args.model)
+    ext = os.path.splitext(args.input)[1].lower()
+
+    if ext in IMAGE_EXTS:
+        im = Image.open(args.input).convert("RGB")
+        out = feather_alpha(remove(im, session=session, alpha_matting=False), args.feather)
+        out.save(args.output)
+        print(f"wrote {args.output} ({out.size[0]}x{out.size[1]})")
+        return 0
+
+    info = probe(args.input)
+    video = next(s for s in info["streams"] if s["codec_type"] == "video")
+    has_audio = any(s["codec_type"] == "audio" for s in info["streams"])
+    w, h = int(video["width"]), int(video["height"])
+    num, den = (video.get("avg_frame_rate") or "30/1").split("/")
+    fps = float(num) / float(den) if float(den) else 30.0
+
+    decode = subprocess.Popen(
+        [tool("ffmpeg"), "-v", "error", "-i", args.input,
+         "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+        stdout=subprocess.PIPE,
+    )
+    enc_args = [
+        tool("ffmpeg"), "-y", "-v", "error",
+        "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{w}x{h}", "-r", str(fps), "-i", "pipe:0",
+        "-i", args.input,
+        "-map", "0:v",
+    ]
+    if has_audio:
+        enc_args += ["-map", "1:a", "-c:a", "copy"]
+    enc_args += [
+        "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "25",
+        "-deadline", "good", "-cpu-used", "2", "-shortest", args.output,
+    ]
+    encode = subprocess.Popen(enc_args, stdin=subprocess.PIPE)
+
+    frame_bytes = w * h * 3
+    n = 0
+    try:
+        while True:
+            raw = decode.stdout.read(frame_bytes)
+            if len(raw) < frame_bytes:
+                break
+            im = Image.frombytes("RGB", (w, h), raw)
+            cut = feather_alpha(remove(im, session=session, alpha_matting=False), args.feather)
+            encode.stdin.write(np.asarray(cut).tobytes())
+            n += 1
+            if n % 100 == 0:
+                print(f"  {n} frames…", flush=True)
+    finally:
+        decode.stdout.close()
+        decode.wait()
+        encode.stdin.close()
+        encode.wait()
+    if encode.returncode != 0:
+        print(f"ffmpeg encode failed ({encode.returncode})", file=sys.stderr)
+        return 1
+    print(f"wrote {args.output} ({w}x{h} @{fps:g}fps, {n} frames)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

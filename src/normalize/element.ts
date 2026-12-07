@@ -316,6 +316,7 @@ export function normalizeElement(elem: any, options: NormalizeElementOptions = {
       loop: elem.loop,
       volume: parseVolume(elem.volume),
       chromaKey: normalizeChromaKey(elem.chromaKey),
+      ...(elem.preserveAlpha ? { preserveAlpha: true } : {}),
       startAt,
       startTime: parseDuration(elem.startTime) ?? 0,
       duration: videoDuration,

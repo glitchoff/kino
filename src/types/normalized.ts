@@ -156,6 +156,8 @@ export interface NormalizedVideoElement extends NormalizedBaseElement {
   loop?: boolean;
   volume?: number;
   chromaKey?: ChromaKey;
+  /** Keep the source alpha through the media chain (subject matte layers). */
+  preserveAlpha?: boolean;
 }
 
 /**
