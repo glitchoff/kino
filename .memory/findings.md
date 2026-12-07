@@ -751,3 +751,42 @@ probes the card. On an RTX 3050 it returns `h264_nvenc`; the tests asserted on
 suite, and `resolveEncoderSync` honours it. Tests that care pass `encoder`
 explicitly. A filtergraph assertion that passes locally and fails on CI (or the
 reverse) is almost always this.
+
+---
+
+## 2026-12-07 — FFmpeg 8 changed `overlay`'s alpha default, and it silently killed motion blur
+
+**Claim:** `overlay` without `alpha=straight` blends an RGBA source as
+*premultiplied* on FFmpeg 8.x, while 6.1 can only do straight. Any layer built
+from our premultiplied transparent canvas therefore renders differently on the
+bundled Linux ffmpeg (8.1) than on `ffmpeg-static` (6.1, Windows).
+
+**Evidence:** motion blur's smear went dark and vanished past 8 samples on 8.1
+while looking right on 6.1. `-h filter=overlay` shows `alpha` (default `auto`)
+on 8.1 and no such option on 6.1. Replaying the exact args kino spawned, with an
+RGBA still, reproduced it; adding `alpha=straight` made 6.1 and 8.1 output
+identical (16-sample smear span ramp `40..416` on both).
+
+**Implication:** pin alpha mode on every `overlay` that composites a layer with
+an alpha channel. `auto` is a version-dependent guess. Same class of bug lurks
+in the text-blur path (`compile.ts`, `tmix` with no unpremultiply).
+
+**Cross-refs:** commit `6bba8f0`; `findings.md` 2026-12-07 install entry below.
+
+---
+
+## 2026-12-07 — BtbN's rolling archive outgrew the pure-JS xz extractor
+
+**Claim:** the Linux ffmpeg postinstall died with
+`get_next_output failed with error code 4` (XZ_MEMLIMIT_ERROR) after 64 KB of a
+valid archive, on every fresh install and in CI.
+
+**Evidence:** reproduced on Windows with the same `xz-decompress` deps while the
+system `tar -xJ` read the same file fine; the archive is now 59.6 MB and its
+dictionary exceeds xz-embedded's cap. CI had been green only because the
+`vendor/` action cache was still warm; once it expired (7 days), install broke.
+
+**Implication:** extract with the platform `tar` first and keep pure-JS as a
+fallback; check downloaded bytes against `Content-Length`. Prefer pinning the
+archive (immutable URL + SHA-256) over BtbN's `latest` — the rolling asset
+changed both its compression and, via FFmpeg 8, its filter behaviour.
