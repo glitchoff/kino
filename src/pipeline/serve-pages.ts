@@ -103,6 +103,10 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
     background:var(--ink-300); border:1px solid var(--ink-400); color:var(--text-1); font:inherit; font-size:12px;
     display:none; align-items:center; gap:6px; cursor:pointer; z-index:3; }
   .fitpill:hover { background:var(--ink-400); }
+  .exportbar { position:fixed; top:0; left:0; height:3px; width:100%; z-index:50; display:none; overflow:hidden; }
+  .exportbar .fill { height:100%; width:40%; background:var(--amber); animation:exportslide 1.1s ease-in-out infinite alternate; }
+  @keyframes exportslide { from { transform:translateX(-60%); } to { transform:translateX(260%); } }
+  .exportbar.done .fill { animation:none; width:100%; transform:none; transition:width .25s ease; }
   .tlpanel { border-top:1px solid var(--ink-400); background:var(--ink-200); flex:0 0 auto; }
   .trow { display:flex; align-items:center; gap:8px; padding:10px 16px 0; }
   .trow .tc { font-family:ui-monospace,monospace; font-size:13px; color:var(--text-1); font-variant-numeric:tabular-nums; }
@@ -459,9 +463,10 @@ document.querySelector("header").appendChild(btn);`,
 export function livePage(reload: boolean): string {
   return shell({
     title: "Kino live",
-    nav: `<a href="/">Preview</a><a href="/live" class="on">Live</a><a href="/render">Render</a>`,
+    nav: "",
     module: true,
     body: `
+  <div class="exportbar" id="exportbar"><div class="fill"></div></div>
   <div class="workbench">
     <aside class="rail">
       <div class="railhead">
@@ -898,6 +903,59 @@ async function init() {
     if (pending) location.reload();
   }
 }
+
+// Export: a button at the top right of the header running the cached render
+// at full size. render() reports no percent, so the bar along the top of the
+// page is indeterminate and the button carries an elapsed timer; finishing
+// swaps the button to a download link. The busy flag also holds off HMR reloads
+// until the export settles.
+const exportBtn = document.createElement("button");
+exportBtn.className = "act primary";
+exportBtn.textContent = "Export";
+exportBtn.style.marginLeft = "12px";
+exportBtn.title = "Render the full-size MP4 (cached segments are reused)";
+document.querySelector("header").appendChild(exportBtn);
+const exportBar = $("exportbar");
+let exportTimer = 0, exportStartedAt = 0;
+function exportStop(resetLabel) {
+  clearInterval(exportTimer);
+  busy = false;
+  if (resetLabel) exportBtn.textContent = "Export";
+}
+exportBtn.addEventListener("click", async () => {
+  if (!DURATION || exportBtn.disabled) return;
+  busy = true;
+  exportBtn.disabled = true;
+  exportBar.style.display = "block";
+  exportBar.classList.remove("done");
+  exportStartedAt = Date.now();
+  exportBtn.textContent = "Exporting… 0s";
+  exportTimer = setInterval(() => {
+    exportBtn.textContent = "Exporting… " + Math.round((Date.now() - exportStartedAt) / 1000) + "s";
+  }, 250);
+  setStatus('<span class="live">Exporting</span>');
+  try {
+    const d = await (await fetch("/api/render?full=1", { method: "POST" })).json();
+    if (!d.success) {
+      exportStop(true);
+      exportBar.style.display = "none";
+      setStatus(d.error || "export failed", true);
+      return;
+    }
+    exportBar.classList.add("done");
+    const wall = Math.round((Date.now() - exportStartedAt) / 1000);
+    setStatus("Exported in <span class='fig'>" + wall + "s</span> · reused <span class='fig'>" + d.reused + "</span> · rendered <span class='fig'>" + d.rendered + "</span>");
+    exportStop(false);
+    exportBtn.textContent = "Download MP4";
+    exportBtn.disabled = false;
+    exportBtn.onclick = () => { location.href = d.url; };
+    setTimeout(() => { exportBar.style.display = "none"; }, 900);
+  } catch (e) {
+    exportStop(true);
+    exportBar.style.display = "none";
+    setStatus(String(e), true);
+  }
+});
 
 init();`,
     reload,

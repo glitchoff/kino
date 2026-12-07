@@ -284,13 +284,17 @@ export async function serve(
       // Only render options reach `render()`; the serve-only keys are dropped so
       // a stray `port` never lands in a render.
       const { port, height: _h, reload, dir: _d, ...renderOptions } = options;
+      // `?full=1` (the /live Export button) renders at the composition's own
+      // size; the default keeps the proxy-height render the /render page asks
+      // for, so exporting a long chapter from the browser stays quick.
+      const full = c.req.query("full") !== undefined;
       const result = await enqueue(() =>
         render(composition, {
           ...renderOptions,
           output: playPath,
           cache: true,
           cacheDir,
-          preview: height,
+          preview: full ? undefined : height,
         })
       );
       return c.json({
