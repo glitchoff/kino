@@ -38,6 +38,25 @@ preset and `BILLBOARD_TEXT_TEMPLATE` (`billboard-word`) for hand-placed
 
 ---
 
+## 2026-12-08 — matte:true billboard on real footage: FAILED acceptance
+
+Honest record, user verdict on the real talking-head clip: **failed**. Do
+not present `matte: true` as solved for real footage.
+
+What was proven: builder passthrough, FFV1 alpha round-trip, caption zIndex
+and compile `preserveAlpha` bugs found and fixed; GPU matte runs (~22 s/60
+frames at 720×1280 after registering pip CUDA DLL dirs before the
+onnxruntime import); pixel counts on the real clip showed the word occluded
+at centre. What was not achieved: a clean visual result — word over the
+forehead in early frames, rembg sweeping the wall hat into the mask (black
+spot over a letter), face coverage inconsistent. The synthetic CI fixture
+(flat drawing) is not segmented as human at all, so the integration test
+asserts alpha presence/shirt-vs-bg only, not face occlusion. A
+largest-component + hole-fill cleanup was added to the matte script;
+treat as unproven until a human accepts a full real-footage render.
+
+---
+
 ## 2026-12-08 — frame engine is the default renderer; billboard preset
 
 `engine` defaults to `"auto"`: the frame engine when the composition is inside
