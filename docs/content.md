@@ -23,6 +23,57 @@ s.text("Title", {
 `x` and `y` accept numbers, percentages, and shorthands like `bottom-240` or
 `top-10%`.
 
+### Fonts
+
+Name a bundled family with `fontFamily` — no font file to stage yourself:
+
+```typescript
+import { listBundledFonts } from "@glitchoff/kino";
+
+s.text("Title", { fontFamily: "Bebas Neue", fontSize: 96 });
+listBundledFonts(); // every bundled family name available in this build
+```
+
+Families include Anton, Bebas Neue, Alfa Slab One, Archivo Black and Oswald
+(display); Inter, Poppins, Montserrat, DM Sans and Manrope (sans);
+Playfair Display, Lora and Merriweather (serif); JetBrains Mono, Fira Code
+and Space Mono (mono); and Caveat, Kalam and Permanent Marker (hand) —
+`listBundledFonts()` is the authoritative list. Matching is case-insensitive.
+The normalizer resolves the name to a bundled `fontFile` once, so both engines
+draw the same face. `resolveBundledFont(name)` returns the absolute path for a
+family name or a bare bundled filename, or `undefined` when nothing bundled
+matches.
+
+`fontFile` picks an exact face — your own file, or a bare bundled filename
+when you want a specific weight or italic:
+
+```typescript
+s.text("Title", { fontFile: "Poppins-Bold.ttf" });
+s.text("Title", { fontFile: "./fonts/MyDisplay.ttf" });
+```
+
+Weights and italics are separate TTF files in the bundle; an explicit
+`fontFile` wins over `fontFamily`. No Japanese faces are bundled — pass your
+own `fontFile` for CJK text.
+
+### Frame engine text options
+
+Four more options exist only in the [frame engine](./rendering.md#render-engines):
+
+| Option | What it does |
+| --- | --- |
+| `fontStyle` | CSS style/weight shorthand — `"italic"`, `"700"`, `"italic 700"` — resolved against the `fontFile` face |
+| `letterSpacing` | Extra space after each character, in pixels |
+| `uppercase` | Draw the text in ALL CAPS |
+| `underline` | Underline each word |
+
+The ffmpeg engine warns about each of these and ignores it, because `drawtext`
+has no axis for them — set `engine: "frames"` to use them.
+
+`s.text()` also accepts `captionWords` and `highlight`: `content` is the full
+line, and each word is redrawn in `highlight` while it is being spoken — the
+karaoke sweep `captions()` builds for you.
+
 ## Images and video
 
 ```typescript

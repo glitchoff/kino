@@ -31,9 +31,11 @@ import type { Easing } from "../types/animation.js";
  * v1 scope: colour/gradient/image backgrounds, image, shape and text
  * elements (including karaoke caption words), `tak:` HTML via its
  * pre-rendered PNGs, and the full audio mix through the existing
- * `buildAudioMix` graph rendered to one WAV. Video elements, scene/layer
- * transitions, blends, masks, grades and chroma key are not drawn yet and
- * fail loudly instead of silently vanishing.
+ * `buildAudioMix` graph rendered to one WAV. Video elements, scene
+ * transitions and browser HTML throw; layer transitions, blends, masks,
+ * grades, chroma key, blur and motion blur warn once and are skipped;
+ * remote/`yt:` sources are rejected; expression-string positions are not
+ * evaluated (the element is centred, with one warning).
  */
 
 type Ctx = any;
@@ -158,8 +160,20 @@ function resolvePos(
     return base + offPx;
   }
   const n = Number(s);
-  return Number.isFinite(n) ? n : centred;
+  if (Number.isFinite(n)) return n;
+  // Unrecognised strings (ffmpeg expressions like "(h-text_h)/2+320") are not
+  // evaluated. Centring silently would misplace the element with no signal, so
+  // warn once — the docs list this under frame-engine v1 limits.
+  if (!warnedExprPos) {
+    warnedExprPos = true;
+    console.warn(
+      "[kino:frames] expression-string positions are not evaluated by the frame engine; the element is centred instead. Use numbers, percentages or named positions, or the ffmpeg engine."
+    );
+  }
+  return centred;
 }
+
+let warnedExprPos = false;
 
 const fontFamilies = new Map<string, string>();
 const registeredFamilies = new Set<string>();

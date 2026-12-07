@@ -3,6 +3,48 @@
 The CLI and the `render()` function call the same code. Neither is required by
 the other — pick whichever fits how you work.
 
+## Render engines
+
+`render()` composes the picture with one of two engines:
+
+```typescript
+await render(comp, { output: "out.mp4" });                    // ffmpeg — the default
+await render(comp, { output: "out.mp4", engine: "frames" });  // frame engine
+```
+
+The **ffmpeg engine** (default) compiles the composition to a filtergraph.
+Everything else on this page — the segment cache, GPU text, hardware
+acceleration — describes that engine unless stated otherwise.
+
+The **frame engine** draws each frame itself, one `t` at a time, on a canvas
+(skia-canvas in Node): `draw(ctx, t)` is a pure function of time, so a frame is
+exact and seekable rather than whatever a filtergraph produced. ffmpeg then
+only decodes, encodes and muxes; the audio still mixes through the existing
+graph to one WAV.
+
+Use `engine: "frames"` for compositions inside its v1 scope — colour, gradient
+and image backgrounds, image, shape and text elements (including karaoke
+`captionWords`), and `tak:` HTML via its pre-rendered PNGs — especially when
+you need the extra text options in [Content](./content.md#frame-engine-text-options)
+or exact per-frame timing. There is no CLI flag for the engine yet; set it on
+`render()`.
+
+### Frame engine v1 limits
+
+| Feature | Behaviour |
+| --- | --- |
+| Video elements and video backgrounds | throws — use the ffmpeg engine |
+| Scene transitions | throws — use hard cuts or the ffmpeg engine |
+| Layer transitions, `transitionTo`, blends, masks, grades, chroma key, `blur`, `motionBlur` | warns once and skips the effect |
+| Remote (`http(s)://`) and `yt:` sources — images, backgrounds, audio | rejected (throws) |
+| Browser `html` elements (non-`tak:`) | throws — use `tak:` markup or the ffmpeg engine |
+| Expression-string positions, e.g. `"(h-text_h)/2+320"` | not evaluated — use numbers, percentages, or named positions such as `"center"` and `"bottom-140"` |
+
+Post-render `passes` still run after a frame-engine render. The scene segment
+cache does not: `cache: true` is ignored with `engine: "frames"`, because the
+audio mixes once globally and there are no per-scene segments to reuse. See
+[Incremental renders](#incremental-renders).
+
 ## The CLI
 
 ```bash
@@ -43,6 +85,9 @@ grade — so a preview shows what the full render will, at a lower pixel grid.
 Fine detail (a 1.5px stroke, a sub-pixel text offset) can round differently.
 
 ## Incremental renders
+
+The segment cache belongs to the ffmpeg engine; the frame engine ignores it
+(see [Render engines](#render-engines)).
 
 ```bash
 npx kino composition.ts --cache              # cache each scene segment

@@ -68,6 +68,12 @@ target, not a guarantee — the achieved depth depends on how loud the speech is
 | `volume` / `loop` / `fadeIn` / `fadeOut` | Level and shape |
 | `duck` | Drop under speech |
 
+Tracks are **summed at their authored volumes**, not averaged by track count:
+adding a narration track does not turn the whole programme down. Overlapping
+peaks can therefore exceed full scale in the mix — if you add a `loudnorm`
+pass (see [Rendering](./rendering.md#post-render-passes)), it measures the
+finished file and brings the programme to its target, with its true-peak cap.
+
 ## Building a track from several cuts
 
 `segments` joins pieces of audio into one track. Each piece takes the same
