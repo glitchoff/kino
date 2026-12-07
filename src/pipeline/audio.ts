@@ -174,8 +174,12 @@ export function buildAudioMix(
     if (keyed.length === 1) {
       side = keyed[0];
     } else {
+      // `normalize=0`: the keys are speech envelopes, mostly sequential, so
+      // summing them tracks the loudest current voice. The default (`1`)
+      // divides by the input count and weakens the sidechain as voices are
+      // added — the same collapse the final mix had.
       filterComplex.push(
-        `${keyed.join("")}amix=inputs=${keyed.length}:dropout_transition=0[a_side_${i}]`
+        `${keyed.join("")}amix=inputs=${keyed.length}:dropout_transition=0:normalize=0[a_side_${i}]`
       );
       side = `[a_side_${i}]`;
     }
@@ -194,8 +198,16 @@ export function buildAudioMix(
   if (audioFilterPads.length === 0) return undefined;
   if (audioFilterPads.length === 1) return audioFilterPads[0];
 
+  // `normalize=0` is load-bearing. ffmpeg's `amix` defaults to `normalize=1`,
+  // which divides the mix by the input count: five narration tracks render
+  // ~7 dB quieter than one, and a 100+ track chapter measures tens of dB down
+  // (measured in paper-ghost: -2.3 dB per doubling, -65 dB on ch01 before the
+  // external loudnorm post-step). Track volumes already state the levels the
+  // author wants, so the mix must sum, not average. Overlapping peaks can
+  // exceed full scale; the `loudnorm` pass measures the finished file and
+  // brings the programme to target, and its limiter stage caps true peak.
   filterComplex.push(
-    `${audioFilterPads.join("")}amix=inputs=${audioFilterPads.length}:dropout_transition=0[a_mix_final]`
+    `${audioFilterPads.join("")}amix=inputs=${audioFilterPads.length}:dropout_transition=0:normalize=0[a_mix_final]`
   );
   return "[a_mix_final]";
 }
