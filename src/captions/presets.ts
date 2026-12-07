@@ -114,6 +114,31 @@ export const CAPTION_PRESETS = {
   },
 
   /**
+   * Billboard: one giant word at a time, meant to sit BEHIND the subject.
+   *
+   * Anton fitted to (almost) the full frame width, high in the frame where a
+   * head is, in a flat lime with no stroke — the "one giant word behind your
+   * head on every phrase" look. The occlusion is not the preset's doing:
+   * stack plate → billboard captions → subject matte (alpha PNG/WebM, or a
+   * chroma-keyed element) and the head covers the middle of every word.
+   * Without a matte on top it is simply a very large shout caption. Colour
+   * and `y` are caller-overridable like every preset.
+   */
+  billboard: {
+    style: "word",
+    fontFile: "Anton-Regular.ttf",
+    fontSize: 176,
+    widthRatio: 0.96,
+    y: "center-180",
+    x: "center",
+    color: "#d7f24b",
+    highlight: "#d7f24b",
+    text: {
+      textAlign: "center",
+    },
+  },
+
+  /**
    * Conventional subtitles: sentence case, regular weight, white with a thin
    * outline, bottom-centre.
    *

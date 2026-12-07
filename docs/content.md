@@ -224,10 +224,33 @@ s.addAll(captions(line, { preset: "shout", text: { shadow: { color: "#000", x: 2
 | --- | --- | --- |
 | `shout` | All caps, thick black stroke, centred on the art, one word at a time | Anton |
 | `shout-band` | The same face as a bottom-band line with a karaoke sweep | Anton |
+| `billboard` | One giant word at a time, high in frame — made to sit behind the subject's head | Anton |
 | `plain` | Conventional subtitles: sentence case, thin outline, bottom-centre | Inter |
 
 :::preview name="feature-caption-preset" caption="preset: shout"
 :::
+
+#### Billboard words behind the subject
+
+`billboard` renders one giant word at a time, high in the frame. On its own it
+is just a very large shout caption; the look comes from layering — plate, then
+the billboard captions, then the subject's matte on top, so the head occludes
+the middle of every word:
+
+```typescript
+comp.scene({ duration: line.seconds + 0.4 }, (s) => {
+  s.video("./plate.mp4", { x: 0, y: 0, width: 720, height: 1280, fit: "fill" });
+  s.addAll(captions(line, { preset: "billboard" }));
+  // Subject matte with alpha: a transparent WebM/PNG of just the person.
+  s.video("./subject-alpha.webm", { x: 0, y: 0, width: 720, height: 1280, fit: "fill" });
+});
+```
+
+The matte needs alpha, not a chroma key: segment the subject from the same
+footage (rembg's human-segmentation model does this frame by frame; see
+`examples/billboard.ts` for the stack with a still matte). Video elements take
+the ffmpeg engine — `auto` falls back to it automatically for this stack. With
+a still matte PNG instead of a video, the frame engine draws the same stack.
 
 ### GPU text (opt-in)
 
