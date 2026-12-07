@@ -110,8 +110,16 @@ export function buildMotionBlurLayer(
     : "";
 
   const layer = `[mb_layer_${elemIdx}]`;
+  // `alpha=straight` is required, not decorative. FFmpeg 6.1's overlay only has
+  // straight alpha and that is its default; FFmpeg 8.x added the option with
+  // `auto` as the default, and with an RGBA source (every still kino pre-renders)
+  // auto resolves to *premultiplied*. The element's colour is not premultiplied,
+  // so 8.x then treats it as if it were: combined with the un-premultiply below
+  // the smear came out dark and vanished past 8 samples on 8.1 while looking
+  // correct on 6.1 (the Windows ffmpeg-static build). Pinning the mode makes both
+  // versions agree — measured identical frame spans on 6.1 and 8.1.
   filterComplex.push(
-    `${canvas}${elementPad}overlay=x='${escapeExpr(ox)}':y='${escapeExpr(oy)}'${hasAnimation ? ":eval=frame" : ""}:format=auto${enable}${layer}`
+    `${canvas}${elementPad}overlay=x='${escapeExpr(ox)}':y='${escapeExpr(oy)}'${hasAnimation ? ":eval=frame" : ""}:format=auto:alpha=straight${enable}${layer}`
   );
 
   // `shutter` maps to how many frames the running average spans: a 180° shutter
@@ -135,3 +143,4 @@ export function buildMotionBlurLayer(
 
   return outPad;
 }
+
