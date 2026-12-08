@@ -39,6 +39,11 @@ describe("letterControl", () => {
     anims.forEach((a) => expect(a.rotate.to).toBe(0));
   });
 
+  test("at shifts the whole entrance; stagger 0 enters as one block", () => {
+    const els = letterControl("bob", { fontSize: 100, at: 0.3, stagger: 0 });
+    els.forEach((e) => expect(e.startAt).toBeCloseTo(0.3));
+  });
+
   test("bounce adds looping wave hops after the entrance settles", () => {
     const els = letterControl("bob", { fontSize: 100, bounce: 28, bouncePeriod: 0.8, hold: 3 });
     const kfs = (els[0].animation as unknown as Record<string, any>).y.keyframes;
@@ -61,6 +66,15 @@ describe("letterControl", () => {
     expect(byLetter.d).toBeCloseTo(0.2);
     expect(byLetter.a).toBeCloseTo(0.3);
     expect(byLetter.e).toBeCloseTo(0.4);
+  });
+
+  test("rotate turns the whole word around its centre (ring layout)", () => {
+    const els = letterControl("you've", { fontSize: 100, x: 360, y: 640, rotate: -50 });
+    const anim0 = els[0].animation as unknown as Record<string, any>;
+    expect(anim0.rotate).toMatchObject({ from: -50, to: -50 });
+    // Word reading bottom-to-top: first letter below centre, last above.
+    expect(els[0].y).toBeGreaterThan(640 - 50);
+    expect(els[els.length - 1].y).toBeLessThan(640 - 50);
   });
 
   test("normalizes (scale and keyframe channels survive with numeric values)", () => {

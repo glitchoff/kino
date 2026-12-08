@@ -39,8 +39,10 @@ export interface LetterControlOptions {
   x?: number;
   /** Slot centre y (px). Default `frameHeight / 2`. */
   y?: number;
-  /** Seconds between neighbouring letters launching. Default 0.07. */
+  /** Seconds between neighbouring letters launching. Default 0.07. Set 0 for the whole word to enter as one block. */
   stagger?: number;
+  /** Seconds to shift the whole entrance later. Default 0. */
+  at?: number;
   /** Seconds for one letter's whole motion. Default 0.4. */
   duration?: number;
   /** Seconds the finished word holds after the last letter settles. Default 2.4. */
@@ -61,6 +63,14 @@ export interface LetterControlOptions {
   tilt?: number;
   /** Ease for the tilt settle. Default `"easeOutBack"`. */
   tiltEasing?: Easing;
+  /**
+   * Persistent rotation of the whole word in degrees (canvas-clockwise
+   * positive) around its centre: letter slots are placed along the rotated
+   * baseline and the launch tilt settles *to* this angle instead of 0.
+   * Default 0. This is what ring/circular text layouts need — each word
+   * straight, but turned to its arc tangent. Frame engine only.
+   */
+  rotate?: number;
   /**
    * Hop height in pixels for the looping wave bounce: after its entrance
    * pop settles, each letter hops up by this much and lands, the wave
@@ -111,6 +121,7 @@ export function letterControl(
   const centerX = opts.x ?? frameWidth / 2;
   const centerY = opts.y ?? frameHeight / 2;
   const stagger = opts.stagger ?? 0.07;
+  const at = opts.at ?? 0;
   const duration = opts.duration ?? 0.4;
   const hold = opts.hold ?? 2.4;
   const fromScale = opts.fromScale ?? 0;
@@ -118,6 +129,8 @@ export function letterControl(
   const rise = opts.rise ?? 0;
   const tilt = opts.tilt ?? 0;
   const tiltEasing = opts.tiltEasing ?? "easeOutBack";
+  const rotate = opts.rotate ?? 0;
+  const rotRad = (rotate * Math.PI) / 180;
   const bounce = opts.bounce ?? 0;
   const bouncePeriod = opts.bouncePeriod ?? 1.2;
   const spacing = opts.letterSpacing ?? 0;
@@ -140,6 +153,12 @@ export function letterControl(
     if (ch === " ") return;
 
     const rank = order[drawn];
+    // Persistent word rotation: the letter's slot centre swings around the
+    // word centre onto the rotated baseline, and its glyph rotation settles
+    // to `rotate` (see the rotate channel below).
+    const dx = slotLeft + widths[i] / 2 - centerX;
+    const nx = centerX + dx * Math.cos(rotRad);
+    const ny = centerY + dx * Math.sin(rotRad);
     const animation: Record<string, unknown> = {
       scale: { from: fromScale, to: 1, duration, easing: scaleEasing },
       opacity: { from: 0, to: 1, duration: 0.12 },
@@ -164,10 +183,10 @@ export function letterControl(
       kfs.sort((a, b) => a.at - b.at);
       animation.y = { keyframes: kfs };
     }
-    if (tilt) {
+    if (tilt || rotate) {
       animation.rotate = {
-        from: tilt * TILTS[drawn % TILTS.length],
-        to: 0,
+        from: rotate + tilt * TILTS[drawn % TILTS.length],
+        to: rotate,
         duration,
         easing: tiltEasing,
       };
@@ -177,9 +196,9 @@ export function letterControl(
     out.push({
       type: "text",
       content: ch,
-      x: slotLeft,
-      y: centerY - fontSize / 2,
-      startAt: rank * stagger,
+      x: nx - widths[i] / 2,
+      y: ny - fontSize / 2,
+      startAt: at + rank * stagger,
       duration: duration + hold,
       fontSize,
       fontColor,

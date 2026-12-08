@@ -381,6 +381,15 @@ export class FrameDraw {
   private drawShape(ctx: Ctx, el: Extract<NormalizedElement, { type: "shape" }>, localT: number) {
     const box = this.boxFor(el, localT, { w: el.width, h: el.height });
     ctx.save();
+    // Rotation around the box centre, mirroring text. Frame engine only.
+    const rotateDeg = animValue(el.animation?.rotate, localT, el.startAt) ?? 0;
+    if (rotateDeg) {
+      const cx = box.x + box.w / 2;
+      const cy = box.y + box.h / 2;
+      ctx.translate(cx, cy);
+      ctx.rotate((rotateDeg * Math.PI) / 180);
+      ctx.translate(-cx, -cy);
+    }
     if (el.shape === "rect") {
       const r = Math.min(el.radius ?? 0, box.w / 2, box.h / 2);
       ctx.beginPath();

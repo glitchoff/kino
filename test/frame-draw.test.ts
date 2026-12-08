@@ -5,7 +5,7 @@ import { normalizeComposition } from "../src/normalize/index.js";
 
 /** A canvas stand-in that records the transforms and text draws. */
 function mockCtx() {
-  const calls: { scale?: [number, number]; fillText: [string, number, number][] } = {
+  const calls: { scale?: [number, number]; rotate?: number; fillText: [string, number, number][] } = {
     fillText: [],
   };
   const ctx: any = {
@@ -13,6 +13,8 @@ function mockCtx() {
     restore() {},
     fillRect() {},
     beginPath() {},
+    ellipse() {},
+    stroke() {},
     fill() {},
     measureText(s: string) {
       return { width: s.length * 10 };
@@ -21,7 +23,9 @@ function mockCtx() {
       calls.fillText.push([text, x, y]);
     },
     translate() {},
-    rotate() {},
+    rotate(r: number) {
+      calls.rotate = r;
+    },
     scale(x: number, y: number) {
       calls.scale = [x, y];
     },
@@ -62,6 +66,24 @@ describe("frame engine animation sampling", () => {
     const { ctx, calls } = mockCtx();
     await draw.draw(ctx, 0.5);
     expect(calls.fillText[0]?.[1]).toBeCloseTo(60);
+  });
+
+  test("shape rotate animation turns the shape around its centre", async () => {
+    const draw = frameFor({
+      type: "shape",
+      shape: "ellipse",
+      x: 100,
+      y: 100,
+      width: 200,
+      height: 120,
+      fill: "transparent",
+      stroke: "#999999",
+      strokeWidth: 3,
+      animation: { rotate: { from: 0, to: -35, duration: 1, easing: "linear" } },
+    });
+    const { ctx, calls } = mockCtx();
+    await draw.draw(ctx, 0.5);
+    expect(calls.rotate).toBeCloseTo((-17.5 * Math.PI) / 180);
   });
 
   test("text scale animation scales the glyphs, not just the box", async () => {
