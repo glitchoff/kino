@@ -18,6 +18,8 @@ export interface NormalizedElementAnimation {
   x?: NormalizedAnimationValue;
   y?: NormalizedAnimationValue;
   scale?: NormalizedAnimationValue;
+  /** Degrees around the element centre. Frame engine only (ignored by ffmpeg). */
+  rotate?: NormalizedAnimationValue;
 }
 
 export interface NormalizedAudioTrack {

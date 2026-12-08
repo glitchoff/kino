@@ -120,7 +120,7 @@ export function wrapTextMeasured(
 function normalizeAnimation(anim: any, sceneDuration?: number): any {
   if (!anim) return undefined;
   const normalized: any = {};
-  const channels = ["opacity", "x", "y", "scale"] as const;
+  const channels = ["opacity", "x", "y", "scale", "rotate"] as const;
   for (const ch of channels) {
     if (!anim[ch]) continue;
     const channelVal = anim[ch];

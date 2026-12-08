@@ -441,6 +441,17 @@ export class FrameDraw {
     const box = this.boxFor(el, localT, { w: boxW, h: boxH });
     const align = el.textAlign ?? "left";
 
+    // Rotation (degrees) around the text box centre. Frame engine only —
+    // the ffmpeg compiler has no text rotation and ignores the channel.
+    const rotateDeg = animValue(el.animation?.rotate, localT, el.startAt) ?? 0;
+    if (rotateDeg) {
+      const cx = box.x + boxW / 2;
+      const cy = box.y + boxH / 2;
+      ctx.translate(cx, cy);
+      ctx.rotate((rotateDeg * Math.PI) / 180);
+      ctx.translate(-cx, -cy);
+    }
+
     if (el.box) {
       const pad = el.boxPadding ?? 8;
       ctx.fillStyle = el.boxColor ?? "#000000";

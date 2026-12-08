@@ -552,7 +552,7 @@ export function withOptions<E extends ElementInput>(
   return out as E;
 }
 
-const ANIMATION_CHANNELS = ["opacity", "x", "y", "scale", "steps"] as const;
+const ANIMATION_CHANNELS = ["opacity", "x", "y", "scale", "rotate", "steps"] as const;
 
 /**
  * Combine element options into one set of defaults.

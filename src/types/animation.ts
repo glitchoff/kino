@@ -68,6 +68,12 @@ export interface ElementAnimation {
   y?: AnimatableValue;
   scale?: AnimatableValue;
   /**
+   * Rotation in degrees around the element's centre. Frame engine only:
+   * the ffmpeg path has no text rotation and ignores the channel (other
+   * channels still animate).
+   */
+  rotate?: AnimatableValue;
+  /**
    * A step function instead of an interpolation. Used by captions to draw one
    * copy of a line with a different word emphasised as each word is spoken.
    */

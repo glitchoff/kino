@@ -314,6 +314,26 @@ draws the hard shadow and ignores `blur`); `billboard-script` is the
 flowing-cursive variant with the halo built in.
 An unknown template id throws at build time rather than rendering plain text.
 
+#### Bouncy letters
+
+For a word whose letters fly in one by one — launching from a shared
+point, arcing up spinning, and settling into their slots with a bounce —
+`bouncyLetters()` builds one text element per letter:
+
+```typescript
+import { bouncyLetters } from "@glitchoff/kino";
+
+comp.scene({ duration: 4, background: "#f5efdd" }, (s) => {
+  s.addAll(bouncyLetters("bouncy", { fontSize: 150 }));
+});
+```
+
+Slots are absolute pixels (720×1280 by default): pass `x`/`y` for the
+word centre, `stagger`/`flight`/`hold` for timing, and
+`arcHeight`/`launchDrop` for the arc. The spin needs the frame engine —
+`engine: "auto"` picks it for text compositions; the ffmpeg path draws
+the arcs without rotation. See `examples/bouncy.ts`.
+
 ### GPU text (opt-in)
 
 `drawtext` is ffmpeg's text filter, and each karaoke word costs it about four

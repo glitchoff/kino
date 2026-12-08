@@ -12,6 +12,10 @@ ticket teaches something that will outlive it, it belongs here.
 
 ---
 
+## 2026-12-08 — rotate animation channel (frame engine, text) + bouncyLetters
+
+`animation.rotate` (degrees, around the text box centre) is drawn by the frame engine's `drawText` only; the ffmpeg compiler has no text rotation and ignores the channel, like `letterSpacing`. `bouncyLetters()` uses it for per-letter arc flights: x/y deltas from each letter's slot (shared launch point → apex → slot with an `easeOutBounce` landing), spin settling to 0. Note frame-engine text `scale` animation does not scale glyphs (box only) — the pop there comes from the arcs, not scale.
+
 ## 2026-12-08 — shadow.blur glow (frame engine) + billboard-script template
 
 `shadow: { color, blur }` now renders a canvas `shadowBlur` halo in the frame engine (hard offset copy suppressed when blur > 0); the ffmpeg path ignores `blur` and draws the hard shadow — same frame-only pattern as `letterSpacing`. Great Vibes (OFL, `assets/fonts/GreatVibes-Regular.ttf`) backs `billboard-script`: formal script, pale lime, built-in lime glow. `billboard-serif` gained the same glow at blur 22.

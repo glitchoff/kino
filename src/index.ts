@@ -139,6 +139,8 @@ export {
   resolveCaptionPreset,
   bundledAsset,
 } from "./captions/presets.js";
+export { bouncyLetters } from "./captions/bouncy.js";
+export type { BouncyLettersOptions } from "./captions/bouncy.js";
 export type {
   CaptionPreset,
   CaptionPresetName,

@@ -69,7 +69,7 @@ function validateAnimation(
   animPath: string,
   issues: ValidationIssue[]
 ): void {
-  const channels = ["opacity", "x", "y", "scale"] as const;
+  const channels = ["opacity", "x", "y", "scale", "rotate"] as const;
   for (const ch of channels) {
     const channelVal = anim[ch];
     if (channelVal === undefined) continue;
