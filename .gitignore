@@ -1,6 +1,8 @@
 # Kino build & video render outputs
 dist/
 *.mp4
+# Docs preview clips are small committed site assets (see docs-site/public/previews).
+!/docs-site/public/previews/*.mp4
 studio/public/renders/
 studio/dist/renders/
 .npmrc
