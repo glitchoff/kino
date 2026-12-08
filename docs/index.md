@@ -24,8 +24,7 @@ exactly without a render (`measureText`), and scrub one at ~30 ms a frame
   scenes, elements, compositing, grading, animation, audio.
 - [Live preview](./studio.md) — the local `/live` canvas preview: scrub in the
   browser, export the full-size MP4.
-- [Previews](https://moviea849w.github.io/kino/previews/) — every transition and
-  animation helper, rendered.
+- [Previews](./previews/) — every transition and animation helper, rendered.
 
 Every feature on this site has a clip beside it, rendered by the engine from a
 real composition. Nothing is a mockup.

@@ -118,7 +118,7 @@ function parseAttrs(input) {
 }
 
 function previewHtml({ name, caption }) {
-  const src = `/kino/previews/${name}.mp4`;
+  const src = `/previews/${name}.mp4`;
   const label = escapeHtml(caption ?? name);
   return (
     `<figure class="preview">` +

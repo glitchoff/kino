@@ -1,0 +1,132 @@
+---
+import { readdirSync, readFileSync } from "node:fs";
+import Doc from "../layouts/Doc.astro";
+
+/**
+ * The examples gallery. Descriptions come from each file's own header
+ * comment (the first paragraph), so a new example lands here by existing —
+ * no registry to keep in step. Sorted by file name.
+ */
+const dir = new URL("../../../examples/", import.meta.url);
+const files = readdirSync(dir)
+  .filter((f) => f.endsWith(".ts"))
+  .sort();
+
+function describe(file: string): string {
+  const src = readFileSync(new URL(file, dir), "utf8");
+  const block = src.match(/\/\*\*([\s\S]*?)\*\//)?.[1] ?? "";
+  const paras = block
+    .split("\n")
+    .map((l) => l.replace(/^\s*\* ?/, "").trim())
+    .join("\n")
+    .split(/\n\s*\n/);
+  const first = (paras[0] ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !/^(render|preview|usage):/i.test(l))
+    .join(" ")
+    .replace(/\s+/g, " ");
+  return first ? first.slice(0, 200) : "A runnable kino composition.";
+}
+
+const examples = files.map((file) => ({ file, description: describe(file) }));
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const href = (p = "") => `${base}${p}`;
+---
+
+<Doc title="Examples">
+  <h1>Examples</h1>
+  <p>
+    Every file in <code>examples/</code> is a runnable composition. Render one
+    with the same CLI you would use for your own work — no setup beyond the
+    library itself.
+  </p>
+
+  <div class="grid">
+    {
+      examples.map((ex) => (
+        <article class="card">
+          <h2>
+            <a href={`https://github.com/moviea849w/kino/blob/main/examples/${ex.file}`}>
+              {ex.file.replace(/\.ts$/, "")}
+            </a>
+          </h2>
+          <p>{ex.description}</p>
+          <code class="cmd">npx kino examples/{ex.file} -o out.mp4</code>
+        </article>
+      ))
+    }
+  </div>
+
+  <p>
+    New here? <a href={href("getting-started/")}>Getting started</a> walks from
+    install to a first render, then the guide in reading order.
+  </p>
+</Doc>
+
+<style>
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+    gap: 1rem;
+    margin: 1.5rem 0 2rem;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--card);
+    transition:
+      border-color var(--fast) var(--ease),
+      background-color var(--fast) var(--ease),
+      transform var(--fast) var(--ease);
+  }
+
+  .card:hover {
+    border-color: var(--line-strong);
+    background: var(--raised);
+  }
+
+  .card h2 {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: 15px;
+    font-family: var(--mono);
+    font-weight: 500;
+  }
+
+  .card h2::before {
+    display: none;
+  }
+
+  .card h2 a {
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .card h2 a:hover {
+    color: var(--accent);
+  }
+
+  .card p {
+    margin: 0;
+    flex: 1;
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+
+  .card .cmd {
+    padding: 0.35rem 0.55rem;
+    border-radius: 5px;
+    background: var(--deep);
+    color: var(--text-2);
+    font-size: 11.5px;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+</style>

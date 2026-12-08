@@ -311,10 +311,11 @@ out.kino
 # Rasterised caption frames from examples/lyrics.ts
 .karaoke-frames/
 
-# Astro docs site build output
+# Astro docs site build output. The preview clips under public/previews ARE
+# committed: they are small (34 clips, ~330 KB total) and the site now deploys
+# to Cloudflare Pages, where the build is pure Astro with no render step.
 /docs-site/dist/
 /docs-site/.astro/
-/docs-site/public/previews/
 
 # Example assets fetched by scripts/fetch-example-assets.mjs. Kept out of git
 # because they are tens of megabytes of third-party binary for one demo; the

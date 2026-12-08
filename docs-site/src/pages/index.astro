@@ -1,14 +1,257 @@
 ---
-import { getEntry, render } from "astro:content";
 import Doc from "../layouts/Doc.astro";
+import Preview from "../components/Preview.astro";
 
-// The landing page is docs/index.md, so the site and the repo agree on what
-// the entry point is.
-const entry = await getEntry("docs", "index");
-if (!entry) throw new Error("docs/index.md is missing — it is the site's landing page.");
-const { Content } = await render(entry);
+// The landing page. docs/index.md stays the repo's front door; the site's
+// front door is this page — hero, quickstart, and the rendered previews —
+// and it links into the same markdown below it rather than duplicating it.
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const href = (p = "") => `${base}${p}`;
+
+const quickstart = `import { composition, render, fadeIn } from "@glitchoff/kino";
+
+const video = composition({ width: 1080, height: 1920, fps: 30 })
+  .scene({ duration: 5, background: "#000000" }, (s) =>
+    s.text("Hello Kino", {
+      fontSize: 72,
+      color: "white",
+      x: "center",
+      y: "center",
+      animation: { opacity: fadeIn(0.6) },
+    })
+  )
+  .build();
+
+await render(video, { output: "./out.mp4" });`;
+
+const cards = [
+  {
+    href: "getting-started/",
+    title: "Getting started",
+    text: "Install, first render, then the guide in reading order.",
+  },
+  {
+    href: "compositions/",
+    title: "Compositions",
+    text: "Scenes, the builder, and reusable pieces that compose.",
+  },
+  {
+    href: "content/",
+    title: "Content",
+    text: "Text, images, video, shapes — and the caption systems.",
+  },
+  {
+    href: "look/",
+    title: "Look",
+    text: "Grades, blends, masks, animation helpers and keyframes.",
+  },
+  {
+    href: "sound/",
+    title: "Sound",
+    text: "Narration from TTS, music tracks, ducking and loudnorm.",
+  },
+  {
+    href: "rendering/",
+    title: "Rendering",
+    text: "Two engines, one output: the ffmpeg compiler and the frame engine.",
+  },
+  {
+    href: "api-reference/",
+    title: "API reference",
+    text: "Every exported function and option, in one place.",
+  },
+];
 ---
 
-<Doc>
-  <Content />
+<Doc title="Overview">
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow">TypeScript · FFmpeg · MP4</p>
+      <h1>Compose video like code.</h1>
+      <p class="lede">
+        Kino is a TypeScript library that renders video compositions to MP4 —
+        scenes of text, media, captions and sound, compiled to a filter
+        graph or drawn frame by frame. It is built to be authored by an
+        agent as much as by a person: ask a composition what's wrong before
+        rendering, measure text exactly, scrub at ~30 ms a frame.
+      </p>
+      <div class="hero-cta">
+        <a class="btn primary" href={href("getting-started/")}>Get started</a>
+        <a class="btn" href={href("examples/")}>Browse examples</a>
+      </div>
+      <p class="hero-meta">
+        One file in, one MP4 out — <code>npx kino scene.ts -o out.mp4</code>
+      </p>
+    </div>
+    <div class="hero-media">
+      <Preview name="animation-popIn" caption="popIn — a real render, looping" />
+      <Preview name="transition-fade" caption="A scene transition, rendered end to end" />
+    </div>
+  </section>
+
+  <section class="cards" aria-label="Documentation sections">
+    {
+      cards.map((c) => (
+        <a class="card" href={href(c.href)}>
+          <span class="card-title">{c.title}</span>
+          <span class="card-text">{c.text}</span>
+          <span class="card-arrow" aria-hidden="true">→</span>
+        </a>
+      ))
+    }
+  </section>
+
+  <h2>Quick example</h2>
+  <pre><code>{quickstart}</code></pre>
+  <p>
+    The same file runs from the command line: <code>npx kino hello.ts -o out.mp4</code>.
+    Every feature on this site has a clip beside it, rendered by the engine from a
+    real composition. Nothing is a mockup.
+  </p>
 </Doc>
+
+<style>
+  .hero {
+    display: grid;
+    gap: 2rem;
+    align-items: center;
+    padding: 1rem 0 2rem;
+  }
+
+  .eyebrow {
+    margin: 0 0 0.75rem;
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .hero h1 {
+    margin: 0 0 1rem;
+    font-size: clamp(2rem, 1.4rem + 3vw, 3.1rem);
+    font-weight: 560;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+  }
+
+  .lede {
+    max-width: 56ch;
+    margin: 0 0 1.5rem;
+    color: var(--text-2);
+    font-size: 16.5px;
+    line-height: 1.6;
+  }
+
+  .hero-cta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+    transition:
+      background-color var(--fast) var(--ease),
+      border-color var(--fast) var(--ease),
+      transform var(--fast) var(--ease);
+  }
+
+  .btn:hover {
+    background: var(--raised);
+    border-color: var(--muted);
+  }
+
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  .btn.primary:hover {
+    background: color-mix(in srgb, var(--accent) 88%, white);
+  }
+
+  .hero-meta {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .hero-media {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    gap: 1rem;
+    margin: 0 0 2.5rem;
+  }
+
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 1.1rem 1.15rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--card);
+    text-decoration: none;
+    transition:
+      border-color var(--fast) var(--ease),
+      background-color var(--fast) var(--ease),
+      transform var(--fast) var(--ease);
+  }
+
+  .card:hover {
+    border-color: var(--line-strong);
+    background: var(--raised);
+    transform: translateY(-2px);
+  }
+
+  .card-title {
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 560;
+    letter-spacing: -0.01em;
+  }
+
+  .card-text {
+    color: var(--text-2);
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+
+  .card-arrow {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    color: var(--muted);
+    transition:
+      transform var(--fast) var(--ease),
+      color var(--fast) var(--ease);
+  }
+
+  .card:hover .card-arrow {
+    color: var(--accent);
+    transform: translateX(3px);
+  }
+
+  @media (min-width: 64rem) {
+    .hero {
+      grid-template-columns: 1.15fr 0.85fr;
+    }
+  }
+</style>

@@ -8,8 +8,8 @@ const groups = groupsWithExtras(entries.map((entry) => entry.id));
 const { pathname } = Astro.url;
 const current = pathname.replace(/\/$/, "").split("/").pop() || "index";
 
-// `BASE_URL` is `/kino` without a trailing slash here, so joining naively gave
-// `/kinogetting-started/`. Normalise instead of assuming the shape.
+// `BASE_URL` is `/` here, so joining naively gave `//getting-started/`.
+// Normalise instead of assuming the shape.
 const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 const href = (path = "") => `${base}${path}`;
 
@@ -27,6 +27,7 @@ const title = Astro.props.title as string | undefined;
     <link rel="icon" href={href("favicon.svg")} />
   </head>
   <body>
+    <div class="progress" data-progress aria-hidden="true"></div>
     <a class="skip" href="#content">Skip to content</a>
 
     <header class="topbar">
@@ -56,6 +57,16 @@ const title = Astro.props.title as string | undefined;
         ))}
       </nav>
 
+      <button class="searchbtn" type="button" data-search-open aria-haspopup="dialog">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5" fill="none" />
+          <path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        </svg>
+        <span class="searchbtn-label">Search</span>
+        <kbd>⌘K</kbd>
+      </button>
+
+      <a class="repo" href={href("examples/")}>Examples</a>
       <a class="repo" href="https://github.com/moviea849w/kino">GitHub</a>
     </header>
 
@@ -108,6 +119,28 @@ const title = Astro.props.title as string | undefined;
       </main>
     </div>
 
+    <div class="search-overlay" data-search data-index={href("search-index.json")} hidden>
+      <div class="search-scrim" data-search-close></div>
+      <div class="search-box" role="dialog" aria-modal="true" aria-label="Search the docs">
+        <div class="search-inputrow">
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5" fill="none" />
+            <path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+          <input
+            data-search-input
+            type="search"
+            placeholder="Search pages and sections…"
+            autocomplete="off"
+            aria-label="Search the docs"
+          />
+          <kbd>ESC</kbd>
+        </div>
+        <ul class="search-results" data-search-results></ul>
+        <p class="search-hint" data-search-hint>Start typing — ↑↓ to move, ↵ to open.</p>
+      </div>
+    </div>
+
     <script>
       // The drawer is the only scripted part of the site. It is written so the
       // page works without it: below the breakpoint the sidebar is hidden, and
@@ -147,6 +180,164 @@ const title = Astro.props.title as string | undefined;
         if (event.matches) setOpen(false);
       });
     </script>
+
+    <script>
+      // ---- reading progress ----------------------------------------------
+      const progress = document.querySelector<HTMLElement>("[data-progress]");
+      if (progress) {
+        let ticking = false;
+        const update = () => {
+          ticking = false;
+          const max = document.documentElement.scrollHeight - innerHeight;
+          progress.style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`;
+        };
+        addEventListener(
+          "scroll",
+          () => {
+            if (!ticking) {
+              ticking = true;
+              requestAnimationFrame(update);
+            }
+          },
+          { passive: true }
+        );
+        update();
+      }
+
+      // ---- heading anchors ------------------------------------------------
+      for (const h of document.querySelectorAll<HTMLElement>("main h2[id], main h3[id], main h4[id]")) {
+        const a = document.createElement("a");
+        a.className = "anchor";
+        a.href = `#${h.id}`;
+        a.textContent = "#";
+        a.setAttribute("aria-label", `Link to “${h.textContent?.trim() ?? h.id}”`);
+        h.appendChild(a);
+      }
+
+      // ---- copy buttons on code blocks ------------------------------------
+      for (const pre of document.querySelectorAll<HTMLPreElement>("main pre")) {
+        const wrap = document.createElement("div");
+        wrap.className = "codeblock";
+        pre.parentNode?.insertBefore(wrap, pre);
+        wrap.appendChild(pre);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "copybtn";
+        btn.textContent = "Copy";
+        btn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(pre.innerText);
+            btn.textContent = "Copied";
+          } catch {
+            btn.textContent = "Failed";
+          }
+          setTimeout(() => (btn.textContent = "Copy"), 1600);
+        });
+        wrap.appendChild(btn);
+      }
+
+      // ---- search (⌘K) ------------------------------------------------------
+      interface SearchHeading { text: string; id: string }
+      interface SearchPage { id: string; title: string; path: string; headings: SearchHeading[]; text: string }
+      interface Hit { label: string; where: string; url: string; score: number; snippet?: string }
+
+      const overlay = document.querySelector<HTMLElement>("[data-search]");
+      const input = document.querySelector<HTMLInputElement>("[data-search-input]");
+      const list = document.querySelector<HTMLElement>("[data-search-results]");
+      const hint = document.querySelector<HTMLElement>("[data-search-hint]");
+      let pages: SearchPage[] | null = null;
+      let hits: Hit[] = [];
+      let sel = 0;
+
+      const loadIndex = async (): Promise<SearchPage[]> => {
+        if (!pages) {
+          const res = await fetch(overlay?.dataset.index ?? "search-index.json");
+          pages = (await res.json()) as SearchPage[];
+        }
+        return pages;
+      };
+
+      const snippetFor = (text: string, q: string): string | undefined => {
+        const i = text.toLowerCase().indexOf(q);
+        if (i === -1) return undefined;
+        const start = Math.max(0, i - 50);
+        return `${start > 0 ? "…" : ""}${text.slice(start, i + q.length + 70).trim()}…`;
+      };
+
+      const runSearch = (raw: string) => {
+        const q = raw.trim().toLowerCase();
+        sel = 0;
+        if (!list) return;
+        if (!q || !pages) {
+          list.innerHTML = "";
+          if (hint) hint.textContent = "Start typing — ↑↓ to move, ↵ to open.";
+          hits = [];
+          return;
+        }
+        const out: Hit[] = [];
+        for (const p of pages) {
+          const title = p.title.toLowerCase();
+          if (title === q) out.push({ label: p.title, where: "Page", url: p.path, score: 0 });
+          else if (title.startsWith(q)) out.push({ label: p.title, where: "Page", url: p.path, score: 1 });
+          else if (title.includes(q)) out.push({ label: p.title, where: "Page", url: p.path, score: 2 });
+          for (const h of p.headings) {
+            const t = h.text.toLowerCase();
+            if (t.includes(q))
+              out.push({ label: h.text, where: p.title, url: `${p.path}#${h.id}`, score: title.includes(q) ? 3 : 4 });
+          }
+          const snip = snippetFor(p.text, q);
+          if (snip && !out.some((o) => o.url === p.path))
+            out.push({ label: p.title, where: "Page", url: p.path, score: 6, snippet: snip });
+        }
+        hits = out.sort((a, b) => a.score - b.score).slice(0, 9);
+        list.innerHTML = hits
+          .map(
+            (h, i) =>
+              `<li><a href="${h.url}" class="${i === sel ? "sel" : ""}" data-i="${i}"><span class="r-label">${h.label}</span><span class="r-where">${h.where}</span>${h.snippet ? `<span class="r-snip">${h.snippet}</span>` : ""}</a></li>`
+          )
+          .join("");
+        if (hint) hint.textContent = hits.length ? `${hits.length} result${hits.length === 1 ? "" : "s"} — ↑↓ to move, ↵ to open.` : "No matches.";
+        list.querySelectorAll("a").forEach((a) => a.addEventListener("click", closeSearch));
+      };
+
+      const paintSel = () => {
+        list?.querySelectorAll("a").forEach((a, i) => a.classList.toggle("sel", i === sel));
+      };
+
+      const openSearch = async () => {
+        if (!overlay || !input) return;
+        overlay.hidden = false;
+        document.body.style.overflow = "hidden";
+        input.value = "";
+        runSearch("");
+        input.focus();
+        try {
+          await loadIndex();
+        } catch {
+          if (hint) hint.textContent = "Search index failed to load.";
+        }
+        if (input.value) runSearch(input.value);
+      };
+
+      const closeSearch = () => {
+        if (!overlay) return;
+        overlay.hidden = true;
+        document.body.style.overflow = "";
+      };
+
+      document.querySelector("[data-search-open]")?.addEventListener("click", openSearch);
+      overlay?.querySelector("[data-search-close]")?.addEventListener("click", closeSearch);
+      input?.addEventListener("input", () => runSearch(input.value));
+      input?.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.min(sel + 1, hits.length - 1); paintSel(); }
+        else if (e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(sel - 1, 0); paintSel(); }
+        else if (e.key === "Enter" && hits[sel]) location.href = hits[sel].url;
+      });
+      addEventListener("keydown", (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); overlay?.hidden ? openSearch() : closeSearch(); }
+        else if (e.key === "Escape" && overlay && !overlay.hidden) closeSearch();
+      });
+    </script>
   </body>
 </html>
 
@@ -158,7 +349,7 @@ const title = Astro.props.title as string | undefined;
    */
   @font-face {
     font-family: "Geist";
-    src: url("/kino/fonts/Geist-Variable.woff2") format("woff2-variations");
+    src: url("/fonts/Geist-Variable.woff2") format("woff2-variations");
     font-weight: 100 900;
     font-style: normal;
     font-display: swap;
@@ -166,7 +357,7 @@ const title = Astro.props.title as string | undefined;
 
   @font-face {
     font-family: "Geist Mono";
-    src: url("/kino/fonts/GeistMono-Variable.woff2") format("woff2-variations");
+    src: url("/fonts/GeistMono-Variable.woff2") format("woff2-variations");
     font-weight: 100 900;
     font-style: normal;
     font-display: swap;
@@ -335,7 +526,6 @@ const title = Astro.props.title as string | undefined;
   }
 
   .repo {
-    margin-left: auto;
     padding: var(--s1) var(--s3);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-sm);
@@ -728,6 +918,215 @@ const title = Astro.props.title as string | undefined;
     font-size: 14px;
   }
 
+  /* ---- reading progress --------------------------------------------------- */
+
+  .progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 60;
+    width: 100%;
+    height: 2px;
+    background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 55%, white));
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+  }
+
+  /* ---- search ------------------------------------------------------------- */
+
+  .searchbtn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s2);
+    margin-left: auto;
+    padding: var(--s1) var(--s3);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--card);
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    transition: color var(--fast) var(--ease), border-color var(--fast) var(--ease);
+  }
+
+  .searchbtn:hover {
+    color: var(--text);
+    border-color: var(--muted);
+  }
+
+  .searchbtn kbd,
+  .search-inputrow kbd {
+    padding: 0 5px;
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
+    background: var(--raised);
+    color: var(--text-2);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    line-height: 1.6;
+  }
+
+  .search-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+  }
+
+  .search-overlay[hidden] {
+    display: none;
+  }
+
+  .search-scrim {
+    position: absolute;
+    inset: 0;
+    background: rgb(0 0 0 / 62%);
+    backdrop-filter: blur(6px);
+  }
+
+  .search-box {
+    position: relative;
+    max-width: 38rem;
+    margin: 11vh auto 0;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    box-shadow: 0 24px 64px rgb(0 0 0 / 55%);
+    overflow: hidden;
+    animation: search-in 180ms var(--ease);
+  }
+
+  @keyframes search-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.99);
+    }
+  }
+
+  .search-inputrow {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    padding: var(--s3) var(--s4);
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+  }
+
+  .search-inputrow input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 15px;
+  }
+
+  .search-results {
+    max-height: 52vh;
+    margin: 0;
+    padding: var(--s2);
+    list-style: none;
+    overflow-y: auto;
+  }
+
+  .search-results:empty {
+    display: none;
+  }
+
+  .search-results a {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px var(--s4);
+    padding: var(--s2) var(--s3);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .search-results a.sel {
+    background: var(--raised);
+  }
+
+  .search-results .r-label {
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .search-results .r-where {
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    align-self: center;
+  }
+
+  .search-results .r-snip {
+    grid-column: 1 / -1;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  .search-hint {
+    margin: 0;
+    padding: var(--s3) var(--s4);
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  /* ---- code blocks & anchors ---------------------------------------------- */
+
+  .codeblock {
+    position: relative;
+  }
+
+  .codeblock pre {
+    margin-bottom: var(--s4);
+  }
+
+  .copybtn {
+    position: absolute;
+    top: var(--s2);
+    right: var(--s2);
+    padding: 3px var(--s2);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--raised);
+    color: var(--text-2);
+    font-family: var(--mono);
+    font-size: 11px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+
+  .codeblock:hover .copybtn,
+  .copybtn:focus-visible {
+    opacity: 1;
+  }
+
+  .copybtn:hover {
+    color: var(--text);
+  }
+
+  main :is(h2, h3, h4) .anchor {
+    margin-left: 0.35em;
+    color: var(--muted);
+    font-weight: 400;
+    text-decoration: none;
+    opacity: 0;
+    transition: opacity var(--fast) var(--ease);
+  }
+
+  main :is(h2, h3, h4):hover .anchor,
+  main :is(h2, h3, h4) .anchor:focus-visible {
+    opacity: 1;
+  }
+
   /* ---- responsive ------------------------------------------------------- */
 
   .scrim {
@@ -805,6 +1204,17 @@ const title = Astro.props.title as string | undefined;
   @media (min-width: 80rem) {
     main {
       padding: var(--s12) var(--s16) var(--s16);
+    }
+  }
+
+  @media (max-width: 39.99rem) {
+    .searchbtn .searchbtn-label,
+    .searchbtn kbd {
+      display: none;
+    }
+
+    .search-box {
+      margin: 6vh var(--s3) 0;
     }
   }
 

@@ -433,14 +433,12 @@ async function main() {
 
   // `ffmpeg-static` ships without drawtext (no libharfbuzz), so the vendored
   // Linux build is required for anything with text. Every preview has text.
+  // Off Linux there is no vendored build, so fall back to an `ffmpeg` on PATH
+  // (a full build with drawtext renders these fine) or $FFMPEG_PATH.
   const vendored = join(here, "..", "..", "vendor", "linux", process.arch, "ffmpeg");
-  const ffmpegPath = existsSync(vendored) ? vendored : undefined;
-  if (!ffmpegPath) {
-    console.error(
-      `No vendored ffmpeg at ${vendored}. Run \`node scripts/install-ffmpeg.mjs\` first.`
-    );
-    process.exit(1);
-  }
+  const ffmpegPath = existsSync(vendored)
+    ? vendored
+    : (process.env.FFMPEG_PATH ?? "ffmpeg");
 
   const jobs = [];
 
