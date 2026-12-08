@@ -359,7 +359,18 @@ entrance later, and `order`
 letters in stagger order and loops until the elements end (size the
 scene, or `hold`, accordingly). The pop and bounce render in both
 engines; the tilt needs the frame engine, as with `bouncyLetters`. See
-`examples/letter-control.ts`.
+`examples/letter-control.ts` for the pop, drop-in, tilt and centre-out
+variants.
+
+`examples/text-ring-replication.ts` puts the pieces together as a full
+six-second study of a ring-text animation: a centre word pops in inside
+a hand-drawn ellipse, words pop in around it along the ellipse
+(`rotate` turns each to its arc tangent), the ring swaps to a new
+sentence, then hard cuts swap the centre word — white on dark, a
+glowing question on black, and blue centre-word swaps on white. The
+ellipse is a plain `ellipse` shape element whose stroke fades out as
+the ring completes; per-word `at`/`hold` timing makes each word enter
+and leave on its beat.
 
 ### GPU text (opt-in)
 
