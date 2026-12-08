@@ -115,6 +115,30 @@ export const CAPTION_PRESETS = {
   },
 
   /**
+   * Karaoke-pop: giant Anton karaoke at Shorts size — 2–3 words per group,
+   * the spoken word sweeping in vivid yellow. The reference-Shorts grammar
+   * (short clauses, one emphatic word, yellow keyword) at a size that
+   * survives a phone screen.
+   *
+   * No position on purpose: captions dodge faces, so pass `y` per line for
+   * the art under it (the reference band is ~60% of frame height).
+   */
+  "karaoke-pop": {
+    style: "karaoke",
+    fontFile: "Anton-Regular.ttf",
+    fontSize: 84,
+    wordsPerLine: 3,
+    color: "#ffffff",
+    highlight: "#ffd60a",
+    fade: 0.08,
+    text: {
+      stroke: { color: "#000000", width: 7 },
+      shadow: { color: "#000000", x: 0, y: 4 },
+      textAlign: "center",
+    },
+  },
+
+  /**
    * Billboard: one giant word at a time, meant to sit BEHIND the subject.
    *
    * Anton fitted to (almost) the full frame width, high in the frame where a
@@ -316,6 +340,28 @@ export const TITLE_CARD_TEMPLATE: KinoTemplate = {
   },
 };
 
+/**
+ * Impact word with teeth: Anton with an elastic overshoot scale-in, for the
+ * one word a scene turns on. The overshoot is the point — a timid ease-out
+ * reads as nothing at Shorts cut rates.
+ */
+export const ELASTIC_WORD_TEMPLATE: KinoTemplate = {
+  id: "elastic-word",
+  type: "text",
+  props: {
+    fontSize: 116,
+    fontColor: "#ffffff",
+    fontFile: bundledAsset("Anton-Regular.ttf") ?? "Anton-Regular.ttf",
+    textAlign: "center",
+    stroke: { color: "#000000", width: 8 },
+    shadow: { color: "#000000", x: 0, y: 6 },
+    animation: {
+      scale: { from: 0.6, to: 1, duration: 0.5, easing: "easeOutElastic" },
+      opacity: { from: 0, to: 1, duration: 0.12 },
+    },
+  },
+};
+
 /** Every built-in text template, keyed by template id. */
 export const TEXT_TEMPLATES: Record<string, KinoTemplate> = {
   [BILLBOARD_TEXT_TEMPLATE.id]: BILLBOARD_TEXT_TEMPLATE,
@@ -324,6 +370,7 @@ export const TEXT_TEMPLATES: Record<string, KinoTemplate> = {
   [BOLD_BLOCK_TEMPLATE.id]: BOLD_BLOCK_TEMPLATE,
   [SOFT_LINE_TEMPLATE.id]: SOFT_LINE_TEMPLATE,
   [TITLE_CARD_TEMPLATE.id]: TITLE_CARD_TEMPLATE,
+  [ELASTIC_WORD_TEMPLATE.id]: ELASTIC_WORD_TEMPLATE,
 };
 
 export type CaptionPresetName = keyof typeof CAPTION_PRESETS;

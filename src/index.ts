@@ -129,6 +129,7 @@ export {
   BOLD_BLOCK_TEMPLATE,
   SOFT_LINE_TEMPLATE,
   TITLE_CARD_TEMPLATE,
+  ELASTIC_WORD_TEMPLATE,
   TEXT_TEMPLATES,
   isCaptionPresetName,
   resolveCaptionPreset,

@@ -224,6 +224,7 @@ s.addAll(captions(line, { preset: "shout", text: { shadow: { color: "#000", x: 2
 | --- | --- | --- |
 | `shout` | All caps, thick black stroke, centred on the art, one word at a time | Anton |
 | `shout-band` | The same face as a bottom-band line with a karaoke sweep | Anton |
+| `karaoke-pop` | Giant karaoke, 2–3 words, vivid-yellow spoken word — place it per line | Anton |
 | `billboard` | One giant word at a time, high in frame — made to sit behind the subject's head | Anton |
 | `plain` | Conventional subtitles: sentence case, thin outline, bottom-centre | Inter |
 
@@ -250,6 +251,21 @@ transparent PNG/WebM (for real footage, segment the subject yourself first),
 or chroma-key the top element. Video elements take the ffmpeg engine —
 `auto` falls back automatically for this stack. With a still alpha PNG on
 top, the frame engine draws the same stack (`examples/billboard.ts`).
+
+#### Karaoke-pop captions
+
+`karaoke-pop` is the Shorts grammar as a preset: Anton at 84px, 2–3 words
+per group, the spoken word sweeping in vivid yellow (`#ffd60a`), snappy
+0.08s fades. No position is pinned — pass `y` per line for the art under
+it (the reference band is ~60% of frame height):
+
+```typescript
+s.addAll(captions(line, { preset: "karaoke-pop", y: "60%" }));
+```
+
+Override `fontSize`/`highlight` per call as usual. See
+`examples/karaoke-pop.ts` for the preset at two heights plus the
+`elastic-word` template's overshoot pop.
 
 ### Text templates
 
@@ -281,6 +297,7 @@ for a 720-wide frame; override `fontSize`/`maxWidth` per element elsewhere.
 | `bold-block` | Bold sentence block for narration lines | Inter Bold |
 | `soft-line` | Quiet regular line, thin outline | Inter |
 | `title-card` | Title / end-card word with a settled shadow | Anton |
+| `elastic-word` | Impact word with an elastic overshoot pop-in | Anton |
 
 Every built-in template is also in the `TEXT_TEMPLATES` record, keyed by id.
 An unknown template id throws at build time rather than rendering plain text.

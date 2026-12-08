@@ -2,8 +2,10 @@ import { describe, test, expect } from "vitest";
 import { existsSync } from "node:fs";
 import {
   TEXT_TEMPLATES,
+  CAPTION_PRESETS,
   HOOK_WORD_TEMPLATE,
   BOLD_BLOCK_TEMPLATE,
+  resolveCaptionPreset,
 } from "../src/captions/presets.js";
 import { composition } from "../src/builder/index.js";
 import { normalizeComposition } from "../src/normalize/index.js";
@@ -71,5 +73,20 @@ describe("text templates", () => {
       })
       .build();
     expect(() => normalizeComposition(comp)).toThrow(/Unknown template/);
+  });
+});
+
+describe("karaoke-pop preset", () => {
+  test("is a big yellow-sweep karaoke with no pinned position", () => {
+    const preset = CAPTION_PRESETS["karaoke-pop"];
+    expect(preset.style).toBe("karaoke");
+    expect(preset.fontSize).toBe(84);
+    expect(preset.wordsPerLine).toBe(3);
+    expect(preset.highlight).toBe("#ffd60a");
+    expect(preset).not.toHaveProperty("y");
+    expect(preset).not.toHaveProperty("x");
+    const resolved = resolveCaptionPreset("karaoke-pop", {}, 720, "believed");
+    expect(resolved.fontSize).toBe(84);
+    expect(existsSync(resolved.text?.fontFile as string)).toBe(true);
   });
 });
