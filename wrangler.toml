@@ -1,0 +1,15 @@
+# Cloudflare Pages project for the docs site (Git-integrated deploys).
+#
+# The Astro site lives in docs-site/ and builds to docs-site/dist. When the
+# repo is connected in the Cloudflare dashboard (Workers & Pages -> Create
+# -> Pages -> Connect to Git), use:
+#   build command:  cd docs-site && corepack enable && pnpm install --frozen-lockfile && pnpm build
+#   output dir:     docs-site/dist
+# The keys below pin the same values in-repo (name + output dir), and the
+# [build] command covers Workers-style git builds.
+name = "kino"
+pages_build_output_dir = "docs-site/dist"
+compatibility_date = "2026-09-01"
+
+[build]
+command = "cd docs-site && corepack enable && pnpm install --frozen-lockfile && pnpm build"

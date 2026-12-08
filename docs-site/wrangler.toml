@@ -1,8 +1,0 @@
-# Cloudflare Pages project for the docs site. The build itself is plain
-# Astro: `pnpm install && pnpm build` in this directory, output `dist/`.
-# Deploys run from GitHub Actions (.github/workflows/cloudflare-pages.yml)
-# on pushes to main; this file pins the project name and output dir so
-# `wrangler pages deploy dist` works locally too.
-name = "kino"
-pages_build_output_dir = "dist"
-compatibility_date = "2026-09-01"
