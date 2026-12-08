@@ -61,6 +61,16 @@ export interface LetterControlOptions {
   tilt?: number;
   /** Ease for the tilt settle. Default `"easeOutBack"`. */
   tiltEasing?: Easing;
+  /**
+   * Hop height in pixels for the looping wave bounce: after its entrance
+   * pop settles, each letter hops up by this much and lands, the wave
+   * travelling across the word in stagger order and repeating until the
+   * element ends. Default 0 (no hop). This is the motion that keeps the
+   * word alive after entrance instead of freezing.
+   */
+  bounce?: number;
+  /** Seconds between one letter's hops. Default 1.2. */
+  bouncePeriod?: number;
   /** Stagger order. Default `"ltr"`. */
   order?: LetterOrder;
   /** Extra pixels between neighbouring letters. Default 0. */
@@ -108,6 +118,8 @@ export function letterControl(
   const rise = opts.rise ?? 0;
   const tilt = opts.tilt ?? 0;
   const tiltEasing = opts.tiltEasing ?? "easeOutBack";
+  const bounce = opts.bounce ?? 0;
+  const bouncePeriod = opts.bouncePeriod ?? 1.2;
   const spacing = opts.letterSpacing ?? 0;
   const fontFile = opts.fontFile
     ? (bundledAsset(opts.fontFile) ?? opts.fontFile)
@@ -132,13 +144,25 @@ export function letterControl(
       scale: { from: fromScale, to: 1, duration, easing: scaleEasing },
       opacity: { from: 0, to: 1, duration: 0.12 },
     };
-    if (rise) {
-      animation.y = {
-        keyframes: [
-          { at: 0, value: rise },
-          { at: duration, value: 0, easing: "easeOutBounce" },
-        ],
-      };
+    if (rise || bounce) {
+      // One y track: the entrance drop-in (if any) settles to the slot, then
+      // the wave hops repeat — up fast, landing with a bounce — phased by
+      // stagger rank so the hop travels across the word and loops.
+      const kfs: { at: number; value: number; easing?: Easing }[] = [
+        { at: 0, value: rise },
+      ];
+      if (rise) kfs.push({ at: duration, value: 0, easing: "easeOutBounce" });
+      if (bounce) {
+        const hopDur = Math.min(0.5, bouncePeriod * 0.45);
+        const total = duration + hold;
+        for (let t0 = duration + rank * stagger; t0 + hopDur <= total; t0 += bouncePeriod) {
+          kfs.push({ at: t0, value: 0 });
+          kfs.push({ at: t0 + hopDur * 0.45, value: -bounce, easing: "easeOut" });
+          kfs.push({ at: t0 + hopDur, value: 0, easing: "easeOutBounce" });
+        }
+      }
+      kfs.sort((a, b) => a.at - b.at);
+      animation.y = { keyframes: kfs };
     }
     if (tilt) {
       animation.rotate = {

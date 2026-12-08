@@ -39,6 +39,18 @@ describe("letterControl", () => {
     anims.forEach((a) => expect(a.rotate.to).toBe(0));
   });
 
+  test("bounce adds looping wave hops after the entrance settles", () => {
+    const els = letterControl("bob", { fontSize: 100, bounce: 28, bouncePeriod: 0.8, hold: 3 });
+    const kfs = (els[0].animation as unknown as Record<string, any>).y.keyframes;
+    const apexes = kfs.filter((k: any) => k.value === -28);
+    expect(apexes.length).toBeGreaterThanOrEqual(3);
+    expect(apexes[0].at).toBeGreaterThan(0.4); // after the entrance pop
+    // The wave is phased by rank: letter 2 hops later than letter 0.
+    const kfs2 = (els[2].animation as unknown as Record<string, any>).y.keyframes;
+    const first2 = kfs2.find((k: any) => k.value === -28).at;
+    expect(first2).toBeGreaterThan(apexes[0].at);
+  });
+
   test("order reverses and centres the stagger", () => {
     const rtl = letterControl("abc", { fontSize: 100, order: "rtl" });
     expect(rtl.map((e) => e.startAt)).toEqual([0.14, 0.07, 0]);

@@ -352,9 +352,12 @@ Defaults are the plain pop: scale 0→1 over 0.4 s with `easeOutBack`
 (~10% overshoot), 0.07 s between letters. `fromScale`/`scaleEasing`
 retune the pop, `rise` (px) adds a drop-in settle, `tilt` (degrees) a
 launch lean that alternates sign per letter, and `order`
-(`"ltr"`/`"rtl"`/`"center-out"`) changes which letter leads. The pop
-renders in both engines; the tilt needs the frame engine, as with
-`bouncyLetters`. See `examples/letter-control.ts`.
+(`"ltr"`/`"rtl"`/`"center-out"`) changes which letter leads. `bounce`
+(px) keeps the word moving after the entrance: a hop travels across the
+letters in stagger order and loops until the elements end (size the
+scene, or `hold`, accordingly). The pop and bounce render in both
+engines; the tilt needs the frame engine, as with `bouncyLetters`. See
+`examples/letter-control.ts`.
 
 ### GPU text (opt-in)
 
