@@ -251,6 +251,40 @@ or chroma-key the top element. Video elements take the ffmpeg engine —
 `auto` falls back automatically for this stack. With a still alpha PNG on
 top, the frame engine draws the same stack (`examples/billboard.ts`).
 
+### Text templates
+
+For words you place yourself — hooks, titles, one-off shouts — built-in
+**text templates** pin the look with no position attached:
+
+```typescript
+import { HOOK_WORD_TEMPLATE } from "@glitchoff/kino";
+
+composition({ width: 720, height: 1280 })
+  .template(HOOK_WORD_TEMPLATE)
+  .scene({ duration: 2 }, (s) => {
+    s.text("BOOM", { template: "hook-word", x: "center", y: "30%" });
+  });
+```
+
+Register with `.template()`, apply by id with `{ template: "…" }`, and
+anything passed on the element wins over the template. Templates carry
+**no `x`/`y`** on purpose: where a word sits depends on the art under it —
+dodging a face, clearing a speech balloon, sitting in a Short's 58–62%
+caption band — so placement is always yours, per element. Sizes are pixels
+for a 720-wide frame; override `fontSize`/`maxWidth` per element elsewhere.
+
+| Template | Look | Font |
+| --- | --- | --- |
+| `hook-word` | Cold-open impact: huge, heavy stroke + shadow, pop-in | Anton |
+| `shout-word` | The `shout` look for one hand-placed word | Anton |
+| `billboard-word` | Giant word meant for a cut-out layer on top (head height) | Anton |
+| `bold-block` | Bold sentence block for narration lines | Inter Bold |
+| `soft-line` | Quiet regular line, thin outline | Inter |
+| `title-card` | Title / end-card word with a settled shadow | Anton |
+
+Every built-in template is also in the `TEXT_TEMPLATES` record, keyed by id.
+An unknown template id throws at build time rather than rendering plain text.
+
 ### GPU text (opt-in)
 
 `drawtext` is ffmpeg's text filter, and each karaoke word costs it about four

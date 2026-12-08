@@ -124,6 +124,12 @@ export { resolveGpuCap, bundledGpuCapPath, gpuCapPlatform } from "./captions/gpu
 export {
   CAPTION_PRESETS,
   BILLBOARD_TEXT_TEMPLATE,
+  HOOK_WORD_TEMPLATE,
+  SHOUT_WORD_TEMPLATE,
+  BOLD_BLOCK_TEMPLATE,
+  SOFT_LINE_TEMPLATE,
+  TITLE_CARD_TEMPLATE,
+  TEXT_TEMPLATES,
   isCaptionPresetName,
   resolveCaptionPreset,
   bundledAsset,

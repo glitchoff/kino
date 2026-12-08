@@ -182,9 +182,11 @@ export const CAPTION_PRESETS = {
  *   });
  * ```
  *
- * `maxWidth` is sized for a 720px-wide frame (0.96 × 720); override it (and
- * `fontSize`) per element for other frame sizes. Per-element options win
- * over the template, as usual.
+ * Like every template here it carries no position: place the word yourself
+ * (for the billboard gag, head height is roughly `y: "center-180"` on a
+ * 720×1280 frame). `maxWidth` is sized for a 720px-wide frame (0.96 × 720);
+ * override it (and `fontSize`) per element for other frame sizes.
+ * Per-element options win over the template, as usual.
  */
 export const BILLBOARD_TEXT_TEMPLATE: KinoTemplate = {
   id: "billboard-word",
@@ -193,8 +195,6 @@ export const BILLBOARD_TEXT_TEMPLATE: KinoTemplate = {
     fontSize: 176,
     fontColor: "#d7f24b",
     fontFile: bundledAsset("Anton-Regular.ttf") ?? "Anton-Regular.ttf",
-    x: "center",
-    y: "center-180",
     textAlign: "center",
     maxWidth: 691,
     animation: {
@@ -202,6 +202,128 @@ export const BILLBOARD_TEXT_TEMPLATE: KinoTemplate = {
       opacity: { from: 0, to: 1, duration: 0.12 },
     },
   },
+};
+
+/**
+ * Built-in text templates — a *look* for hand-placed `text()` elements, with
+ * deliberately no position.
+ *
+ * A caption preset bundles timing with look and is applied per line; a text
+ * template is for words you place yourself (hooks, titles, one-off shouts).
+ * None of them carry `x`/`y`: where a word sits depends on the art underneath
+ * it — dodging a face, clearing a speech balloon, sitting in the 58–62%
+ * caption band of a Short — so placement is always the caller's, per
+ * element. Sizes are for a 720px-wide frame; override `fontSize`/`maxWidth`
+ * per element for other frames. Per-element options win over the template.
+ *
+ * ```ts
+ * composition({ width: 720, height: 1280 })
+ *   .template(HOOK_WORD_TEMPLATE)
+ *   .scene({ duration: 2 }, (s) => {
+ *     s.text("BOOM", { template: "hook-word", x: "center", y: "30%" });
+ *   });
+ * ```
+ */
+
+/** Cold-open impact word: huge Anton, heavy stroke + drop shadow, pop-in. */
+export const HOOK_WORD_TEMPLATE: KinoTemplate = {
+  id: "hook-word",
+  type: "text",
+  props: {
+    fontSize: 132,
+    fontColor: "#ffffff",
+    fontFile: bundledAsset("Anton-Regular.ttf") ?? "Anton-Regular.ttf",
+    textAlign: "center",
+    stroke: { color: "#000000", width: 8 },
+    shadow: { color: "#000000", x: 0, y: 6 },
+    animation: {
+      scale: { from: 0.8, to: 1, duration: 0.18, easing: "easeOutBack" },
+      opacity: { from: 0, to: 1, duration: 0.12 },
+    },
+  },
+};
+
+/** The `shout` look for a single hand-placed word: Anton, thick stroke, pop. */
+export const SHOUT_WORD_TEMPLATE: KinoTemplate = {
+  id: "shout-word",
+  type: "text",
+  props: {
+    fontSize: 96,
+    fontColor: "#ffffff",
+    fontFile: bundledAsset("Anton-Regular.ttf") ?? "Anton-Regular.ttf",
+    textAlign: "center",
+    stroke: { color: "#000000", width: 7 },
+    animation: {
+      scale: { from: 0.85, to: 1, duration: 0.18, easing: "easeOutBack" },
+      opacity: { from: 0, to: 1, duration: 0.12 },
+    },
+  },
+};
+
+/**
+ * Bold reading block: Inter Bold sentence text with a thin separating stroke.
+ * The workhorse for narration lines you place yourself — pair with a
+ * `maxWidth` (or let the element wrap at the frame width you pass).
+ */
+export const BOLD_BLOCK_TEMPLATE: KinoTemplate = {
+  id: "bold-block",
+  type: "text",
+  props: {
+    fontSize: 56,
+    fontColor: "#ffffff",
+    fontFile: bundledAsset("Inter-Bold.ttf") ?? "Inter-Bold.ttf",
+    textAlign: "center",
+    lineHeight: 1.15,
+    stroke: { color: "#000000", width: 4 },
+    animation: {
+      opacity: { from: 0, to: 1, duration: 0.12 },
+    },
+  },
+};
+
+/** Quiet line: Inter regular, thin outline — the `plain` look for `text()`. */
+export const SOFT_LINE_TEMPLATE: KinoTemplate = {
+  id: "soft-line",
+  type: "text",
+  props: {
+    fontSize: 44,
+    fontColor: "#ffffff",
+    fontFile: bundledAsset("Inter-Regular.ttf") ?? "Inter-Regular.ttf",
+    textAlign: "center",
+    lineHeight: 1.25,
+    stroke: { color: "#000000", width: 3 },
+    animation: {
+      opacity: { from: 0, to: 1, duration: 0.12 },
+    },
+  },
+};
+
+/** Title / end-card word: Anton at card size, settled shadow, gentle settle. */
+export const TITLE_CARD_TEMPLATE: KinoTemplate = {
+  id: "title-card",
+  type: "text",
+  props: {
+    fontSize: 84,
+    fontColor: "#ffffff",
+    fontFile: bundledAsset("Anton-Regular.ttf") ?? "Anton-Regular.ttf",
+    textAlign: "center",
+    stroke: { color: "#000000", width: 7 },
+    shadow: { color: "#000000", x: 0, y: 6 },
+    animation: {
+      scale: { from: 0.95, to: 1, duration: 0.3, easing: "easeOut" },
+      opacity: { from: 0, to: 1, duration: 0.2 },
+    },
+  },
+};
+
+/** Every built-in text template, keyed by template id. */
+export const TEXT_TEMPLATES: Record<string, KinoTemplate> = {
+  [BILLBOARD_TEXT_TEMPLATE.id]: BILLBOARD_TEXT_TEMPLATE,
+  [HOOK_WORD_TEMPLATE.id]: HOOK_WORD_TEMPLATE,
+  [SHOUT_WORD_TEMPLATE.id]: SHOUT_WORD_TEMPLATE,
+  [BOLD_BLOCK_TEMPLATE.id]: BOLD_BLOCK_TEMPLATE,
+  [SOFT_LINE_TEMPLATE.id]: SOFT_LINE_TEMPLATE,
+  [TITLE_CARD_TEMPLATE.id]: TITLE_CARD_TEMPLATE,
 };
 
 export type CaptionPresetName = keyof typeof CAPTION_PRESETS;

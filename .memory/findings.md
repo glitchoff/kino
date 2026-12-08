@@ -12,6 +12,10 @@ ticket teaches something that will outlive it, it belongs here.
 
 ---
 
+## 2026-12-08 — text templates carry no position
+
+Built-in text templates (`hook-word`, `shout-word`, `bold-block`, `soft-line`, `title-card`, plus `billboard-word`) pin the *look* only — font, size, stroke, shadow, animation. No `x`/`y`/`offsetX`/`offsetY` in any template props; placement is per element so the same look can dodge faces/panels at a Short's 58–62% caption band or anywhere else. `billboard-word` previously pinned `x:"center", y:"center-180"` — removed; place it at head height yourself (~`center-180` on 720×1280). Regression test: `test/text-templates.test.ts` asserts position-freedom for every template in `TEXT_TEMPLATES`.
+
 ## 2026-12-08 — matte:true: builder dropped the option, VP9 drops alpha, captions sit at zIndex 100
 
 Three bugs stacked to make the first billboard render wrong (word drawn *over*
