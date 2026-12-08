@@ -31,6 +31,15 @@ function remarkDocsLinks() {
 export default defineConfig({
   outDir: "./dist",
   build: { format: "directory" },
+  // The examples gallery lazily imports the committed frame-draw browser
+  // bundle from public/ at runtime; keep Rollup from trying to resolve it.
+  vite: {
+    build: {
+      rollupOptions: {
+        external: ["/browser/frame-draw.js"],
+      },
+    },
+  },
   markdown: {
     remarkPlugins: [remarkDocsLinks, remarkPreviewDirective],
   },
