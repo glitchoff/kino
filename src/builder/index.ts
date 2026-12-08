@@ -306,12 +306,6 @@ export interface VideoOptions extends MediaOptions {
   speed?: number;
   loop?: boolean;
   volume?: number | string;
-  /**
-   * Segment the subject out of this video (rembg) and composite only the
-   * cut-out with alpha. The standard billboard stack: this same video as
-   * the plate, billboard captions, then this element on top.
-   */
-  matte?: boolean;
 }
 
 export interface HtmlOptions extends ElementOptions {
@@ -392,7 +386,7 @@ export function image(src: string, options: MediaOptions = {}): ImageElement {
 }
 
 export function video(src: string, options: VideoOptions = {}): VideoElement {
-  const { width, height, fit, trimStart, trimEnd, cuts, keep, speed, loop, volume, chromaKey, matte } = options;
+  const { width, height, fit, trimStart, trimEnd, cuts, keep, speed, loop, volume, chromaKey } = options;
   return {
     type: "video",
     src,
@@ -407,7 +401,6 @@ export function video(src: string, options: VideoOptions = {}): VideoElement {
     ...(loop !== undefined ? { loop } : {}),
     ...(volume !== undefined ? { volume } : {}),
     ...(chromaKey !== undefined ? { chromaKey } : {}),
-    ...(matte !== undefined ? { matte } : {}),
     ...baseFrom(options),
   } as VideoElement;
 }

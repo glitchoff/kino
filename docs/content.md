@@ -234,32 +234,22 @@ s.addAll(captions(line, { preset: "shout", text: { shadow: { color: "#000", x: 2
 
 `billboard` renders one giant word at a time, high in the frame. On its own it
 is just a very large shout caption; the look comes from layering — plate, then
-the billboard captions, then the subject's matte on top, so the head occludes
+the billboard captions, then a cut-out layer on top, so the head occludes
 the middle of every word:
 
 ```typescript
 comp.scene({ duration: line.seconds + 0.4 }, (s) => {
-  s.video("./talking-head.mp4", { x: 0, y: 0, width: 720, height: 1280, fit: "fill" });
+  s.image("./plate.png", { x: 0, y: 0, width: 720, height: 1280, fit: "fill" });
   s.addAll(captions(line, { preset: "billboard" }));
-  s.video("./talking-head.mp4", { x: 0, y: 0, width: 720, height: 1280, fit: "fill", matte: true });
+  s.image("./subject-cutout.png", { x: 0, y: 0, width: 720, height: 1280, fit: "fill" });
 });
 ```
 
-The top layer needs alpha, not a chroma key. `matte: true` segments the
-subject out of that very clip (rembg human segmentation, cached by content)
-and composites only the cut-out — one talking-head video is both layers:
-
-```typescript
-s.video("./talking-head.mp4", { x: 0, y: 0, width: 720, height: 1280, fit: "fill" });
-s.addAll(captions(line, { preset: "billboard" }));
-s.video("./talking-head.mp4", { x: 0, y: 0, width: 720, height: 1280, fit: "fill", matte: true });
-```
-
-Matting needs a Python with rembg installed (`mattePython` option or
-`$KINO_MATTE_PYTHON`); the model downloads on first use into the kino cache.
-Video elements take the ffmpeg engine — `auto` falls back automatically for
-this stack. With a still matte PNG instead of a video, the frame engine draws
-the same stack (`examples/billboard.ts`).
+The top layer needs alpha, not a chroma key — supply it as a precomputed
+transparent PNG/WebM (for real footage, segment the subject yourself first),
+or chroma-key the top element. Video elements take the ffmpeg engine —
+`auto` falls back automatically for this stack. With a still alpha PNG on
+top, the frame engine draws the same stack (`examples/billboard.ts`).
 
 ### GPU text (opt-in)
 

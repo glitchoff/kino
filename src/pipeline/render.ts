@@ -9,7 +9,6 @@ import { renderTakumiElements } from "./elements/takumi-elements.js";
 import { renderPrescaledAssets } from "./elements/prescale.js";
 import { renderGpuCaptions } from "./elements/gpu-text.js";
 import { extractKino, readKinoManifest } from "../artifact/index.js";
-import { resolveMatteElements, compositionHasMatte } from "./resolve-matte.js";
 import { renderSegmented } from "./render-segmented.js";
 import { normalizeComposition } from "../normalize/index.js";
 import { renderFrames, frameEngineBlocker } from "./render-frames.js";
@@ -135,16 +134,6 @@ export async function render(
     // or a file to split, and a synthesised line never needs splitting.
     if (compositionHasIsolate(composition)) {
       composition = await resolveIsolateTracks(composition, { ffmpegBin, verbose: options.verbose });
-    }
-    // Subject mattes: cut each `matte: true` video to an alpha WebM before
-    // compile (async subprocess, like TTS/isolation above).
-    if (compositionHasMatte(composition)) {
-      composition = await resolveMatteElements(composition, {
-        python: options.mattePython,
-        model: options.matteModel,
-        feather: options.matteFeather,
-        provider: options.matteProvider,
-      });
     }
     resolvedComposition = composition;
     await assertDrawtextSupport(ffmpegBin, composition);

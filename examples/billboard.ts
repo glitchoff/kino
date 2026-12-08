@@ -6,12 +6,12 @@
  *
  *   1. the plate (here a generated room),
  *   2. the billboard captions — one huge word at a time,
- *   3. the subject matte on top (here a transparent PNG silhouette).
+ *   3. the subject cut-out on top (here a transparent PNG silhouette).
  *
  * The head occludes the middle of every word; the word still reads, but the
- * subject reads first. For real footage the matte comes from segmentation
- * (see matte_subject.py in paper-ghost, or a chroma-keyed element) — the
- * composition is identical either way.
+ * subject reads first. For real footage the cut-out comes from your own
+ * segmentation (or a chroma-keyed element) — the composition is identical
+ * either way.
  *
  * Render: `npx kino examples/billboard.ts -o billboard.mp4`
  * Preview: `npx kino preview examples/billboard.ts`

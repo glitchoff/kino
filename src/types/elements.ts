@@ -443,14 +443,7 @@ export interface VideoElement extends BaseElement {
   volume?: number | string;
   /** Key out a background colour (green/blue screen). `true` keys green. */
   chromaKey?: boolean | ChromaKeyConfig;
-  /**
-   * Segment the subject out of this video and play only the cut-out, with
-   * alpha — the top layer of a billboard stack over the same footage as the
-   * plate. `render()` resolves this to a cached alpha WebM before compile
-   * (needs a Python with rembg; see `mattePython`). Forces the ffmpeg path.
-   */
-  matte?: boolean;
-  /** @internal Keep this layer's alpha through the media chain (matte). */
+  /** @internal Keep this layer's alpha through the media chain. */
   preserveAlpha?: boolean;
 }
 

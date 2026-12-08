@@ -29,18 +29,6 @@ export interface RenderOptions {
    * elements need their Takumi PNGs (browser HTML is a later slice).
    */
   engine?: "ffmpeg" | "frames" | "auto";
-  /**
-   * Python interpreter with rembg installed, for `matte: true` video
-   * elements. Default: `$KINO_MATTE_PYTHON`, else `python` on PATH. The
-   * segmentation model downloads on first use (~170 MB) into the kino cache.
-   */
-  mattePython?: string;
-  /** rembg session model for matte elements. Default `u2net_human_seg`. */
-  matteModel?: string;
-  /** Alpha edge blur radius (px) for matte elements. Default 1. */
-  matteFeather?: number;
-  /** Device for matte inference: `auto` (CUDA when available), `cpu`, or `cuda`. Default `auto`. */
-  matteProvider?: "auto" | "cpu" | "cuda";
   ffmpegPath?: string;
   verbose?: boolean;
   encoder?: VideoEncoder;

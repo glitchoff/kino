@@ -120,9 +120,9 @@ export const CAPTION_PRESETS = {
    * Anton fitted to (almost) the full frame width, high in the frame where a
    * head is, in a flat lime with no stroke — the "one giant word behind your
    * head on every phrase" look. The occlusion is not the preset's doing:
-   * stack plate → billboard captions → subject matte (alpha PNG/WebM, or a
+   * stack plate → billboard captions → a cut-out layer (alpha PNG/WebM, or a
    * chroma-keyed element) and the head covers the middle of every word.
-   * Without a matte on top it is simply a very large shout caption. Colour
+   * Without a cut-out on top it is simply a very large shout caption. Colour
    * and `y` are caller-overridable like every preset.
    */
   billboard: {
