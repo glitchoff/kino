@@ -12,6 +12,10 @@ ticket teaches something that will outlive it, it belongs here.
 
 ---
 
+## 2026-12-08 — billboard-serif / pill-caption / eyebrow templates (reference-look pass)
+
+Playfair Display Italic is already bundled (`assets/fonts/PlayfairDisplay-700Italic.ttf`), so the giant behind-subject serif word needs no font-style axis — the file itself is the italic face and draws on both engines. Text `box` corners are square in both engines; the pill look is a rounded-rect shape (`radius` = height/2) behind `pill-caption` text with `box: false`. Gradient text remains unsupported — solid pale lime (`#d9f99d`) stands in for the reference's lime gradient.
+
 ## 2026-12-08 — karaoke-pop preset + elastic-word template (motion-first)
 
 `karaoke-pop` caption preset: Anton 84 karaoke, 3 words/group, `#ffd60a` spoken-word sweep, `fade: 0.08`, stroke 7 + shadow — and no `y`/`x`, so placement is per line (reference Shorts band ~60%: `y: "60%"`). `elastic-word` text template: Anton 116 with `easeOutElastic` scale-in (0.5s) — a timid ease-out reads as nothing at Shorts cut rates. Demo: `examples/karaoke-pop.ts`.

@@ -298,8 +298,16 @@ for a 720-wide frame; override `fontSize`/`maxWidth` per element elsewhere.
 | `soft-line` | Quiet regular line, thin outline | Inter |
 | `title-card` | Title / end-card word with a settled shadow | Anton |
 | `elastic-word` | Impact word with an elastic overshoot pop-in | Anton |
+| `billboard-serif` | Giant serif-italic word behind the subject, pale lime | Playfair Display Italic |
+| `pill-caption` | Navy text on white; pair with a rounded-rect shape for a true pill | Montserrat |
+| `eyebrow` | Small sans label, no stroke | Inter |
 
 Every built-in template is also in the `TEXT_TEMPLATES` record, keyed by id.
+For a true pill (fully rounded), layer a rounded-rect shape behind a
+`pill-caption` text with `box: false` — text `box` corners are square in
+both engines: `rect({ radius: height / 2, fill: "#ffffff", width, height })`.
+`examples/billboard-serif.ts` stacks the whole reference look — eyebrow,
+giant serif word, subject silhouette over it, pill caption.
 An unknown template id throws at build time rather than rendering plain text.
 
 ### GPU text (opt-in)

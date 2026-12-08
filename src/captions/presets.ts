@@ -362,6 +362,69 @@ export const ELASTIC_WORD_TEMPLATE: KinoTemplate = {
   },
 };
 
+/**
+ * Giant serif-italic word for behind-subject stacks — the elegant
+ * talking-head look ("coffee" behind the head). Pale lime, no stroke; the
+ * bundled Playfair Display Italic file *is* the italic face, so it draws
+ * correctly on both engines with no font-style axis. Place it high and run
+ * the subject cut-out (or a still alpha PNG) over the middle.
+ */
+export const BILLBOARD_SERIF_TEMPLATE: KinoTemplate = {
+  id: "billboard-serif",
+  type: "text",
+  props: {
+    fontSize: 176,
+    fontColor: "#d9f99d",
+    fontFile:
+      bundledAsset("fonts/PlayfairDisplay-700Italic.ttf") ??
+      "fonts/PlayfairDisplay-700Italic.ttf",
+    textAlign: "center",
+    animation: {
+      scale: { from: 0.98, to: 1, duration: 0.45, easing: "easeOut" },
+      opacity: { from: 0, to: 1, duration: 0.35 },
+    },
+  },
+};
+
+/**
+ * Pill caption text: navy medium sans on white. With `box: true` the box
+ * corners are square in both engines — for a true pill, layer a
+ * rounded-rect shape (`radius` = half its height, white fill) behind the
+ * text and pass `box: false` per element.
+ */
+export const PILL_CAPTION_TEMPLATE: KinoTemplate = {
+  id: "pill-caption",
+  type: "text",
+  props: {
+    fontSize: 42,
+    fontColor: "#17203a",
+    fontFile:
+      bundledAsset("fonts/Montserrat-600.ttf") ?? "fonts/Montserrat-600.ttf",
+    textAlign: "center",
+    box: true,
+    boxColor: "#ffffff",
+    boxPadding: 16,
+    animation: {
+      opacity: { from: 0, to: 1, duration: 0.15 },
+    },
+  },
+};
+
+/** Small sans label — the quiet "not weak" eyebrow over a talking head. */
+export const EYEBROW_TEMPLATE: KinoTemplate = {
+  id: "eyebrow",
+  type: "text",
+  props: {
+    fontSize: 34,
+    fontColor: "#ffffff",
+    fontFile: bundledAsset("Inter-Regular.ttf") ?? "Inter-Regular.ttf",
+    textAlign: "left",
+    animation: {
+      opacity: { from: 0, to: 1, duration: 0.2 },
+    },
+  },
+};
+
 /** Every built-in text template, keyed by template id. */
 export const TEXT_TEMPLATES: Record<string, KinoTemplate> = {
   [BILLBOARD_TEXT_TEMPLATE.id]: BILLBOARD_TEXT_TEMPLATE,
@@ -371,6 +434,9 @@ export const TEXT_TEMPLATES: Record<string, KinoTemplate> = {
   [SOFT_LINE_TEMPLATE.id]: SOFT_LINE_TEMPLATE,
   [TITLE_CARD_TEMPLATE.id]: TITLE_CARD_TEMPLATE,
   [ELASTIC_WORD_TEMPLATE.id]: ELASTIC_WORD_TEMPLATE,
+  [BILLBOARD_SERIF_TEMPLATE.id]: BILLBOARD_SERIF_TEMPLATE,
+  [PILL_CAPTION_TEMPLATE.id]: PILL_CAPTION_TEMPLATE,
+  [EYEBROW_TEMPLATE.id]: EYEBROW_TEMPLATE,
 };
 
 export type CaptionPresetName = keyof typeof CAPTION_PRESETS;
