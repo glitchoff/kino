@@ -44,6 +44,13 @@ you only want the shape of a day.
   Smoke-verified endpoints live (`/api/live-comp`, `/api/asset`, `/api/font`,
   `/api/mix.wav`, `/api/frame-draw.js`). Docs overhaul running in a
   background subagent (slices 1–3 committed).
+- Live editor redesign (uncommitted at time of writing): `/live` rebuilt
+  from scratch as an editor bench — scene rail with thumbnails + search,
+  fitted canvas with Fit/100%/200%, transport with frame stepping and loop,
+  multi-track timeline (Captions word chips, Graphics chips, Video scene
+  blocks with thumbnails, Music waveform from the decoded mix) with zoom.
+  Also fixed in passing: canvas overflowed the stage (captions hidden
+  behind chrome) — fitted explicitly in JS now.
 
 ---
 

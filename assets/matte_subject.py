@@ -100,6 +100,35 @@ def pick_providers(want: str):
     return None
 
 
+def clean_alpha(im: Image.Image) -> Image.Image:
+    """Keep only the largest foreground component and fill its holes.
+
+    rembg sometimes sweeps nearby objects (a hat on the wall by the head)
+    into the mask and drops interior regions (a bright forehead). The
+    subject is one connected mass: keep its largest component, fill holes
+    inside it, zero everything else.
+    """
+    if im.mode != "RGBA":
+        return im
+    try:
+        from scipy import ndimage
+    except ImportError:
+        return im
+    a = np.asarray(im.getchannel("A")).copy()
+    mask = a > 128
+    lab, n = ndimage.label(mask)
+    if n == 0:
+        return im
+    if n > 1:
+        sizes = ndimage.sum_labels(mask, lab, range(1, n + 1))
+        mask = lab == (1 + int(np.argmax(sizes)))
+    filled = ndimage.binary_fill_holes(mask)
+    a[~filled] = 0
+    a[filled & (a < 128)] = 255
+    im.putalpha(Image.fromarray(a, mode="L"))
+    return im
+
+
 def feather_alpha(im: Image.Image, radius: float) -> Image.Image:
     if radius <= 0 or im.mode != "RGBA":
         return im
@@ -123,7 +152,7 @@ def main() -> int:
 
     if ext in IMAGE_EXTS:
         im = Image.open(args.input).convert("RGB")
-        out = feather_alpha(remove(im, session=session, alpha_matting=False), args.feather)
+        out = feather_alpha(clean_alpha(remove(im, session=session, alpha_matting=False)), args.feather)
         out.save(args.output)
         print(f"wrote {args.output} ({out.size[0]}x{out.size[1]})")
         return 0
@@ -172,7 +201,7 @@ def main() -> int:
             if len(raw) < frame_bytes:
                 break
             im = Image.frombytes("RGB", (w, h), raw)
-            cut = feather_alpha(remove(im, session=session, alpha_matting=False), args.feather)
+            cut = feather_alpha(clean_alpha(remove(im, session=session, alpha_matting=False)), args.feather)
             encode.stdin.write(np.asarray(cut).tobytes())
             n += 1
             if n % 100 == 0:

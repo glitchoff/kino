@@ -545,7 +545,10 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
             buildMediaScaleFilter({
               ...previewMedia,
               cuda: useScaleCuda,
-              preserveAlpha: elem.type === "shape" || undefined,
+              preserveAlpha:
+                elem.type === "shape" ||
+                (elem as NormalizedVideoElement).preserveAlpha ||
+                undefined,
             }) +
             (colorFilter ? `,${colorFilter}` : "") +
             (blurFilter ? `,${blurFilter}` : "");
@@ -556,7 +559,11 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
           // opaque layer blurs the element's edges into a black rectangle rather
           // than into transparency.
           const keyed = (media as { chromaKey?: unknown }).chromaKey !== undefined;
-          const needsAlpha = keyed || elem.type === "shape" || !!blurFilter;
+          const needsAlpha =
+            keyed ||
+            elem.type === "shape" ||
+            !!blurFilter ||
+            !!(elem as NormalizedVideoElement).preserveAlpha;
           const keyFilter = keyed
             ? `,${useChromakeyCuda
                 ? buildChromaKeyCudaFilter((media as { chromaKey: ChromaKey }).chromaKey)

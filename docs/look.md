@@ -307,7 +307,7 @@ Two independent things share the name, and they are not interchangeable.
 | | Applies to | Implemented types | Built with |
 | --- | --- | --- | --- |
 | **Scene transition** | a scene arriving after another | all eleven | `xfade` between two scene pads |
-| **Layer transition** | any single element | every `KinoTransitionType` | an alpha ramp on the element's own layer |
+| **Layer transition** | any single element | every `KinoTransitionType` | the layer's own alpha (plus position for slides/pushes), in one `geq` pass |
 
 **Frame engine:** scene transitions **throw** — use hard cuts or the ffmpeg
 engine. Layer transitions and `transitionTo` warn once and are skipped: the
