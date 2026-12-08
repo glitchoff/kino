@@ -379,6 +379,7 @@ export const BILLBOARD_SERIF_TEMPLATE: KinoTemplate = {
       bundledAsset("fonts/PlayfairDisplay-700Italic.ttf") ??
       "fonts/PlayfairDisplay-700Italic.ttf",
     textAlign: "center",
+    shadow: { color: "#a3e635", blur: 22 },
     animation: {
       scale: { from: 0.98, to: 1, duration: 0.45, easing: "easeOut" },
       opacity: { from: 0, to: 1, duration: 0.35 },
@@ -425,6 +426,31 @@ export const EYEBROW_TEMPLATE: KinoTemplate = {
   },
 };
 
+/**
+ * Giant formal-script word for behind-subject stacks — the flowing cursive
+ * alternative to `billboard-serif`, with a lime glow halo (`shadow.blur`,
+ * frame engine). Great Vibes is bundled; place it high and run the subject
+ * cut-out (or a still alpha PNG) over the middle. Script faces render small
+ * for their nominal size, hence 210px.
+ */
+export const BILLBOARD_SCRIPT_TEMPLATE: KinoTemplate = {
+  id: "billboard-script",
+  type: "text",
+  props: {
+    fontSize: 210,
+    fontColor: "#e9ffb8",
+    fontFile:
+      bundledAsset("fonts/GreatVibes-Regular.ttf") ??
+      "fonts/GreatVibes-Regular.ttf",
+    textAlign: "center",
+    shadow: { color: "#a3e635", blur: 30 },
+    animation: {
+      scale: { from: 0.98, to: 1, duration: 0.45, easing: "easeOut" },
+      opacity: { from: 0, to: 1, duration: 0.35 },
+    },
+  },
+};
+
 /** Every built-in text template, keyed by template id. */
 export const TEXT_TEMPLATES: Record<string, KinoTemplate> = {
   [BILLBOARD_TEXT_TEMPLATE.id]: BILLBOARD_TEXT_TEMPLATE,
@@ -437,6 +463,7 @@ export const TEXT_TEMPLATES: Record<string, KinoTemplate> = {
   [BILLBOARD_SERIF_TEMPLATE.id]: BILLBOARD_SERIF_TEMPLATE,
   [PILL_CAPTION_TEMPLATE.id]: PILL_CAPTION_TEMPLATE,
   [EYEBROW_TEMPLATE.id]: EYEBROW_TEMPLATE,
+  [BILLBOARD_SCRIPT_TEMPLATE.id]: BILLBOARD_SCRIPT_TEMPLATE,
 };
 
 export type CaptionPresetName = keyof typeof CAPTION_PRESETS;

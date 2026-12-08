@@ -17,12 +17,14 @@ import {
   composition,
   rect,
   BILLBOARD_SERIF_TEMPLATE,
+  BILLBOARD_SCRIPT_TEMPLATE,
   PILL_CAPTION_TEMPLATE,
   EYEBROW_TEMPLATE,
 } from "@glitchoff/kino";
 
 const demo = composition({ width: 720, height: 1280, fps: 30 })
   .template(BILLBOARD_SERIF_TEMPLATE)
+  .template(BILLBOARD_SCRIPT_TEMPLATE)
   .template(PILL_CAPTION_TEMPLATE)
   .template(EYEBROW_TEMPLATE)
   .scene({ duration: 3 }, (s) => {
@@ -40,7 +42,7 @@ const demo = composition({ width: 720, height: 1280, fps: 30 })
       duration: 3,
     });
     s.text("coffee", {
-      template: "billboard-serif",
+      template: "billboard-script",
       x: "center",
       y: "20%",
       duration: 3,

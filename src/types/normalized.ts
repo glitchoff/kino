@@ -114,6 +114,8 @@ export interface NormalizedTextElement extends NormalizedBaseElement {
     color: string;
     x?: number;
     y?: number;
+    /** Glow blur radius (px). Frame engine only; ignored by the ffmpeg path. */
+    blur?: number;
   };
 }
 

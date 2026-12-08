@@ -298,7 +298,8 @@ for a 720-wide frame; override `fontSize`/`maxWidth` per element elsewhere.
 | `soft-line` | Quiet regular line, thin outline | Inter |
 | `title-card` | Title / end-card word with a settled shadow | Anton |
 | `elastic-word` | Impact word with an elastic overshoot pop-in | Anton |
-| `billboard-serif` | Giant serif-italic word behind the subject, pale lime | Playfair Display Italic |
+| `billboard-serif` | Giant serif-italic word behind the subject, pale lime, soft glow | Playfair Display Italic |
+| `billboard-script` | Giant formal-script word behind the subject, pale lime with halo glow | Great Vibes |
 | `pill-caption` | Navy text on white; pair with a rounded-rect shape for a true pill | Montserrat |
 | `eyebrow` | Small sans label, no stroke | Inter |
 
@@ -308,6 +309,9 @@ For a true pill (fully rounded), layer a rounded-rect shape behind a
 both engines: `rect({ radius: height / 2, fill: "#ffffff", width, height })`.
 `examples/billboard-serif.ts` stacks the whole reference look — eyebrow,
 giant serif word, subject silhouette over it, pill caption.
+Glow is `shadow: { color, blur }` on the frame engine (the ffmpeg path
+draws the hard shadow and ignores `blur`); `billboard-script` is the
+flowing-cursive variant with the halo built in.
 An unknown template id throws at build time rather than rendering plain text.
 
 ### GPU text (opt-in)

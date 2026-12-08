@@ -458,7 +458,8 @@ export class FrameDraw {
     }
 
     const drawWord = (word: string, x: number, y: number, isCurrent: boolean) => {
-      if (el.shadow) {
+      const blur = el.shadow?.blur ?? 0;
+      if (el.shadow && blur <= 0) {
         ctx.fillStyle = el.shadow.color;
         ctx.fillText(word, x + (el.shadow.x ?? 0), y + (el.shadow.y ?? 0));
       }
@@ -469,7 +470,18 @@ export class FrameDraw {
         ctx.strokeText(word, x, y);
       }
       ctx.fillStyle = isCurrent && el.highlight ? el.highlight : el.fontColor ?? "#ffffff";
+      if (el.shadow && blur > 0) {
+        ctx.shadowColor = el.shadow.color;
+        ctx.shadowBlur = blur;
+        ctx.shadowOffsetX = el.shadow.x ?? 0;
+        ctx.shadowOffsetY = el.shadow.y ?? 0;
+      }
       ctx.fillText(word, x, y);
+      if (blur > 0) {
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+      }
       if (el.underline) {
         ctx.fillRect(x, y + fontSize + 2, measureWord(word), Math.max(2, fontSize / 16));
       }

@@ -15,7 +15,7 @@ export interface TemplateProps {
   textAlign?: "left" | "center" | "right";
   lineHeight?: number;
   stroke?: { color: string; width: number };
-  shadow?: { color: string; x?: number; y?: number };
+  shadow?: { color: string; x?: number; y?: number; blur?: number };
   x?: number | string;
   y?: number | string;
   offsetX?: number;

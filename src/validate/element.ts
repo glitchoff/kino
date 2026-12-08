@@ -195,6 +195,9 @@ function validateTextElement(elem: Record<string, unknown>, elemPath: string, is
       if (elem.shadow.y !== undefined && !isFlexibleFiniteNumber(elem.shadow.y)) {
         issues.push({ path: `${elemPath}.shadow.y`, message: `Expected a finite number or unit value, received ${elem.shadow.y}` });
       }
+      if (elem.shadow.blur !== undefined && !isFlexibleFiniteNumber(elem.shadow.blur)) {
+        issues.push({ path: `${elemPath}.shadow.blur`, message: `Expected a finite number, received ${elem.shadow.blur}` });
+      }
     }
   }
 }

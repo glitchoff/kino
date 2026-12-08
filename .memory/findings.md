@@ -12,6 +12,10 @@ ticket teaches something that will outlive it, it belongs here.
 
 ---
 
+## 2026-12-08 — shadow.blur glow (frame engine) + billboard-script template
+
+`shadow: { color, blur }` now renders a canvas `shadowBlur` halo in the frame engine (hard offset copy suppressed when blur > 0); the ffmpeg path ignores `blur` and draws the hard shadow — same frame-only pattern as `letterSpacing`. Great Vibes (OFL, `assets/fonts/GreatVibes-Regular.ttf`) backs `billboard-script`: formal script, pale lime, built-in lime glow. `billboard-serif` gained the same glow at blur 22.
+
 ## 2026-12-08 — billboard-serif / pill-caption / eyebrow templates (reference-look pass)
 
 Playfair Display Italic is already bundled (`assets/fonts/PlayfairDisplay-700Italic.ttf`), so the giant behind-subject serif word needs no font-style axis — the file itself is the italic face and draws on both engines. Text `box` corners are square in both engines; the pill look is a rounded-rect shape (`radius` = height/2) behind `pill-caption` text with `box: false`. Gradient text remains unsupported — solid pale lime (`#d9f99d`) stands in for the reference's lime gradient.

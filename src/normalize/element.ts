@@ -422,6 +422,7 @@ export function normalizeElement(elem: any, options: NormalizeElementOptions = {
           color: elem.shadow.color,
           x: parsePixels(elem.shadow.x, canvasWidth),
           y: parsePixels(elem.shadow.y, canvasHeight),
+          ...(elem.shadow.blur !== undefined ? { blur: elem.shadow.blur } : {}),
         }
       : undefined,
     x: elem.x,

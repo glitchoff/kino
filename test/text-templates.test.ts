@@ -74,6 +74,23 @@ describe("text templates", () => {
       .build();
     expect(() => normalizeComposition(comp)).toThrow(/Unknown template/);
   });
+
+  test("shadow blur survives normalization (glow)", () => {
+    const comp = composition({ width: 720, height: 1280 })
+      .scene({ duration: 2 }, (s) => {
+        s.text("glow", {
+          x: "center",
+          y: "center",
+          duration: 2,
+          shadow: { color: "#a3e635", blur: 24 },
+        });
+      })
+      .build();
+    const normalized = normalizeComposition(comp);
+    const el = normalized.scenes[0].elements[0] as unknown as Record<string, any>;
+    expect(el.shadow?.blur).toBe(24);
+    expect(el.shadow?.color).toBe("#a3e635");
+  });
 });
 
 describe("karaoke-pop preset", () => {

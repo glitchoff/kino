@@ -344,6 +344,12 @@ export interface TextElement extends BaseElement {
     color: string;
     x?: number | string;
     y?: number | string;
+    /**
+     * Blur radius (px) turning the shadow into a glow halo. Frame engine
+     * only (canvas `shadowBlur`); the ffmpeg path draws the hard offset
+     * shadow and ignores `blur`.
+     */
+    blur?: number;
   };
 }
 
