@@ -29,6 +29,10 @@ exactly without a render (`measureText`), and scrub one at ~30 ms a frame
 Every feature on this site has a clip beside it, rendered by the engine from a
 real composition. Nothing is a mockup.
 
+Every page is also served as raw markdown — append `.md` to any URL
+(`/content.md`, `/api-reference.md`, …) — and `/llms.txt` indexes them all
+for agents and scripts.
+
 ---
 
 ## Quick example

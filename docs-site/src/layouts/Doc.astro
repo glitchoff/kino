@@ -24,6 +24,9 @@ const title = Astro.props.title as string | undefined;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title ? `${title} — Kino` : "Kino"}</title>
     <meta name="description" content="Kino — a TypeScript library that compiles video compositions to MP4." />
+    {entries.some((e) => e.id === current) && (
+      <link rel="alternate" type="text/markdown" href={href(`${current}.md`)} title="Raw markdown for agents" />
+    )}
     <link rel="icon" type="image/svg+xml" href={href("logo.svg")} />
   </head>
   <body>
