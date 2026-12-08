@@ -334,6 +334,28 @@ word centre, `stagger`/`flight`/`hold` for timing, and
 `engine: "auto"` picks it for text compositions; the ffmpeg path draws
 the arcs without rotation. See `examples/bouncy.ts`.
 
+#### Letter control
+
+For letters that animate in place — each glyph popping into its slot with
+an overshoot, staggered one after another — `letterControl()` builds one
+text element per letter with the motion as options:
+
+```typescript
+import { letterControl } from "@glitchoff/kino";
+
+comp.scene({ duration: 4, background: "#f5efdd" }, (s) => {
+  s.addAll(letterControl("bouncy", { fontSize: 150, rise: 34, tilt: 14 }));
+});
+```
+
+Defaults are the plain pop: scale 0→1 over 0.4 s with `easeOutBack`
+(~10% overshoot), 0.07 s between letters. `fromScale`/`scaleEasing`
+retune the pop, `rise` (px) adds a drop-in settle, `tilt` (degrees) a
+launch lean that alternates sign per letter, and `order`
+(`"ltr"`/`"rtl"`/`"center-out"`) changes which letter leads. The pop
+renders in both engines; the tilt needs the frame engine, as with
+`bouncyLetters`. See `examples/letter-control.ts`.
+
 ### GPU text (opt-in)
 
 `drawtext` is ffmpeg's text filter, and each karaoke word costs it about four

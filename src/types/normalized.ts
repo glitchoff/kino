@@ -11,6 +11,11 @@ export interface NormalizedAnimationValue {
   duration: number;
   delay?: number;
   easing?: Easing;
+  /**
+   * Multi-keyframe track, normalized to plain numbers. When present it
+   * takes precedence over from/to in both engines.
+   */
+  keyframes?: { at: number; value: number; easing?: Easing }[];
 }
 
 export interface NormalizedElementAnimation {

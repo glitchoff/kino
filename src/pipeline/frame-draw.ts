@@ -100,12 +100,45 @@ interface AnimValue {
   duration: number;
   delay?: number;
   easing?: Easing;
+  /** Multi-keyframe track (normalized in `normalizeAnimation`). When present
+   * it takes precedence over from/to, mirroring the ffmpeg compiler. */
+  keyframes?: { at: number; value: number; easing?: Easing }[];
 }
 
 function animValue(anim: AnimValue | undefined, localT: number, startAt: number): number | undefined {
   if (!anim) return undefined;
+  if (Array.isArray(anim.keyframes) && anim.keyframes.length > 0) {
+    return sampleKeyframes(anim.keyframes, anim.easing, localT - startAt);
+  }
   const p = anim.duration > 0 ? clamp01((localT - startAt - (anim.delay ?? 0)) / anim.duration) : 1;
   return anim.from + (anim.to - anim.from) * ease(anim.easing, p);
+}
+
+/**
+ * Numeric twin of `keyframeExpression` in `src/animation/expressions.ts`:
+ * hold the first value before the track starts, hold the last after it
+ * ends, and ease each segment with the easing on the keyframe it arrives
+ * at (falling back to the track's, then `easeInOut`).
+ */
+function sampleKeyframes(
+  keyframes: { at: number; value: number; easing?: Easing }[],
+  trackEasing: Easing | undefined,
+  t: number
+): number {
+  const kfs = [...keyframes].sort((a, b) => a.at - b.at);
+  if (t <= kfs[0].at) return kfs[0].value;
+  const last = kfs[kfs.length - 1];
+  if (t >= last.at) return last.value;
+  for (let i = 0; i < kfs.length - 1; i++) {
+    const a = kfs[i];
+    const b = kfs[i + 1];
+    if (t < a.at || t >= b.at) continue;
+    const span = b.at - a.at;
+    if (span <= 0) return b.value;
+    const p = clamp01((t - a.at) / span);
+    return a.value + (b.value - a.value) * ease(b.easing ?? trackEasing ?? "easeInOut", p);
+  }
+  return last.value;
 }
 
 /**
@@ -441,21 +474,44 @@ export class FrameDraw {
     const box = this.boxFor(el, localT, { w: boxW, h: boxH });
     const align = el.textAlign ?? "left";
 
-    // Rotation (degrees) around the text box centre. Frame engine only —
-    // the ffmpeg compiler has no text rotation and ignores the channel.
+    // Scale animation grows the glyphs themselves, around the centre of the
+    // unscaled layout box — the same anchoring the ffmpeg path uses (it
+    // scales `fontsize` and recentres by the scaled text size). `boxFor`
+    // scales the box here, which is only right when the position depends on
+    // the element size (centred/right/percentage); for a numeric top-left the
+    // scaled box's centre drifts with the scale, so recompute the unscaled
+    // origin the same way `boxFor` does. Without this, text `scale` moved
+    // only the background box and every pop preset looked static.
+    const scaleAnim = animValue(el.animation?.scale, localT, el.startAt);
+    let boxX = box.x;
+    let boxY = box.y;
+    if (scaleAnim !== undefined) {
+      const axv = animValue(el.animation?.x, localT, el.startAt) ?? 0;
+      const ayv = animValue(el.animation?.y, localT, el.startAt) ?? 0;
+      boxX = resolvePos(el.x, this.norm.width, boxW) + (el.offsetX ?? 0) + axv;
+      boxY = resolvePos(el.y, this.norm.height, boxH) + (el.offsetY ?? 0) + ayv;
+    }
+    const cx = boxX + boxW / 2;
+    const cy = boxY + boxH / 2;
+
+    // Rotation (degrees) around the text box centre, plus the scale above.
+    // Frame engine only for rotation — the ffmpeg compiler has no text
+    // rotation and ignores that channel.
     const rotateDeg = animValue(el.animation?.rotate, localT, el.startAt) ?? 0;
-    if (rotateDeg) {
-      const cx = box.x + boxW / 2;
-      const cy = box.y + boxH / 2;
+    if (rotateDeg || (scaleAnim !== undefined && scaleAnim !== 1)) {
       ctx.translate(cx, cy);
-      ctx.rotate((rotateDeg * Math.PI) / 180);
+      if (rotateDeg) ctx.rotate((rotateDeg * Math.PI) / 180);
+      if (scaleAnim !== undefined) {
+        const s = Math.max(0, scaleAnim);
+        ctx.scale(s, s);
+      }
       ctx.translate(-cx, -cy);
     }
 
     if (el.box) {
       const pad = el.boxPadding ?? 8;
       ctx.fillStyle = el.boxColor ?? "#000000";
-      ctx.fillRect(box.x - pad, box.y - pad, boxW + pad * 2, boxH + pad * 2);
+      ctx.fillRect(boxX - pad, boxY - pad, boxW + pad * 2, boxH + pad * 2);
     }
 
     const relT = localT - el.startAt;
@@ -502,9 +558,9 @@ export class FrameDraw {
     lines.forEach((line, li) => {
       const lw = lineWidths[li];
       let x =
-        box.x +
+        boxX +
         (align === "center" ? (boxW - lw) / 2 : align === "right" ? boxW - lw : 0);
-      const y = box.y + li * advance;
+      const y = boxY + li * advance;
       for (const word of line) {
         drawWord(word, x, y, words ? wordIndex === currentWord : false);
         x += measureWord(word) + spaceW;

@@ -126,6 +126,7 @@ function normalizeAnimation(anim: any, sceneDuration?: number): any {
     const channelVal = anim[ch];
     const duration = parseDuration(channelVal.duration, sceneDuration) ?? 0;
     const delay = parseDuration(channelVal.delay, sceneDuration);
+    const num = (ch === "opacity" ? parseVolume : parsePixels) as (v: unknown) => number | undefined;
     let from = channelVal.from;
     let to = channelVal.to;
     if (ch === "opacity") {
@@ -142,6 +143,17 @@ function normalizeAnimation(anim: any, sceneDuration?: number): any {
       from,
       to,
     };
+    // Multi-keyframe tracks: normalize each point the same way from/to are,
+    // so the frame engine samples numbers, not raw author strings. The
+    // ffmpeg compiler re-parses either form, and sorting is left to the
+    // samplers (both sort), keeping author order intact here.
+    if (Array.isArray(channelVal.keyframes)) {
+      normalized[ch].keyframes = channelVal.keyframes.map((kf: any) => ({
+        at: parseDuration(kf.at, sceneDuration) ?? 0,
+        value: num(kf.value) ?? (typeof kf.value === "number" ? kf.value : 0),
+        ...(kf.easing ? { easing: kf.easing } : {}),
+      }));
+    }
   }
   return normalized;
 }

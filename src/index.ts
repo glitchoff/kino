@@ -141,6 +141,8 @@ export {
 } from "./captions/presets.js";
 export { bouncyLetters } from "./captions/bouncy.js";
 export type { BouncyLettersOptions } from "./captions/bouncy.js";
+export { letterControl } from "./captions/letter-control.js";
+export type { LetterControlOptions, LetterOrder } from "./captions/letter-control.js";
 export type {
   CaptionPreset,
   CaptionPresetName,
