@@ -37,7 +37,8 @@ its pre-rendered PNGs. The CLI takes `--engine <frames|ffmpeg|auto>`.
 | --- | --- |
 | Video elements and video backgrounds | throws — use the ffmpeg engine |
 | Scene transitions | throws — use hard cuts or the ffmpeg engine |
-| Layer transitions, `transitionTo`, blends, masks, grades, chroma key, `blur`, `motionBlur` | warns once and skips the effect |
+| Layer transitions, blends, masks, grades, chroma key, `blur`, `motionBlur` | warns once and skips the effect |
+| `transitionTo` paired handovers (slides) | supported: resolved per scene in the frame draw, same shared clock/easing as the ffmpeg path |
 | Remote (`http(s)://`) and `yt:` sources — images, backgrounds, audio | rejected (throws) |
 | Browser `html` elements (non-`tak:`) | throws — use `tak:` markup or the ffmpeg engine |
 | Expression-string positions, e.g. `"(h-text_h)/2+320"` | not evaluated — use numbers, percentages, or named positions such as `"center"` and `"bottom-140"` |

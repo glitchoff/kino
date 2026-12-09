@@ -197,9 +197,16 @@ export function isRemote(src: string): boolean {
   return /^https?:\/\//i.test(src) || src.startsWith("yt:");
 }
 
+interface HandoverHalf {
+  type: string;
+  from: number;
+  to: number;
+}
+
 export class FrameDraw {
   private images = new Map<string, Promise<any>>();
   private warned = new Set<string>();
+  private handoverCache = new Map<number, Map<object, { in?: HandoverHalf; out?: HandoverHalf }>>();
 
   constructor(
     private norm: NormalizedComposition,
@@ -228,6 +235,88 @@ export class FrameDraw {
     return n;
   }
 
+  /**
+   * Resolve `transitionTo` links for one scene — the numeric twin of
+   * compile.ts's resolveSceneHandovers. Slides only; both halves share
+   * one clock measured from the outgoing layer's window. An element can
+   * hold two halves (arriving on one link, leaving on another).
+   */
+  private resolveHandovers(scene: NormalizedScene): Map<object, { in?: HandoverHalf; out?: HandoverHalf }> {
+    const key = this.norm.scenes.indexOf(scene);
+    const cached = this.handoverCache.get(key);
+    if (cached) return cached;
+    const map = new Map<object, { in?: HandoverHalf; out?: HandoverHalf }>();
+    this.handoverCache.set(key, map);
+    const dirOf = (type: string): { axis: "x" | "y"; from: 1 | -1 } | undefined => {
+      switch (type) {
+        case "slideLeft": return { axis: "x", from: 1 };
+        case "slideRight": return { axis: "x", from: -1 };
+        case "slideUp": return { axis: "y", from: 1 };
+        case "slideDown": return { axis: "y", from: -1 };
+        default: return undefined;
+      }
+    };
+    const byId = new Map<string, NormalizedElement>();
+    for (const e of scene.elements) if (e.id) byId.set(String(e.id), e);
+    const slot = (el: object) => {
+      let s = map.get(el);
+      if (!s) { s = {}; map.set(el, s); }
+      return s;
+    };
+    for (const e of scene.elements) {
+      const link = (e as any).transitionTo as { id: string; type: string; duration?: number | string } | undefined;
+      if (!link) continue;
+      if (!dirOf(link.type)) {
+        this.warnOnce(`transitionTo: "${link.type}" cannot pair two layers; only slideLeft/Right/Up/Down can`);
+        continue;
+      }
+      const target = byId.get(String(link.id));
+      if (!target) {
+        this.warnOnce(`transitionTo on "${e.id ?? "(no id)"}" names "${link.id}", which is not in this scene`);
+        continue;
+      }
+      const start = Number(e.startAt) || 0;
+      const end = e.duration !== undefined ? start + Number(e.duration) : scene.duration;
+      const dur = typeof link.duration === "string" ? parseFloat(link.duration) : (link.duration ?? 0.2);
+      const to = end;
+      const from = Math.max(start, to - (dur || 0.2));
+      if (!(to > from)) {
+        this.warnOnce(`transitionTo on "${e.id ?? "(no id)"}" has no time to run in`);
+        continue;
+      }
+      const half: HandoverHalf = { type: link.type, from, to };
+      slot(e).out = half;
+      slot(target).in = half;
+    }
+    return map;
+  }
+
+  /** Handover displacement for one element at localT (shared easeOut). */
+  private handoverOffset(
+    half: { in?: HandoverHalf; out?: HandoverHalf } | undefined,
+    localT: number,
+    W: number,
+    H: number
+  ): { dx: number; dy: number } | undefined {
+    const dirOf = (type: string) =>
+      type === "slideLeft" ? { axis: "x" as const, from: 1 }
+      : type === "slideRight" ? { axis: "x" as const, from: -1 }
+      : type === "slideUp" ? { axis: "y" as const, from: 1 }
+      : { axis: "y" as const, from: -1 };
+    const offsets = (h: HandoverHalf, side: "in" | "out") => {
+      const d = dirOf(h.type);
+      const extent = d.axis === "x" ? W : H;
+      const p = clamp01((localT - h.from) / Math.max(1e-9, h.to - h.from));
+      const eased = 1 - (1 - p) * (1 - p); // quadratic easeOut, as in handoverOffset (ffmpeg)
+      const v = side === "in" ? extent * d.from * (1 - eased) : extent * -d.from * eased;
+      return d.axis === "x" ? { dx: v, dy: 0 } : { dx: 0, dy: v };
+    };
+    let dx = 0, dy = 0, any = false;
+    if (half?.in) { const o = offsets(half.in, "in"); dx += o.dx; dy += o.dy; any = true; }
+    if (half?.out) { const o = offsets(half.out, "out"); dx += o.dx; dy += o.dy; any = true; }
+    return any ? { dx, dy } : undefined;
+  }
+
   async draw(ctx: Ctx, t: number): Promise<void> {
     const { width: W, height: H } = this.norm;
     const sceneIdx = this.norm.scenes.reduce(
@@ -248,11 +337,18 @@ export class FrameDraw {
       .map((el, i) => ({ el, i }))
       .sort((a, b) => (a.el.zIndex ?? 0) - (b.el.zIndex ?? 0) || a.i - b.i);
 
+    const handovers = this.resolveHandovers(scene);
     for (const { el, i } of ordered) {
       const end = el.duration !== undefined ? el.startAt + el.duration : scene.duration;
       if (localT < el.startAt || localT >= end) continue;
+      const half = handovers.get(el);
+      // Incoming half is hidden until its ramp begins (handoverAlpha twin);
+      // outgoing half is cut at its end. Both stay fully opaque mid-move.
+      if (half?.in && localT < half.in.from) continue;
+      if (half?.out && localT >= half.out.to) continue;
+      const hOff = this.handoverOffset(half, localT, W, H);
       const extra = el as unknown as Record<string, unknown>;
-      for (const feature of ["grade", "chromaKey", "transition", "transitionTo", "motionBlur", "blur", "blend", "mask"] as const) {
+      for (const feature of ["grade", "chromaKey", "transition", "motionBlur", "blur", "blend", "mask"] as const) {
         if (extra[feature] !== undefined) this.warnOnce(`${feature} on ${el.type} elements`);
       }
       const anim = el.animation;
@@ -261,13 +357,13 @@ export class FrameDraw {
       if (opacity !== undefined) ctx.globalAlpha = clamp01(opacity);
       try {
         if (el.type === "image") {
-          await this.drawImageElement(ctx, el, localT, sceneIdx, i);
+          await this.drawImageElement(ctx, el, localT, sceneIdx, i, hOff);
         } else if (el.type === "shape") {
-          this.drawShape(ctx, el, localT);
+          this.drawShape(ctx, el, localT, hOff);
         } else if (el.type === "text") {
-          this.drawText(ctx, el, localT);
+          this.drawText(ctx, el, localT, hOff);
         } else if (el.type === "html") {
-          await this.drawHtml(ctx, el, localT, sceneIdx, i);
+          await this.drawHtml(ctx, el, localT, sceneIdx, i, hOff);
         } else if (el.type === "video") {
           throw new Error(
             "[kino:frames] video elements are not supported yet (ffmpeg decode pipe is a later slice). Use the ffmpeg engine."
@@ -334,7 +430,8 @@ export class FrameDraw {
   private boxFor(
     el: NormalizedElement,
     localT: number,
-    natural: { w: number; h: number }
+    natural: { w: number; h: number },
+    handoverOffset?: { dx: number; dy: number }
   ): { x: number; y: number; w: number; h: number } {
     const { width: W, height: H } = this.norm;
     const anim = el.animation;
@@ -347,8 +444,8 @@ export class FrameDraw {
     }
     const ax = animValue(anim?.x, localT, el.startAt) ?? 0;
     const ay = animValue(anim?.y, localT, el.startAt) ?? 0;
-    const x = resolvePos(el.x, W, w) + (el.offsetX ?? 0) + ax;
-    const y = resolvePos(el.y, H, h) + (el.offsetY ?? 0) + ay;
+    const x = resolvePos(el.x, W, w) + (el.offsetX ?? 0) + ax + (handoverOffset?.dx ?? 0);
+    const y = resolvePos(el.y, H, h) + (el.offsetY ?? 0) + ay + (handoverOffset?.dy ?? 0);
     return { x, y, w, h };
   }
 
@@ -357,7 +454,8 @@ export class FrameDraw {
     el: Extract<NormalizedElement, { type: "image" }>,
     localT: number,
     sceneIdx: number,
-    elemIdx: number
+    elemIdx: number,
+    hOff?: { dx: number; dy: number }
   ) {
     if (isRemote(el.src)) {
       throw new Error(`[kino:frames] remote image sources are not supported yet: ${el.src}`);
@@ -374,12 +472,12 @@ export class FrameDraw {
     }
     void sceneIdx;
     void elemIdx;
-    const box = this.boxFor(el, localT, natural);
+    const box = this.boxFor(el, localT, natural, hOff);
     this.drawFitted(ctx, img, box.x, box.y, box.w, box.h, el.fit ?? "fill");
   }
 
-  private drawShape(ctx: Ctx, el: Extract<NormalizedElement, { type: "shape" }>, localT: number) {
-    const box = this.boxFor(el, localT, { w: el.width, h: el.height });
+  private drawShape(ctx: Ctx, el: Extract<NormalizedElement, { type: "shape" }>, localT: number, hOff?: { dx: number; dy: number }) {
+    const box = this.boxFor(el, localT, { w: el.width, h: el.height }, hOff);
     ctx.save();
     // Rotation around the box centre, mirroring text. Frame engine only.
     const rotateDeg = animValue(el.animation?.rotate, localT, el.startAt) ?? 0;
@@ -415,7 +513,7 @@ export class FrameDraw {
     ctx.restore();
   }
 
-  private drawText(ctx: Ctx, el: NormalizedTextElement, localT: number) {
+  private drawText(ctx: Ctx, el: NormalizedTextElement, localT: number, hOff?: { dx: number; dy: number }) {
     let fontSize = el.fontSize ?? 32;
     const family = this.deps.fontAliasFor(el.fontFile);
     const setFont = (fs: number) => {
@@ -480,7 +578,7 @@ export class FrameDraw {
     const boxW = Math.max(...lineWidths, 0);
     const advance = fontSize * (el.lineHeight ?? 1.2);
     const boxH = lines.length * advance;
-    const box = this.boxFor(el, localT, { w: boxW, h: boxH });
+    const box = this.boxFor(el, localT, { w: boxW, h: boxH }, hOff);
     const align = el.textAlign ?? "left";
 
     // Scale animation grows the glyphs themselves, around the centre of the
@@ -497,8 +595,8 @@ export class FrameDraw {
     if (scaleAnim !== undefined) {
       const axv = animValue(el.animation?.x, localT, el.startAt) ?? 0;
       const ayv = animValue(el.animation?.y, localT, el.startAt) ?? 0;
-      boxX = resolvePos(el.x, this.norm.width, boxW) + (el.offsetX ?? 0) + axv;
-      boxY = resolvePos(el.y, this.norm.height, boxH) + (el.offsetY ?? 0) + ayv;
+      boxX = resolvePos(el.x, this.norm.width, boxW) + (el.offsetX ?? 0) + axv + (hOff?.dx ?? 0);
+      boxY = resolvePos(el.y, this.norm.height, boxH) + (el.offsetY ?? 0) + ayv + (hOff?.dy ?? 0);
     }
     const cx = boxX + boxW / 2;
     const cy = boxY + boxH / 2;
@@ -584,7 +682,8 @@ export class FrameDraw {
     el: Extract<NormalizedElement, { type: "html" }>,
     localT: number,
     sceneIdx: number,
-    elemIdx: number
+    elemIdx: number,
+    hOff?: { dx: number; dy: number }
   ) {
     const flat = this.flatIndex(sceneIdx, elemIdx);
     const png = this.deps.takumiSrcFor?.(flat);
@@ -594,7 +693,7 @@ export class FrameDraw {
       );
     }
     const img = await this.image(png);
-    const box = this.boxFor(el, localT, { w: el.width, h: el.height });
+    const box = this.boxFor(el, localT, { w: el.width, h: el.height }, hOff);
     this.drawFitted(ctx, img, box.x, box.y, box.w, box.h, el.fit ?? "fill");
   }
 }

@@ -310,8 +310,10 @@ Two independent things share the name, and they are not interchangeable.
 | **Layer transition** | any single element | every `KinoTransitionType` | the layer's own alpha (plus position for slides/pushes), in one `geq` pass |
 
 **Frame engine:** scene transitions **throw** — use hard cuts or the ffmpeg
-engine. Layer transitions and `transitionTo` warn once and are skipped: the
-layer simply appears and disappears at the edges of its window. See
+engine. Layer transitions warn once and are skipped: the layer simply
+appears and disappears at the edges of its window. Paired `transitionTo`
+slides are supported — the frame draw resolves them per scene with the same
+shared clock and easing as the ffmpeg path. See
 [Render engines](./rendering.md#frame-engine-v1-limits).
 
 ### Scene transitions

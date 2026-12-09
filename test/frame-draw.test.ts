@@ -86,6 +86,33 @@ describe("frame engine animation sampling", () => {
     expect(calls.rotate).toBeCloseTo((-17.5 * Math.PI) / 180);
   });
 
+  test("transitionTo slideLeft hands over with one shared clock", async () => {
+    const comp = composition({ width: 720, height: 1280, fps: 30 })
+      .scene({ duration: 4, background: "#f5efdd" }, (s) => {
+        s.addAll([
+          { type: "text", content: "a", id: "shot1", x: 10, y: 10, fontSize: 40, transitionTo: { id: "shot2", type: "slideLeft", duration: 1 } },
+          { type: "text", content: "b", id: "shot2", x: 20, y: 10, fontSize: 40, startAt: 3 },
+        ] as never);
+      })
+      .build();
+    const draw = new FrameDraw(normalizeComposition(comp), {
+      loadImage: async () => ({}),
+      fontAliasFor: () => "test",
+    });
+    const { ctx, calls } = mockCtx();
+    // Before the handover: incoming hidden, outgoing at rest.
+    await draw.draw(ctx, 2.5);
+    expect(calls.fillText.map((c) => c[0])).toEqual(["a"]);
+    expect(calls.fillText[0]?.[1]).toBe(10);
+    // Mid-handover (t=3.5, p=0.5, easeOut quad eased=0.75):
+    // out = -720*0.75 = -540 -> x=-530; in = +720*0.25 = +180 -> x=200.
+    calls.fillText.length = 0;
+    await draw.draw(ctx, 3.5);
+    expect(calls.fillText.map((c) => c[0])).toEqual(["a", "b"]);
+    expect(calls.fillText[0]?.[1]).toBeCloseTo(-530);
+    expect(calls.fillText[1]?.[1]).toBeCloseTo(200);
+  });
+
   test("text scale animation scales the glyphs, not just the box", async () => {
     const draw = frameFor({
       type: "text",
