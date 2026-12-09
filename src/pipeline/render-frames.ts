@@ -187,6 +187,17 @@ export async function renderFrames(
       let err = "";
       let settled = false;
       proc.stderr.on("data", (d) => (err += d.toString()));
+      // stdin errors (EPIPE/EOF when ffmpeg closes its input at the end of
+      // the stream) must settle the promise, not crash the process as an
+      // unhandled stream 'error' — that crash killed renders whose encode
+      // had already succeeded, and skipped the loudnorm pass after them.
+      proc.stdin.on("error", (e) => {
+        if (!settled) {
+          settled = true;
+          proc.kill();
+          rejectP(e instanceof Error ? e : new Error(String(e)));
+        }
+      });
       proc.on("error", (e) => {
         if (!settled) {
           settled = true;
@@ -207,7 +218,15 @@ export async function renderFrames(
           await renderer.draw(ctx, f / fps);
           const buf = canvas.toBufferSync("raw");
           if (!proc.stdin.write(buf)) {
-            await new Promise<void>((r) => proc.stdin.once("drain", r));
+            await new Promise<void>((r) => {
+              const done = () => {
+                proc.stdin.off("drain", done);
+                proc.stdin.off("error", done);
+                r();
+              };
+              proc.stdin.once("drain", done);
+              proc.stdin.once("error", done);
+            });
           }
         }
         proc.stdin.end();
