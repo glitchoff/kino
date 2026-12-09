@@ -5,15 +5,16 @@ import { normalizeComposition } from "../src/normalize/index.js";
 
 /** A canvas stand-in that records the transforms and text draws. */
 function mockCtx() {
-  const calls: { scale?: [number, number]; rotate?: number; fillText: [string, number, number][] } = {
+  const calls: { scale?: [number, number]; rotate?: number; fillText: [string, number, number][]; ellipse: number[][] } = {
     fillText: [],
+    ellipse: [],
   };
   const ctx: any = {
     save() {},
     restore() {},
     fillRect() {},
     beginPath() {},
-    ellipse() {},
+    ellipse(...a: number[]) { calls.ellipse.push(a); },
     stroke() {},
     fill() {},
     measureText(s: string) {
@@ -111,6 +112,36 @@ describe("frame engine animation sampling", () => {
     expect(calls.fillText.map((c) => c[0])).toEqual(["a", "b"]);
     expect(calls.fillText[0]?.[1]).toBeCloseTo(-530);
     expect(calls.fillText[1]?.[1]).toBeCloseTo(200);
+  });
+
+  test("transitionTo pageFlip squeezes both halves about the shared edge", async () => {
+    const comp = composition({ width: 720, height: 1280, fps: 30 })
+      .scene({ duration: 4, background: "#f5efdd" }, (s) => {
+        s.addAll([
+          { type: "shape", shape: "ellipse", id: "shot1", x: 100, y: 100, width: 200, height: 120, fill: "#111111", transitionTo: { id: "shot2", type: "pageFlip", duration: 1 } },
+          { type: "shape", shape: "ellipse", id: "shot2", x: 120, y: 100, width: 200, height: 120, fill: "#222222", startAt: 3 },
+        ] as never);
+      })
+      .build();
+    const draw = new FrameDraw(normalizeComposition(comp), {
+      loadImage: async () => ({}),
+      fontAliasFor: () => "test",
+    });
+    const { ctx, calls } = mockCtx();
+    // Before the handover: full-width outgoing, incoming hidden.
+    await draw.draw(ctx, 2.5);
+    expect(calls.ellipse.length).toBe(1);
+    expect(calls.ellipse[0]?.[2]).toBeCloseTo(100);
+    // Mid-flip (t=3.5, p=0.5): both at cos/sin(45deg)=0.7071 of full width.
+    // Outgoing hinges on its right edge: centre x = 100+200-70.71 = 229.29.
+    // Incoming hinges on its left edge: centre x = 120+70.71 = 190.71.
+    calls.ellipse.length = 0;
+    await draw.draw(ctx, 3.5);
+    expect(calls.ellipse.length).toBe(2);
+    expect(calls.ellipse[0]?.[2]).toBeCloseTo(70.71, 1);
+    expect(calls.ellipse[0]?.[0]).toBeCloseTo(229.29, 1);
+    expect(calls.ellipse[1]?.[2]).toBeCloseTo(70.71, 1);
+    expect(calls.ellipse[1]?.[0]).toBeCloseTo(190.71, 1);
   });
 
   test("text scale animation scales the glyphs, not just the box", async () => {

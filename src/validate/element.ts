@@ -281,7 +281,7 @@ function validateElementTransition(
   }
 }
 
-const PAIRABLE = new Set(["slideLeft", "slideRight", "slideUp", "slideDown"]);
+const PAIRABLE = new Set(["slideLeft", "slideRight", "slideUp", "slideDown", "pageFlip", "pageFlipUp"]);
 
 /**
  * A `transitionTo` link. Validated strictly because a bad link renders as a
@@ -300,7 +300,7 @@ function validateHandover(link: unknown, elemPath: string, issues: ValidationIss
   if (typeof link.type !== "string" || !PAIRABLE.has(link.type)) {
     issues.push({
       path: `${path}.type`,
-      message: `Only slides can pair two layers. Expected one of: ${[...PAIRABLE].join(", ")}`,
+      message: `Only slides and page flips can pair two layers. Expected one of: ${[...PAIRABLE].join(", ")}`,
     });
   }
   if (link.duration !== undefined && !isFlexiblePositiveNumber(link.duration)) {

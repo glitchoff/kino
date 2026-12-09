@@ -54,7 +54,7 @@ function resolveSceneHandovers(
     if (!link) continue;
     if (!PAIRABLE_TYPES.has(link.type)) {
       console.warn(
-        `[kino] transitionTo: "${link.type}" cannot pair two layers; only slideLeft/Right/Up/Down can. Skipped.`
+        `[kino] transitionTo: "${link.type}" cannot pair two layers on the ffmpeg engine; only slideLeft/Right/Up/Down can (pageFlip/pageFlipUp pair in the frame engine only). Skipped.`
       );
       continue;
     }

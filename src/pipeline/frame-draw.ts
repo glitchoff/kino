@@ -237,9 +237,10 @@ export class FrameDraw {
 
   /**
    * Resolve `transitionTo` links for one scene — the numeric twin of
-   * compile.ts's resolveSceneHandovers. Slides only; both halves share
-   * one clock measured from the outgoing layer's window. An element can
-   * hold two halves (arriving on one link, leaving on another).
+   * compile.ts's resolveSceneHandovers, plus the frame-only flip pair
+   * (pageFlip/pageFlipUp); both halves share one clock measured from the
+   * outgoing layer's window. An element can hold two halves (arriving on
+   * one link, leaving on another).
    */
   private resolveHandovers(scene: NormalizedScene): Map<object, { in?: HandoverHalf; out?: HandoverHalf }> {
     const key = this.norm.scenes.indexOf(scene);
@@ -247,12 +248,16 @@ export class FrameDraw {
     if (cached) return cached;
     const map = new Map<object, { in?: HandoverHalf; out?: HandoverHalf }>();
     this.handoverCache.set(key, map);
-    const dirOf = (type: string): { axis: "x" | "y"; from: 1 | -1 } | undefined => {
+    const dirOf = (type: string): { axis: "x" | "y"; from: 1 | -1; flip?: boolean } | undefined => {
       switch (type) {
         case "slideLeft": return { axis: "x", from: 1 };
         case "slideRight": return { axis: "x", from: -1 };
         case "slideUp": return { axis: "y", from: 1 };
         case "slideDown": return { axis: "y", from: -1 };
+        // Flips pair here (frame engine only): a squeeze about the shared
+        // edge, no translation. The ffmpeg compiler reports and skips them.
+        case "pageFlip": return { axis: "x", from: 1, flip: true };
+        case "pageFlipUp": return { axis: "y", from: 1, flip: true };
         default: return undefined;
       }
     };
@@ -267,7 +272,7 @@ export class FrameDraw {
       const link = (e as any).transitionTo as { id: string; type: string; duration?: number | string } | undefined;
       if (!link) continue;
       if (!dirOf(link.type)) {
-        this.warnOnce(`transitionTo: "${link.type}" cannot pair two layers; only slideLeft/Right/Up/Down can`);
+        this.warnOnce(`transitionTo: "${link.type}" cannot pair two layers; only slideLeft/Right/Up/Down and pageFlip/pageFlipUp can`);
         continue;
       }
       const target = byId.get(String(link.id));
@@ -297,24 +302,44 @@ export class FrameDraw {
     localT: number,
     W: number,
     H: number
-  ): { dx: number; dy: number } | undefined {
+  ): { dx: number; dy: number; sx?: number; sy?: number; hingeX?: "left" | "right"; hingeY?: "top" | "bottom" } | undefined {
     const dirOf = (type: string) =>
       type === "slideLeft" ? { axis: "x" as const, from: 1 }
       : type === "slideRight" ? { axis: "x" as const, from: -1 }
       : type === "slideUp" ? { axis: "y" as const, from: 1 }
-      : { axis: "y" as const, from: -1 };
+      : type === "slideDown" ? { axis: "y" as const, from: -1 }
+      : type === "pageFlip" ? { axis: "x" as const, from: 1, flip: true }
+      : { axis: "y" as const, from: 1, flip: true }; // pageFlipUp
     const offsets = (h: HandoverHalf, side: "in" | "out") => {
       const d = dirOf(h.type);
-      const extent = d.axis === "x" ? W : H;
       const p = clamp01((localT - h.from) / Math.max(1e-9, h.to - h.from));
+      if (d.flip) {
+        // A turn about the shared edge: the outgoing side squeezes towards
+        // edge-on (cos) hinged on its far edge, the incoming side opens
+        // from edge-on (sin) hinged on the spine. No translation.
+        const c = Math.cos((p * Math.PI) / 2);
+        const s = Math.sin((p * Math.PI) / 2);
+        const k = side === "in" ? s : c;
+        return d.axis === "x"
+          ? { dx: 0, dy: 0, sx: k, hingeX: (side === "in" ? "left" : "right") as "left" | "right" }
+          : { dx: 0, dy: 0, sy: k, hingeY: (side === "in" ? "top" : "bottom") as "top" | "bottom" };
+      }
+      const extent = d.axis === "x" ? W : H;
       const eased = 1 - (1 - p) * (1 - p); // quadratic easeOut, as in handoverOffset (ffmpeg)
       const v = side === "in" ? extent * d.from * (1 - eased) : extent * -d.from * eased;
       return d.axis === "x" ? { dx: v, dy: 0 } : { dx: 0, dy: v };
     };
     let dx = 0, dy = 0, any = false;
-    if (half?.in) { const o = offsets(half.in, "in"); dx += o.dx; dy += o.dy; any = true; }
-    if (half?.out) { const o = offsets(half.out, "out"); dx += o.dx; dy += o.dy; any = true; }
-    return any ? { dx, dy } : undefined;
+    let sx: number | undefined, sy: number | undefined;
+    let hingeX: "left" | "right" | undefined, hingeY: "top" | "bottom" | undefined;
+    const fold = (o: ReturnType<typeof offsets>) => {
+      dx += o.dx; dy += o.dy; any = true;
+      if (o.sx !== undefined) { sx = (sx ?? 1) * o.sx; hingeX = o.hingeX; }
+      if (o.sy !== undefined) { sy = (sy ?? 1) * o.sy; hingeY = o.hingeY; }
+    };
+    if (half?.in) fold(offsets(half.in, "in"));
+    if (half?.out) fold(offsets(half.out, "out"));
+    return any ? { dx, dy, sx, sy, hingeX, hingeY } : undefined;
   }
 
   async draw(ctx: Ctx, t: number): Promise<void> {
@@ -431,7 +456,7 @@ export class FrameDraw {
     el: NormalizedElement,
     localT: number,
     natural: { w: number; h: number },
-    handoverOffset?: { dx: number; dy: number }
+    handoverOffset?: { dx: number; dy: number; sx?: number; sy?: number; hingeX?: "left" | "right"; hingeY?: "top" | "bottom" }
   ): { x: number; y: number; w: number; h: number } {
     const { width: W, height: H } = this.norm;
     const anim = el.animation;
@@ -444,8 +469,21 @@ export class FrameDraw {
     }
     const ax = animValue(anim?.x, localT, el.startAt) ?? 0;
     const ay = animValue(anim?.y, localT, el.startAt) ?? 0;
-    const x = resolvePos(el.x, W, w) + (el.offsetX ?? 0) + ax + (handoverOffset?.dx ?? 0);
-    const y = resolvePos(el.y, H, h) + (el.offsetY ?? 0) + ay + (handoverOffset?.dy ?? 0);
+    let x = resolvePos(el.x, W, w) + (el.offsetX ?? 0) + ax + (handoverOffset?.dx ?? 0);
+    let y = resolvePos(el.y, H, h) + (el.offsetY ?? 0) + ay + (handoverOffset?.dy ?? 0);
+    // Flip handover: squeeze about the hinge edge. Position was resolved
+    // against the unsqueezed size, so shift by the width given up on the
+    // hinge side (a right hinge keeps the right edge fixed).
+    if (handoverOffset?.sx !== undefined) {
+      const nw = w * handoverOffset.sx;
+      if (handoverOffset.hingeX === "right") x += w - nw;
+      w = nw;
+    }
+    if (handoverOffset?.sy !== undefined) {
+      const nh = h * handoverOffset.sy;
+      if (handoverOffset.hingeY === "bottom") y += h - nh;
+      h = nh;
+    }
     return { x, y, w, h };
   }
 
@@ -455,7 +493,7 @@ export class FrameDraw {
     localT: number,
     sceneIdx: number,
     elemIdx: number,
-    hOff?: { dx: number; dy: number }
+    hOff?: { dx: number; dy: number; sx?: number; sy?: number; hingeX?: "left" | "right"; hingeY?: "top" | "bottom" }
   ) {
     if (el.src.startsWith("yt:")) {
       throw new Error(`[kino:frames] yt: image sources are not supported by the frame engine: ${el.src}`);
@@ -479,7 +517,7 @@ export class FrameDraw {
     this.drawFitted(ctx, img, box.x, box.y, box.w, box.h, el.fit ?? "fill");
   }
 
-  private drawShape(ctx: Ctx, el: Extract<NormalizedElement, { type: "shape" }>, localT: number, hOff?: { dx: number; dy: number }) {
+  private drawShape(ctx: Ctx, el: Extract<NormalizedElement, { type: "shape" }>, localT: number, hOff?: { dx: number; dy: number; sx?: number; sy?: number; hingeX?: "left" | "right"; hingeY?: "top" | "bottom" }) {
     const box = this.boxFor(el, localT, { w: el.width, h: el.height }, hOff);
     ctx.save();
     // Rotation around the box centre, mirroring text. Frame engine only.
@@ -516,7 +554,7 @@ export class FrameDraw {
     ctx.restore();
   }
 
-  private drawText(ctx: Ctx, el: NormalizedTextElement, localT: number, hOff?: { dx: number; dy: number }) {
+  private drawText(ctx: Ctx, el: NormalizedTextElement, localT: number, hOff?: { dx: number; dy: number; sx?: number; sy?: number; hingeX?: "left" | "right"; hingeY?: "top" | "bottom" }) {
     let fontSize = el.fontSize ?? 32;
     const family = this.deps.fontAliasFor(el.fontFile);
     const setFont = (fs: number) => {
@@ -686,7 +724,7 @@ export class FrameDraw {
     localT: number,
     sceneIdx: number,
     elemIdx: number,
-    hOff?: { dx: number; dy: number }
+    hOff?: { dx: number; dy: number; sx?: number; sy?: number; hingeX?: "left" | "right"; hingeY?: "top" | "bottom" }
   ) {
     const flat = this.flatIndex(sceneIdx, elemIdx);
     const png = this.deps.takumiSrcFor?.(flat);

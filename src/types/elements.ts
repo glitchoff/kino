@@ -212,8 +212,11 @@ export interface BaseElement {
    * ```
    *
    * The handover runs at the *end of this layer's window*, which is also when
-   * the target must start. Only the four slides are paired so far; other types
-   * fall back to a plain per-layer transition and are reported.
+   * the target must start. The four slides pair in both engines; `pageFlip`
+   * and `pageFlipUp` pair in the frame engine only (a squeeze about the
+   * shared edge — the ffmpeg path has no anisotropic scale, so it reports
+   * and skips them). Other types fall back to a plain per-layer transition
+   * and are reported.
    */
   transitionTo?: LayerHandover;
 }
@@ -221,8 +224,10 @@ export interface BaseElement {
 /**
  * A transition between two layers, declared on the outgoing one.
  *
- * Slides only for now: the pair travels in lockstep, and a slide is the one
- * type where "A leaves while B arrives" has an obvious single motion.
+ * Slides pair in both engines: the pair travels in lockstep, and a slide is
+ * the one type where "A leaves while B arrives" has an obvious single motion.
+ * `pageFlip`/`pageFlipUp` pair in the frame engine only, as a squeeze about
+ * the shared edge.
  */
 export interface LayerHandover {
   /** The `id` of the layer this one hands over to. */

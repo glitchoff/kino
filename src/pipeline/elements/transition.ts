@@ -484,10 +484,16 @@ export function hasGeometry(t: ResolvedLayerTransition): boolean {
 // Paired transitions (`transitionTo`)
 // ---------------------------------------------------------------------------
 
-/** Slides are the only types that pair: one motion carries both layers. */
+/** Slides are the only types that pair on the ffmpeg path: one motion
+ * carries both layers, and the overlay path has no anisotropic scale for a
+ * flip squeeze. Flips pair in the frame engine only (see frame-draw.ts);
+ * the compiler reports and skips them. */
 export const PAIRABLE_TYPES: ReadonlySet<string> = new Set([
   "slideLeft", "slideRight", "slideUp", "slideDown",
 ]);
+
+/** Flip handovers: frame-engine only paired types. */
+export const FLIP_TYPES: ReadonlySet<string> = new Set(["pageFlip", "pageFlipUp"]);
 
 /** What one layer needs to know to take part in a handover. */
 export interface HandoverHalf {

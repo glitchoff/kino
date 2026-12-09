@@ -33,7 +33,7 @@ import type {
  * `buildAudioMix` graph rendered to one WAV. Video elements, scene
  * transitions and browser HTML throw; layer transitions, blends, masks,
  * grades, chroma key, blur and motion blur warn once and are skipped;
- * `transitionTo` paired slide handovers are supported; http(s)/data:
+ * `transitionTo` paired handovers (slides and page flips) are supported; http(s)/data:
  * remote sources are prestaged to disk (images, backgrounds, audio,
  * fonts) through the same downloader/cache as the ffmpeg path, while
  * `yt:` sources remain ffmpeg-only; expression-string positions are not
