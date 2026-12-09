@@ -394,7 +394,7 @@ export class FrameDraw {
       return;
     }
     if (bg.type === "image") {
-      if (isRemote(bg.src)) throw new Error("[kino:frames] remote background images are not supported yet.");
+      if (bg.src.startsWith("yt:")) throw new Error("[kino:frames] yt: background sources are not supported by the frame engine (use an http(s) URL or the ffmpeg engine).");
       const img = await this.image(bg.src);
       this.drawFitted(ctx, img, 0, 0, W, H, "cover");
       return;
@@ -457,9 +457,12 @@ export class FrameDraw {
     elemIdx: number,
     hOff?: { dx: number; dy: number }
   ) {
-    if (isRemote(el.src)) {
-      throw new Error(`[kino:frames] remote image sources are not supported yet: ${el.src}`);
+    if (el.src.startsWith("yt:")) {
+      throw new Error(`[kino:frames] yt: image sources are not supported by the frame engine: ${el.src}`);
     }
+    // http(s)/data: sources reach the platform loader as-is: the Node
+    // exporter prestages them to disk (see render-frames), the browser
+    // preview loads the URL directly.
     const img = await this.image(el.src);
     const natural = { w: img.width || el.width || 0, h: img.height || el.height || 0 };
     if (el.width === undefined && el.height === undefined) {

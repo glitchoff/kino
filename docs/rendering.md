@@ -20,7 +20,7 @@ filtergraph produced, and it's fast (no filtergraph graph build or per-element
 resampling per frame). ffmpeg then only decodes, encodes and muxes; the audio
 still mixes through the existing graph to one WAV. When a composition uses
 features the frame engine cannot draw yet (video elements/backgrounds, scene
-transitions, remote sources, browser HTML), auto falls back to the **ffmpeg
+transitions, `yt:` sources, browser HTML), auto falls back to the **ffmpeg
 engine** — which compiles the composition to a filtergraph — with a log line
 naming the blocker. An explicit `cache: true` also selects the ffmpeg
 segmented path (see below), unless `engine: "frames"` is set too. Everything
@@ -39,7 +39,8 @@ its pre-rendered PNGs. The CLI takes `--engine <frames|ffmpeg|auto>`.
 | Scene transitions | throws — use hard cuts or the ffmpeg engine |
 | Layer transitions, blends, masks, grades, chroma key, `blur`, `motionBlur` | warns once and skips the effect |
 | `transitionTo` paired handovers (slides) | supported: resolved per scene in the frame draw, same shared clock/easing as the ffmpeg path |
-| Remote (`http(s)://`) and `yt:` sources — images, backgrounds, audio | rejected (throws) |
+| Remote `http(s)://` and `data:` sources — images, backgrounds, audio, fonts | supported: prestaged to disk through the shared downloader/cache before drawing/mixing (the browser preview loads URLs directly) |
+| `yt:` sources | throws — use an `http(s)` URL or the ffmpeg engine |
 | Browser `html` elements (non-`tak:`) | throws — use `tak:` markup or the ffmpeg engine |
 | Expression-string positions, e.g. `"(h-text_h)/2+320"` | not evaluated — use numbers, percentages, or named positions such as `"center"` and `"bottom-140"` |
 

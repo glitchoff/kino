@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Canvas, FontLibrary, loadImage } from "skia-canvas";
@@ -9,6 +9,7 @@ import { bundledFontsDir } from "../fonts.js";
 import { buildEncoderFlags, resolveEncoderSync } from "./encoder-flags.js";
 import { scratchDir } from "./scratch.js";
 import { FrameDraw, isRemote } from "./frame-draw.js";
+import { prestageRemoteAssets } from "../remote/downloader.js";
 import type {
   KinoComposition,
   NormalizedComposition,
@@ -32,7 +33,10 @@ import type {
  * `buildAudioMix` graph rendered to one WAV. Video elements, scene
  * transitions and browser HTML throw; layer transitions, blends, masks,
  * grades, chroma key, blur and motion blur warn once and are skipped;
- * remote/`yt:` sources are rejected; expression-string positions are not
+ * `transitionTo` paired slide handovers are supported; http(s)/data:
+ * remote sources are prestaged to disk (images, backgrounds, audio,
+ * fonts) through the same downloader/cache as the ffmpeg path, while
+ * `yt:` sources remain ffmpeg-only; expression-string positions are not
  * evaluated (the element is centred, with one warning).
  */
 
@@ -80,7 +84,8 @@ function familyFor(file: string | undefined): string {
 export async function renderAudioWav(
   norm: NormalizedComposition,
   ffmpegBin: string,
-  outWav: string
+  outWav: string,
+  staged?: { dir: string; map: Map<string, string> }
 ): Promise<boolean> {
   if (norm.audio.length === 0) return false;
   const inputs: string[] = [];
@@ -96,10 +101,18 @@ export async function renderAudioWav(
     indices.push(inputCount);
     const pieces = track.segments && track.segments.length > 1 ? track.segments : [{ src: track.src }];
     for (const piece of pieces) {
-      if (isRemote(piece.src)) {
-        throw new Error(`[kino:frames] remote audio sources are not supported yet: ${piece.src}`);
+      const stagedName = staged?.map.get(piece.src);
+      if (piece.src.startsWith("yt:")) {
+        throw new Error(`[kino:frames] yt: audio sources are not supported by the frame engine: ${piece.src}`);
       }
-      const file = resolve(piece.src);
+      let file = stagedName ? join(staged!.dir, stagedName) : resolve(piece.src);
+      if (!stagedName && piece.src.startsWith("data:")) {
+        // data: audio has no prestage entry; materialise it beside the mix.
+        file = join(dirname(outWav), `data-audio-${inputCount}.bin`);
+        const comma = piece.src.indexOf(",");
+        const b64 = piece.src.indexOf(";base64") < comma;
+        writeFileSync(file, b64 ? Buffer.from(piece.src.slice(comma + 1), "base64") : decodeURIComponent(piece.src.slice(comma + 1)));
+      }
       if (!existsSync(file)) throw new Error(`[kino:frames] audio file not found: ${file}`);
       if (track.loop) inputs.push("-stream_loop", "-1");
       inputs.push("-i", file);
@@ -125,7 +138,8 @@ export async function renderAudioWav(
 /**
  * Why a composition cannot use the frame engine, or `undefined` when it can.
  * Mirrors the throws in frame-draw.ts (video elements/backgrounds, scene
- * transitions, remote sources, browser HTML). Warn-only features (layer
+ * transitions, `yt:` sources, browser HTML). http(s)/data: remote sources
+ * are prestaged by the renderer, so they are not blockers. Warn-only features (layer
  * transitions, blends, masks, grades, chroma key, blur, motion blur) are
  * deliberately not blockers: the draw core warns once and skips them.
  */
@@ -133,14 +147,14 @@ export function frameEngineBlocker(norm: NormalizedComposition): string | undefi
   const backgrounds = [norm.background, ...norm.scenes.map((s) => s.background)];
   for (const bg of backgrounds) {
     if ((bg as { type: string })?.type === "video") return "video backgrounds";
-    if (bg?.type === "image" && isRemote(bg.src)) return "remote background images";
+    if (bg?.type === "image" && bg.src.startsWith("yt:")) return "yt: background images";
   }
   for (const scene of norm.scenes) {
     if (scene.transition) return `scene transition in scene "${scene.id}"`;
     for (const el of scene.elements) {
       if (el.type === "video") return "video elements";
       if (el.type === "html") return "browser HTML elements";
-      if (el.type === "image" && isRemote(el.src)) return `remote image "${el.src}"`;
+      if (el.type === "image" && el.src.startsWith("yt:")) return `yt: image "${el.src}"`;
     }
   }
   return undefined;
@@ -155,8 +169,21 @@ export async function renderFrames(
   const { width: W, height: H, fps } = norm;
   const scratch = scratchDir("kino-frames-", { outputPath: options.output });
   try {
+    // Remote http(s) assets (images, backgrounds, audio, fonts) are
+    // prestaged into the scratch dir through the shared downloader/cache,
+    // exactly as the ffmpeg path stages them, then referenced by their
+    // staged filenames everywhere below.
+    const staged = prestageRemoteAssets(scratch, norm, {
+      cache: options.assetCache !== false,
+      cacheDir: options.assetCacheDir,
+    });
+    const stagedRef = { dir: scratch, map: staged.map };
+    const stagedFile = (src: string): string | undefined => {
+      const name = staged.map.get(src);
+      return name ? join(scratch, name) : undefined;
+    };
     const wav = join(scratch, "mix.wav");
-    const hasAudio = await renderAudioWav(norm, ffmpegBin, wav);
+    const hasAudio = await renderAudioWav(norm, ffmpegBin, wav, stagedRef);
 
     const encoder = resolveEncoderSync(options);
     const encFlags = buildEncoderFlags(encoder, options.preset, options.crf);
@@ -175,8 +202,19 @@ export async function renderFrames(
       console.warn("[kino:frames] composition grade is not applied by the frame engine yet (skipped).");
     }
     const renderer = new FrameDraw(norm, {
-      loadImage: (src) => loadImage(resolve(src)),
-      fontAliasFor: (f) => familyFor(f),
+      loadImage: async (src) => {
+        const stagedPath = stagedFile(src);
+        if (stagedPath) return loadImage(stagedPath);
+        if (/^https?:\/\//i.test(src)) {
+          // Not prestaged (e.g. a data-adjacent URL the collector missed):
+          // fetch bytes and hand them to skia directly.
+          const res = await fetch(src);
+          if (!res.ok) throw new Error(`[kino:frames] failed to load remote image ${src} (HTTP ${res.status})`);
+          return (loadImage as any)(Buffer.from(await res.arrayBuffer()));
+        }
+        return loadImage(resolve(src));
+      },
+      fontAliasFor: (f) => familyFor((f && stagedFile(f)) || f),
       takumiSrcFor: (i) => options.takumiRenders?.get(i),
     });
     const canvas = new Canvas(W, H);

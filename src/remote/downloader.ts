@@ -121,6 +121,9 @@ export function prestageRemoteAssets(
   }
   for (const track of norm.audio) {
     if (isRemote(track.src)) urls.add(track.src);
+    for (const seg of (track as any).segments ?? []) {
+      if (isRemote(seg?.src)) urls.add(seg.src);
+    }
   }
 
   const unique = [...urls];
