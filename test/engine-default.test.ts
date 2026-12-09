@@ -70,13 +70,22 @@ describe("frameEngineBlocker", () => {
     expect(frameEngineBlocker(normalizeComposition(comp))).toContain("scene transition");
   });
 
-  test("remote images block", () => {
+  test("http(s) remote images do not block (prestaged by the renderer)", () => {
     const comp = composition({ width: 160, height: 90 })
       .scene({ duration: 1 }, (s) => {
         s.image("https://example.com/x.png", {});
       })
       .build();
-    expect(frameEngineBlocker(normalizeComposition(comp))).toContain("remote image");
+    expect(frameEngineBlocker(normalizeComposition(comp))).toBeUndefined();
+  });
+
+  test("yt: images block", () => {
+    const comp = composition({ width: 160, height: 90 })
+      .scene({ duration: 1 }, (s) => {
+        s.image("yt:https://example.com/watch?v=x", {});
+      })
+      .build();
+    expect(frameEngineBlocker(normalizeComposition(comp))).toContain("yt:");
   });
 });
 
@@ -88,6 +97,21 @@ describe("default engine (auto)", () => {
     expect(existsSync(out)).toBe(true);
     expect(frameCount(out)).toBe(10);
   }, 180_000);
+
+  test("auto refuses compositions the frame engine cannot draw (no silent ffmpeg fallback)", async () => {
+    const dir = tempDir();
+    const comp = composition({ width: 160, height: 90, fps: 10 })
+      .scene({ duration: 1, background: "#101018" }, (s) => {
+        s.text("a", { x: "center", y: "center", fontSize: 24, color: "#ffffff" });
+      })
+      .scene({ duration: 1, transition: { type: "fade", duration: 0.2 } }, (s) => {
+        s.text("b", { x: "center", y: "center", fontSize: 24, color: "#ffffff" });
+      })
+      .build();
+    await expect(
+      render(comp, { output: join(dir, "blocked.mp4"), encoder: "libx264" })
+    ).rejects.toThrow(/frame engine cannot draw/);
+  });
 
   test("explicit cache:true still selects the segmented ffmpeg path", async () => {
     const dir = tempDir();

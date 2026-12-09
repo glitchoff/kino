@@ -13,16 +13,16 @@ await render(comp, { output: "out.mp4", engine: "frames" });  // frame engine, a
 await render(comp, { output: "out.mp4", engine: "ffmpeg" });  // filtergraph compiler, always
 ```
 
-The default is **auto**: the **frame engine** draws each frame itself, one `t`
+The default is **auto**, and auto is **frames-only**: the **frame engine** draws each frame itself, one `t`
 at a time, on a canvas (skia-canvas in Node) — `draw(ctx, t)` is a pure
 function of time, so a frame is exact and seekable rather than whatever a
 filtergraph produced, and it's fast (no filtergraph graph build or per-element
 resampling per frame). ffmpeg then only decodes, encodes and muxes; the audio
 still mixes through the existing graph to one WAV. When a composition uses
 features the frame engine cannot draw yet (video elements/backgrounds, scene
-transitions, `yt:` sources, browser HTML), auto falls back to the **ffmpeg
-engine** — which compiles the composition to a filtergraph — with a log line
-naming the blocker. An explicit `cache: true` also selects the ffmpeg
+transitions, `yt:` sources, browser HTML), auto **fails loudly** naming the
+blocker — there is no silent fallback. Pass `engine: "ffmpeg"` explicitly
+for those compositions. An explicit `cache: true` also selects the ffmpeg
 segmented path (see below), unless `engine: "frames"` is set too. Everything
 else on this page — the segment cache, GPU text, hardware acceleration —
 describes the ffmpeg engine unless stated otherwise.

@@ -145,20 +145,22 @@ export async function render(
     resolvedComposition = composition;
     await assertDrawtextSupport(ffmpegBin, composition);
 
-    // Engine selection. The frame engine is the default ("auto"): it draws
-    // every frame itself and ffmpeg only encodes/muxes, which is both faster
-    // and frame-exact. It falls back to the ffmpeg compiler for compositions
-    // it cannot draw yet. An explicit `cache: true` is an explicit ask for
-    // the segmented ffmpeg path and wins over auto; an explicit
-    // `engine: "frames"` wins over the cache.
+    // Engine selection. The frame engine is the default ("auto") and the
+    // only engine auto will use: it draws every frame itself and ffmpeg only
+    // encodes/muxes, which is both faster and frame-exact. Compositions it
+    // cannot draw yet fail loudly under auto instead of silently falling
+    // back to the ffmpeg compiler — pass `engine: "ffmpeg"` explicitly for
+    // those. An explicit `cache: true` is an explicit ask for the segmented
+    // ffmpeg path and wins over auto; an explicit `engine: "frames"` wins
+    // over the cache.
     let useFrames = options.engine === "frames";
     if (!useFrames && options.engine !== "ffmpeg" && !options.cache) {
       const blocker = frameEngineBlocker(normalizeComposition(composition));
       if (!blocker) {
         useFrames = true;
       } else {
-        console.log(
-          `[kino] frame engine cannot draw ${blocker} — falling back to ffmpeg (engine: "ffmpeg" to make it explicit)`
+        throw new Error(
+          `[kino] frame engine cannot draw ${blocker}. Auto is frames-only; pass engine: "ffmpeg" explicitly for this composition, or remove the unsupported feature.`
         );
       }
     }
