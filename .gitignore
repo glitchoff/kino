@@ -309,6 +309,7 @@ wrangler.local.toml
 out.kino
 *.kino
 .work/
+scratch/
 
 # Rasterised caption frames from examples/lyrics.ts
 .karaoke-frames/
