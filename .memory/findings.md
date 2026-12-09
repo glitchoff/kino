@@ -12,6 +12,37 @@ ticket teaches something that will outlive it, it belongs here.
 
 ---
 
+## 2026-12-09 — frame engine `write EOF` at close on a 720×1280@60 nvenc render (3/3)
+
+**Claim:** on a 60 fps vertical composition (18 scenes, image panels with
+`grade`, `h264_nvenc`), the frame engine's encode dies at the end with an
+unhandled socket error: `Error: write EOF` (errno -4095) from the frame
+pipe, exit 1 — every time (3/3 runs, different TTS engines, no other change).
+The output MP4 is nonetheless complete and decodes cleanly (frame count
+exact: 3480 @ 60 fps = 58.0 s; full decode `-v error` silent), but the
+failure happens before `passes` run, so an in-render loudnorm pass never
+applies (measured −27 LUFS on the raw file).
+
+**Evidence:** three consecutive renders of the same composition (per-line command TTS,
+HTTP server TTS, stdio child TTS) all end the same way after
+`[kino] auto: using hardware encoder 'h264_nvenc'` and the grade-skip
+warning. Same composition rehearsed on the ffmpeg engine completes,
+grade applied, loudnorm pass applied.
+
+**Implication:** until root-caused (suspect: frame pipe writer vs ffmpeg
+stdin close ordering under nvenc at 60 fps), compositions that need
+`grade` or in-render passes should render `engine: "ffmpeg"`, and any
+frames-engine output must be verified by decode + frame count, never by
+exit code. The error is also unhandled (crashes the process with a stack
+instead of a clean render error) — worth a handler at the pipe site.
+
+**Cross-refs:** `src/pipeline/render-frames.ts` (frame pipe),
+`docs/sound.md` loudnorm pass section. Also observed same day: `grade` on
+image elements is warned-and-skipped by the frame engine (documented
+limitation, backdrop panels render ungraded).
+
+---
+
 ## 2026-12-08 — rotate animation channel (frame engine, text) + bouncyLetters
 
 `animation.rotate` (degrees, around the text box centre) is drawn by the frame engine's `drawText` only; the ffmpeg compiler has no text rotation and ignores the channel, like `letterSpacing`. `bouncyLetters()` uses it for per-letter arc flights: x/y deltas from each letter's slot (shared launch point → apex → slot with an `easeOutBounce` landing), spin settling to 0. Note frame-engine text `scale` animation does not scale glyphs (box only) — the pop there comes from the arcs, not scale.
