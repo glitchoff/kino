@@ -6,7 +6,7 @@ their attribution obligations without auditing the tarball.
 
 ## Bundled fonts (`assets/`, `assets/fonts/`)
 
-106 font files ship with kino so compositions can name a family
+146 font files ship with kino so compositions can name a family
 (`fontFamily: "Bebas Neue"`) in either engine. Every family below is under
 the SIL Open Font License 1.1 unless marked Apache-2.0. The full license
 text for each OFL family sits beside the fonts as
@@ -52,6 +52,26 @@ credited in those license texts.
 | Source Serif 4 | OFL 1.1 | `assets/fonts/sourceserif4-OFL.txt` |
 | Space Grotesk | OFL 1.1 | `assets/fonts/spacegrotesk-OFL.txt` |
 | Space Mono | OFL 1.1 | `assets/fonts/spacemono-OFL.txt` |
+| Archivo | OFL 1.1 | `assets/fonts/archivo-OFL.txt` |
+| Bagel Fat One | OFL 1.1 | `assets/fonts/bagelfatone-OFL.txt` |
+| Besley | OFL 1.1 | `assets/fonts/besley-OFL.txt` |
+| Big Shoulders | OFL 1.1 | `assets/fonts/bigshoulders-OFL.txt` |
+| Bricolage Grotesque | OFL 1.1 | `assets/fonts/bricolagegrotesque-OFL.txt` |
+| Danfo | OFL 1.1 | `assets/fonts/danfo-OFL.txt` |
+| Epilogue | OFL 1.1 | `assets/fonts/epilogue-OFL.txt` |
+| Funnel Display | OFL 1.1 | `assets/fonts/funneldisplay-OFL.txt` |
+| Gabarito | OFL 1.1 | `assets/fonts/gabarito-OFL.txt` |
+| Gloock | OFL 1.1 | `assets/fonts/gloock-OFL.txt` |
+| Host Grotesk | OFL 1.1 | `assets/fonts/hostgrotesk-OFL.txt` |
+| Kalnia | OFL 1.1 | `assets/fonts/kalnia-OFL.txt` |
+| Mona Sans | OFL 1.1 | `assets/fonts/monasans-OFL.txt` |
+| Ojuju | OFL 1.1 | `assets/fonts/ojuju-OFL.txt` |
+| Schibsted Grotesk | OFL 1.1 | `assets/fonts/schibstedgrotesk-OFL.txt` |
+| Silkscreen | OFL 1.1 | `assets/fonts/silkscreen-OFL.txt` |
+| Syne | OFL 1.1 | `assets/fonts/syne-OFL.txt` |
+| Unbounded | OFL 1.1 | `assets/fonts/unbounded-OFL.txt` |
+| Young Serif | OFL 1.1 | `assets/fonts/youngserif-OFL.txt` |
+| Zilla Slab | OFL 1.1 | `assets/fonts/zillaslab-OFL.txt` |
 | Anton (`assets/Anton-Regular.ttf`) | OFL 1.1 | Anton copyright holders (2007) |
 | Inter (`assets/Inter-Regular.ttf`, `assets/Inter-Bold.ttf`) | OFL 1.1 | Inter copyright holders (rsms) |
 
