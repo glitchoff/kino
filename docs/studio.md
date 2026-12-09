@@ -66,6 +66,29 @@ block the preview: their caption chips show as dashed **TTS not rendered**
 placeholders, and clicking one synthesizes just that line (Piper by default, or
 the line's own command engine) and reloads the preview with its audio.
 
+### TTS modes in preview (`ttsMode`)
+
+| Mode | Behaviour |
+| --- | --- |
+| `"skip"` (default) | Unrendered lines stay dashed placeholders; no synthesis blocks the preview. Click a chip to render one line. |
+| `"background"` | Like `"skip"`, plus a background queue synthesizes the missing lines right away. Each finished batch invalidates the cached live build, so lines appear in the mix without a restart. Synthesis is incremental — rendered audio lands in the shared cache and survives restarts. |
+| `"preview"` | Unrendered lines are synthesized with `previewTts` (default built-in Piper) — a cheap local stand-in voice so every line is audible without touching the real engines. Point `previewTts` at e.g. a local KittenTTS command engine. Preview audio never marks a real line rendered. |
+| `"await"` | Synthesize everything before the first `/live` response. Render-equivalent behaviour; slow on a cold cache. |
+
+```ts
+await serve(video, { port: 3333, ttsMode: "background" });
+```
+
+Keep heavy TTS servers (remote GPU boxes) running and pointed at by
+`serverUrl` + `headers`: background mode reuses the same long-lived
+server for every line, and cached lines are never re-spoken.
+
+This governs specs still present in the composition at serve time. A
+script that `await`s `voice()` handles while building synthesizes
+eagerly at import — before `serve()` runs — so for preview-first
+scripts prefer declarative `say(text, spec)` lines and let sizing
+happen at render time.
+
 The composition is rebuilt when the process restarts, so what you see is always
 what the file says.
 
@@ -80,6 +103,7 @@ reverse proxy or when you drive the page yourself.
 | `height` | `360` | Height for `POST /api/render` without `?full=1` (the Export button always renders full size) |
 | `dir` | `.kino-serve` | Where the segment cache and live mix live |
 | `reload` | `true` | Poll for a restart and reload the page |
+| `ttsMode` | `"skip"` | `"skip"` / `"background"` / `"await"` — see [TTS modes](#tts-modes-in-preview-ttsmode) |
 | `encoder`, `crf`, `preset`, `engine` | — | Passed through to the Export render. `engine` does not change the preview: `/live` always uses the frame-draw code |
 
 `serve()` resolves to a handle:

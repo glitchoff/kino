@@ -7,6 +7,8 @@ import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { render } from "./render.js";
 import { livePage } from "./serve-pages.js";
+import { Canvas, FontLibrary, loadImage } from "skia-canvas";
+import { FrameDraw } from "./frame-draw.js";
 import { renderTakumiElements } from "./elements/takumi-elements.js";
 import { renderAudioWav } from "./render-frames.js";
 import { defaultFontPath } from "./compile.js";
@@ -70,6 +72,35 @@ export interface ServeOptions extends Omit<RenderOptions, "output" | "cache" | "
   reload?: boolean;
   /** Directory for the render cache and live mix. Default `.kino-serve` beside cwd. */
   dir?: string;
+  /**
+   * How `/live` treats TTS lines whose audio is not in the cache yet.
+   * - `"skip"` (default): unrendered lines stay dashed placeholders
+   *   (click-to-render per line); the preview never blocks on synthesis.
+   * - `"background"`: like `"skip"`, plus a background queue synthesises
+   *   the missing lines one by one; each arrival invalidates the cached
+   *   live build, so the mix picks the line up on the next request.
+   * - `"preview"`: synthesize unrendered lines with `previewTts`
+   *   (default: the built-in Piper voice) — a cheap local stand-in so
+   *   every line is audible in preview without touching the real,
+   *   possibly remote, engines. Preview audio is cached under the
+   *   preview options only; it never marks a real line rendered.
+   * - `"await"`: synthesise everything before the first `/live` response
+   *   (the old render-equivalent behaviour; slow on a cold cache).
+   * The Export button (`/api/render`) always renders the full mix.
+   *
+   * Note: this governs specs the composition still carries at serve
+   * time. A script that `await`s `voice()` handles while building
+   * synthesises eagerly at import, before `serve()` is reached —
+   * for preview-first scripts use declarative `say(text, spec)`.
+   */
+  ttsMode?: "await" | "skip" | "background" | "preview";
+  /**
+   * Stand-in TTS options for `ttsMode: "preview"` — e.g. a local
+   * KittenTTS command engine:
+   * `{ engine: "command", command: "kitten --text {text} --out {out}" }`.
+   * Default: built-in Piper (`{}`). Ignored in other modes.
+   */
+  previewTts?: import("../tts/piper.js").TtsOptions;
 }
 
 export interface ServeHandle {
@@ -135,7 +166,7 @@ export async function serve(
     try {
       // Only render options reach `render()`; the serve-only keys are dropped so
       // a stray `port` never lands in a render.
-      const { port, height: _h, reload, dir: _d, ...renderOptions } = options;
+      const { port, height: _h, reload, dir: _d, ttsMode: _tm, previewTts: _pt, ...renderOptions } = options;
       // `?full=1` (the /live Export button) renders at the composition's own
       // size; without it the render runs at the proxy height (the
       // `height` option) for a quick small file.
@@ -213,8 +244,14 @@ export async function serve(
         const ffmpegBin = getFFmpegBinaryPath(options.ffmpegPath);
         // Cold TTS lines stay placeholders instead of blocking the preview
         // on synthesis; the timeline offers click-to-render for each.
+        // `ttsMode: "await"` opts out of skipping (full synth up front);
+        // `"background"` skips here and backfills via the queue below.
+        const ttsMode = options.ttsMode ?? "skip";
         const step0 = compositionHasTts(composition)
-          ? await resolveTtsTracks(composition, { skipUnrendered: true })
+          ? await resolveTtsTracks(composition, {
+              skipUnrendered: ttsMode !== "await",
+              ...(ttsMode === "preview" ? { previewOptions: options.previewTts ?? {} } : {}),
+            })
           : composition;
         const resolved = compositionHasIsolate(step0)
           ? await resolveIsolateTracks(step0, { ffmpegBin, verbose: options.verbose })
@@ -299,8 +336,74 @@ export async function serve(
         };
       })();
     }
+    // Background TTS: once the first (skipped) build is live, synthesise
+    // the missing specs through the same serial queue as renders, then
+    // drop the cached build so the next mix request re-resolves with
+    // the newly rendered lines included. One queue run per serve() —
+    // incremental in that every line lands in the shared on-disk cache
+    // and survives restarts; a restart re-queues only what's missing.
+    if ((options.ttsMode ?? "skip") === "background" && !backgroundTtsStarted) {
+      backgroundTtsStarted = true;
+      void livePromise
+        .then(() =>
+          enqueue(async () => {
+            await resolveTtsTracks(composition);
+            livePromise = undefined;
+          }),
+        )
+        .catch(() => undefined);
+    }
     return livePromise;
   }
+  let backgroundTtsStarted = false;
+
+  /**
+   * One composited frame as PNG: `GET /api/frame?t=<seconds>`.
+   * Drawn server-side with skia-canvas through the same FrameDraw
+   * code the exporter uses, so a single timestamp costs one draw —
+   * no ffmpeg seek, no full render. `t` (alias `time`) defaults to 0
+   * and is clamped to the composition duration.
+   */
+  const fontAliases = new Map<string, string>();
+  function frameFontAlias(file?: string): string {
+    let path = file;
+    const m = file?.match(/^\/api\/font\/(\d+)$/);
+    if (m) path = fontPaths[Number(m[1])];
+    if (!path) path = defaultFontPath() ?? "";
+    let alias = fontAliases.get(path);
+    if (!alias) {
+      alias = `kino-frame-${fontAliases.size}`;
+      FontLibrary.use({ [alias]: [path] });
+      fontAliases.set(path, alias);
+    }
+    return alias;
+  }
+  app.get("/api/frame", async (c) => {
+    const raw = Number(c.req.query("t") ?? c.req.query("time") ?? 0);
+    const { norm } = await ensureLive();
+    const t = Math.min(Math.max(Number.isFinite(raw) ? raw : 0, 0), norm.duration);
+    const renderer = new FrameDraw(norm, {
+      loadImage: async (src: string) => {
+        const assetM = src.match(/^\/api\/asset\/(\d+)$/);
+        if (assetM) return loadImage(assetPaths[Number(assetM[1])]);
+        if (/^https?:\/\//i.test(src)) {
+          const res = await fetch(src);
+          if (!res.ok) throw new Error(`failed to load remote image ${src} (HTTP ${res.status})`);
+          return (loadImage as any)(Buffer.from(await res.arrayBuffer()));
+        }
+        return loadImage(resolve(src));
+      },
+      fontAliasFor: frameFontAlias,
+    });
+    const canvas = new Canvas(norm.width, norm.height);
+    await renderer.draw(canvas.getContext("2d"), t);
+    const png = canvas.toBufferSync("png");
+    return c.body(png, 200, {
+      "Content-Type": "image/png",
+      "Cache-Control": "no-store",
+      "X-Kino-Time": String(t),
+    });
+  });
 
   const MIME: Record<string, string> = {
     ".jpg": "image/jpeg",

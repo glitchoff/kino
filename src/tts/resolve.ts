@@ -92,7 +92,7 @@ export function ttsSpecRendered(spec: TtsSpec): boolean {
 
 export async function resolveTtsTracks(
   comp: KinoComposition,
-  options?: { skipUnrendered?: boolean }
+  options?: { skipUnrendered?: boolean; previewOptions?: import("./piper.js").TtsOptions }
 ): Promise<KinoComposition> {
   const audio = comp.audio;
   const tracks: AudioTrack[] = audio ? (Array.isArray(audio) ? audio : [audio]) : [];
@@ -103,14 +103,26 @@ export async function resolveTtsTracks(
   // blocking on synthesis — the live preview's click-to-render flow.
   const toSynthesize = options?.skipUnrendered ? specs.filter(ttsSpecRendered) : specs;
   const wavs = await synthesizeAll(toSynthesize);
-  const pathFor = (spec: TtsSpec) => wavs.get(spec) ?? "tts-pending.wav";
+  // Preview voices: cold specs synthesized with caller-supplied cheap
+  // options (e.g. a local KittenTTS command) so the preview can speak
+  // every line without touching the real (possibly remote) engines.
+  // Their cache keys derive from the preview options, so real lines
+  // are never marked rendered by a preview pass.
+  const previewWavs = new Map<TtsSpec, string>();
+  if (options?.previewOptions) {
+    for (const spec of specs) {
+      if (wavs.has(spec)) continue;
+      previewWavs.set(spec, await synthesizeToWav(spec.text, options.previewOptions));
+    }
+  }
+  const pathFor = (spec: TtsSpec) => wavs.get(spec) ?? previewWavs.get(spec) ?? "tts-pending.wav";
 
   const resolvedTracks: AudioTrack[] = tracks.map((track) => {
     const src: unknown = (track as { src?: unknown }).src;
     if (isTtsSpec(src)) return { ...track, src: pathFor(src) };
     // A `voice()` whose cache was cleared after import: point at the
     // placeholder so the preview can offer it as click-to-render.
-    if (isVoice(src) && options?.skipUnrendered && !ttsSpecRendered(src.spec)) {
+    if (isVoice(src) && options?.skipUnrendered && !options?.previewOptions && !ttsSpecRendered(src.spec)) {
       return { ...track, src: "tts-pending.wav" };
     }
     return track;
@@ -123,7 +135,7 @@ export async function resolveTtsTracks(
       ...scene,
       narration: narration.map((entry) => {
         if (isTtsSpec(entry)) return pathFor(entry);
-        if (isVoice(entry) && options?.skipUnrendered && !ttsSpecRendered(entry.spec)) {
+        if (isVoice(entry) && options?.skipUnrendered && !options?.previewOptions && !ttsSpecRendered(entry.spec)) {
           return "tts-pending.wav";
         }
         return entry;

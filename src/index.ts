@@ -1,6 +1,13 @@
 export { render, compile, exportComposition } from "./pipeline/index.js";
 export { serve } from "./pipeline/serve.js";
 export type { ServeOptions, ServeHandle } from "./pipeline/serve.js";
+export { renderAudio, renderTts } from "./pipeline/render-audio.js";
+export type {
+  RenderAudioOptions,
+  RenderAudioResult,
+  RenderTtsLine,
+  RenderTtsResult,
+} from "./pipeline/render-audio.js";
 export { ffmpeg, buildFfmpegArgs } from "./pipeline/ffmpeg.js";
 export type { FfmpegOptions, FfmpegResult } from "./pipeline/ffmpeg.js";
 export { applyPasses } from "./pipeline/apply-passes.js";

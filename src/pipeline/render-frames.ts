@@ -230,11 +230,13 @@ export async function renderFrames(
       // unhandled stream 'error' — that crash killed renders whose encode
       // had already succeeded, and skipped the loudnorm pass after them.
       proc.stdin.on("error", (e) => {
-        if (!settled) {
-          settled = true;
-          proc.kill();
-          rejectP(e instanceof Error ? e : new Error(String(e)));
-        }
+        // After the last frame is written, a stdin error is ffmpeg
+        // closing its input at end-of-stream: killing it there truncates
+        // the file before the moov atom lands. Let `close` settle us.
+        if (writingDone || settled) return;
+        settled = true;
+        proc.kill();
+        rejectP(e instanceof Error ? e : new Error(String(e)));
       });
       proc.on("error", (e) => {
         if (!settled) {
@@ -249,6 +251,7 @@ export async function renderFrames(
           ? resolveP()
           : rejectP(new Error(`[kino:frames] ffmpeg encode failed (${code}): ${err.slice(-800)}`));
       });
+      let writingDone = false;
       (async () => {
         const total = Math.max(1, Math.round(norm.duration * fps));
         for (let f = 0; f < total; f++) {
@@ -267,6 +270,7 @@ export async function renderFrames(
             });
           }
         }
+        writingDone = true;
         proc.stdin.end();
       })().catch((e) => {
         if (!settled) {
@@ -279,8 +283,22 @@ export async function renderFrames(
     return options.output;
   } finally {
     // The mixed WAV is baked into the output by now, so the scratch
-    // directory has nothing the caller needs.
-    rmSync(scratch, { recursive: true, force: true });
+    // directory has nothing the caller needs. Cleanup must never fail
+    // a completed render: on Windows the encode child or a scanner can
+    // hold a frame PNG open briefly (EPERM), so retry, then give up
+    // quietly and leave the scratch dir for the OS temp cleaner.
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        rmSync(scratch, { recursive: true, force: true });
+        break;
+      } catch (e) {
+        if (attempt === 5) {
+          console.warn(`[kino:frames] could not remove scratch dir ${scratch}: ${e instanceof Error ? e.message : e}`);
+        } else {
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250 * (attempt + 1));
+        }
+      }
+    }
   }
 }
 
