@@ -32,6 +32,112 @@ s.say("नमस्ते, welcome to Kino", { voice: "hi_IN-rohan" });
 `voice()` synthesises once and returns a handle, so a line can be measured and
 reused without synthesising twice.
 
+## Persistent TTS servers (`engine: "server"`)
+
+The `command` engine spawns its program **once per line** — fine for Piper,
+expensive for a heavy model (Chatterbox, XTTS, …) that pays its full load
+cost (torch import + weights) for every sentence: measured ~25 s of loading
+to speak 4 s. The `server` engine starts the program **once per render**,
+maintains it for the whole run, and sends every line to the same process:
+
+```typescript
+tts("Hello and welcome.", {
+  engine: "server",
+  serverCommand: `python tts_child.py --model turbo`,
+  voice: "narrator",
+});
+```
+
+Locally (`serverCommand`) there is no port and no HTTP: Kino spawns the
+program and keeps it as a child process over stdio pipes. The child prints
+`KINO_TTS_READY` once its model is loaded; Kino then writes one JSON job per
+line to its stdin (`{ text, out, voice, rate, reference, referenceText }`),
+the child writes the WAV to `out` and answers `KINO_TTS_DONE` (or
+`KINO_TTS_ERROR <message>`). Stdout is the protocol channel — everything
+else the child logs goes to stderr. `render()` closes the child's stdin and
+kills it when TTS resolution ends; requests are serialised (one model speaks
+one line at a time), and results land in the same on-disk cache as every
+other engine — a re-render never re-speaks a cached line.
+
+Remotely (`serverUrl`) it is HTTP instead: `GET /health` must answer 2xx
+once loaded, and `POST /synthesize` takes the same JSON job (minus `out`)
+and returns `audio/wav` bytes (non-2xx + plain text on failure).
+
+Instead of spawning, point `serverUrl` at a server you own — a long-lived
+local service, a container, or a GPU box behind a tunnel. A remote endpoint
+must be authenticated —
+whoever can reach the URL can synthesise with your model — so send a token
+via `headers`, which ride along on the health check and every synthesis:
+
+```typescript
+tts("Hello and welcome.", {
+  engine: "server",
+  serverUrl: "https://tts.example.com",
+  voice: "narrator",
+  headers: { authorization: `Bearer ${process.env.KINO_TTS_TOKEN}` },
+  startupTimeoutMs: 300_000, // a sleeping remote Studio may need to wake first
+});
+```
+
+Kino health-checks a `serverUrl` but never spawns or kills it. Call
+`closeTtsServers()` yourself if you synthesise outside `render()` and want
+spawned children stopped.
+
+## Plugging in your own TTS
+
+Kino does not care what model sits behind a voice. Three seams, same
+`tts()` call site and the same on-disk cache:
+
+**In-process (`engine: "custom"`)** — your synthesiser is a function. It
+receives one line and writes a WAV to `ctx.out`:
+
+```typescript
+tts("Hello and welcome.", {
+  engine: "custom",
+  customId: "my-model-v1", // bump when output changes; enables caching
+  voice: "narrator",
+  custom: async ({ text, out, voice, rate }) => {
+    const audio = await myModel.speak(text, { voice, rate });
+    writeFileSync(out, audio);
+  },
+});
+```
+
+Without `customId` every call synthesises (no stable cache file); with one,
+results cache by id + voice + rate + text like every other engine.
+
+**Persistent child (`serverCommand`)** — your synthesiser is a program
+Kino maintains for the render. The whole contract:
+
+```
+-> stdout   KINO_TTS_READY                      once, when the model is loaded
+<- stdin    {"text","out","voice","rate",...}   one JSON line per job
+-> stdout   KINO_TTS_DONE | KINO_TTS_ERROR <msg>
+```
+
+Minimal Python skeleton:
+
+```python
+import json, sys
+model = load_model_once()                    # however long it takes
+print("KINO_TTS_READY", flush=True)
+for line in sys.stdin:
+    job = json.loads(line)
+    try:
+        write_wav(job["out"], model.speak(job["text"], job["voice"]))
+        print("KINO_TTS_DONE", flush=True)
+    except Exception as e:
+        print(f"KINO_TTS_ERROR {e}", flush=True)
+```
+
+Stdout is the protocol channel: everything else goes to stderr. The
+constants are exported (`TTS_READY_LINE`, `TTS_DONE_LINE`,
+`TTS_ERROR_PREFIX`) for TS implementations.
+
+**Remote (`serverUrl`)** — the same jobs over HTTP (`GET /health`,
+`POST /synthesize` → WAV bytes), for a server you run anywhere. Auth via
+`headers`.
+
 ## Music and ducking
 
 ```typescript

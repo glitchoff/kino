@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { synthesizeWithCommand, type CommandEngineOptions } from "./command.js";
+import { synthesizeWithServer, type ServerEngineOptions } from "./server.js";
 
 /**
  * Local text-to-speech via Piper.
@@ -151,6 +152,24 @@ export async function ensureVoice(spec: VoiceSpec, options: EnsureVoiceOptions =
   return { model, config };
 }
 
+/** Context handed to a `custom` engine implementation for one line. */
+export interface CustomSynthContext {
+  text: string;
+  /** WAV path the implementation must write (a `.part` staging path; Kino renames it into the cache). */
+  out: string;
+  voice: string;
+  rate: number;
+  reference?: string;
+  referenceText?: string;
+}
+
+/**
+ * A user-supplied synthesiser for `engine: "custom"`: write a WAV to
+ * `ctx.out` (return its path, or nothing). Runs in-process — the caller
+ * owns the model, its weights, and its licence.
+ */
+export type CustomSynthesize = (ctx: CustomSynthContext) => Promise<string | void> | string | void;
+
 export interface TtsOptions {
   /**
    * Which synthesiser runs. Defaults to `piper`.
@@ -159,7 +178,7 @@ export interface TtsOptions {
    * does not know about — DhVaani, edge-tts, Coqui, a local script — works
    * without changing this package.
    */
-  engine?: "piper" | "command";
+  engine?: "piper" | "command" | "server" | "custom";
   /** Voice id. Defaults to `en_US-lessac-medium` for Piper; free-form for `command`. */
   voice?: string;
   /** Speaking rate multiplier; 1 is normal, 0.5 is half speed. */
@@ -175,16 +194,53 @@ export interface TtsOptions {
    * ```
    */
   command?: string;
+  /**
+   * Base URL of an already-running persistent TTS server for
+   * `engine: "server"`, e.g. `http://127.0.0.1:8200`. Kino never spawns or
+   * kills it.
+   */
+  serverUrl?: string;
+  /**
+   * Command template for a persistent server Kino starts for the render and
+   * kills afterwards (`engine: "server"`). `{port}` is a free port Kino
+   * chose. The server must answer `GET /health` once loaded and
+   * `POST /synthesize` with WAV bytes.
+   */
+  serverCommand?: string;
   /** Reference clip for zero-shot cloning engines, exposed as `{reference}`. */
   reference?: string;
   /** Transcript of `reference`, exposed as `{referenceText}`. */
   referenceText?: string;
   /** Where voices live. */
   voiceDir?: string;
+  /**
+   * In-process synthesiser for `engine: "custom"`. Receives one line and
+   * must write a WAV to `ctx.out`.
+   */
+  custom?: CustomSynthesize;
+  /**
+   * Cache identity for `engine: "custom"`, e.g. `"my-model-v1"`. With an
+   * id, audio is cached by id+voice+rate+text like every other engine;
+   * without one, every call synthesises (no stable file to reuse).
+   * Bump the id when the implementation's output changes.
+   */
+  customId?: string;
   /** Where synthesised audio is cached. `false` disables the cache. */
   cacheDir?: string | false;
   /** Skip synthesis when a cached file exists. Defaults to true. */
   cache?: boolean;
+}
+
+let customUncachedCounter = 0;
+
+/** Stable cache key for a `custom` engine with an identity. */
+export function customCacheKey(text: string, options: TtsOptions, rate: number): string {
+  const id = options.customId;
+  if (!id) return `custom-uncached-${process.pid}-${customUncachedCounter++}`;
+  return createHash("sha256")
+    .update(`custom:${id}:${options.voice ?? ""}:${options.reference ?? ""}:${rate}:${text}`)
+    .digest("hex")
+    .slice(0, 32);
 }
 
 /** Stable cache key: the same text in the same voice is the same audio. */
@@ -199,6 +255,51 @@ export function ttsCacheKey(text: string, spec: VoiceSpec, rate: number): string
  * (see {@link isPiperAvailable}).
  */
 export async function synthesizeToWav(text: string, options: TtsOptions = {}): Promise<string> {
+  if (options.engine === "custom") {
+    if (!options.custom) {
+      throw new Error(
+        `engine: "custom" needs a synthesize function, e.g.\n` +
+          `  tts("hello", { engine: "custom", customId: "mine-v1", custom: async ({ text, out }) => { /* write WAV to out */ } })`
+      );
+    }
+    const rate = options.rate ?? 1;
+    const cacheable = Boolean(options.customId) && options.cache !== false && options.cacheDir !== false;
+    const dir = cacheable
+      ? (options.cacheDir as string) ?? defaultTtsCacheDir()
+      : join(defaultTtsCacheDir(), "uncached");
+    const key = customCacheKey(text, options, rate);
+    const out = join(dir, `${key}.wav`);
+    if (cacheable && existsSync(out)) return out;
+    mkdirSync(dir, { recursive: true });
+    const part = `${out}.part.wav`;
+    const returned = await options.custom({
+      text,
+      out: part,
+      voice: options.voice ?? "",
+      rate,
+      reference: options.reference,
+      referenceText: options.referenceText,
+    });
+    if (!existsSync(part)) {
+      if (typeof returned === "string" && existsSync(returned) && returned !== part) {
+        copyFileSync(returned, part);
+      } else {
+        throw new Error(`custom TTS wrote no file at '${part}'. The implementation must write a WAV to ctx.out.`);
+      }
+    }
+    renameSync(part, out);
+    return out;
+  }
+  if (options.engine === "server") {
+    if (!options.serverUrl && !options.serverCommand) {
+      throw new Error(
+        `engine: "server" needs serverUrl or serverCommand, e.g.\n` +
+          `  tts("hello", { engine: "server", serverCommand: "python tts_server.py --port {port}" })`
+      );
+    }
+    const dir = options.cacheDir === false ? join(defaultTtsCacheDir(), "uncached") : (options.cacheDir ?? defaultTtsCacheDir());
+    return synthesizeWithServer(text, options as ServerEngineOptions, dir, options.rate ?? 1);
+  }
   if (options.engine === "command") {
     if (!options.command) {
       throw new Error(
@@ -289,6 +390,27 @@ export function tts(text: string, options: TtsOptions = {}): TtsSpec {
       throw new Error(
         `engine: "command" needs a command template, e.g.\n` +
           `  tts("नमस्ते", { engine: "command", command: "python dhvaani-tts.py --text {text} --out {out}" })`
+      );
+    }
+    return { __kinoTts: true, text, options };
+  }
+  if (options.engine === "server") {
+    if (!options.serverUrl && !options.serverCommand) {
+      throw new Error(
+        `engine: "server" needs serverUrl or serverCommand, e.g.\n` +
+          `  tts("hello", { engine: "server", serverCommand: "python tts_server.py --port {port}" })`
+      );
+    }
+    if (options.serverUrl && options.serverCommand) {
+      throw new Error(`engine: "server" takes serverUrl or serverCommand, not both.`);
+    }
+    return { __kinoTts: true, text, options };
+  }
+  if (options.engine === "custom") {
+    if (!options.custom) {
+      throw new Error(
+        `engine: "custom" needs a synthesize function, e.g.\n` +
+          `  tts("hello", { engine: "custom", customId: "mine-v1", custom: async ({ text, out }) => { /* write WAV to out */ } })`
       );
     }
     return { __kinoTts: true, text, options };

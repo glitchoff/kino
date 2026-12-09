@@ -7,11 +7,13 @@ import {
   isTtsSpec,
   isVoice,
   resolveVoice,
+  customCacheKey,
   synthesizeToWav,
   ttsCacheKey,
   type TtsSpec,
 } from "./piper.js";
 import { commandCacheKey, type CommandEngineOptions } from "./command.js";
+import { serverCacheKey, type ServerEngineOptions } from "./server.js";
 
 /** Synthesises one spec, memoised so repeated lines are only spoken once. */
 async function synthesizeAll(specs: TtsSpec[]): Promise<Map<TtsSpec, string>> {
@@ -61,6 +63,12 @@ export function ttsSpecCacheKey(spec: TtsSpec): string {
   if (o.engine === "command") {
     return commandCacheKey(spec.text, o as CommandEngineOptions, rate);
   }
+  if (o.engine === "server") {
+    return serverCacheKey(spec.text, o as ServerEngineOptions, rate);
+  }
+  if (o.engine === "custom") {
+    return customCacheKey(spec.text, o, rate);
+  }
   return ttsCacheKey(spec.text, resolveVoice(o.voice), rate);
 }
 
@@ -72,6 +80,8 @@ export function ttsSpecCacheKey(spec: TtsSpec): string {
 export function ttsSpecRendered(spec: TtsSpec): boolean {
   const o = spec.options;
   if (o.cache === false || o.cacheDir === false) return false;
+  // A custom engine without an id has no stable cache file to point at.
+  if (o.engine === "custom" && !o.customId) return false;
   try {
     const dir = typeof o.cacheDir === "string" ? o.cacheDir : defaultTtsCacheDir();
     return existsSync(join(dir, `${ttsSpecCacheKey(spec)}.wav`));

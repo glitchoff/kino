@@ -11,6 +11,7 @@ Task-oriented notes for working on kino. Reference material lives in `docs/`.
 | [long-filtergraphs.md](./guide/long-filtergraphs.md) | The 32,767-character Windows command line, `filter_complex_script`, and why the guard does not fire |
 | [scene-transitions.md](./guide/scene-transitions.md) | Scene transitions, `align: "overlap"` vs `"after"`, and why narration drifts |
 | [layer-transitions.md](./guide/layer-transitions.md) | Element transitions: every type, the page flip, `anchor`, and the `T`/`t` traps |
+| [tts-server.md](./guide/tts-server.md) | Persistent TTS servers (`engine: "server"`): load once per render, `serverCommand` vs `serverUrl`, cache keys, failure behaviour |
 
 See also [changelog-2026-11-20.md](./changelog-2026-11-20.md) — what shipped this
 session, what each change measured, and what was rejected. Read it before

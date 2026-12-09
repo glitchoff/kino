@@ -4,6 +4,7 @@ import { dirname, extname, join, resolve } from "node:path";
 import { compile } from "./compile.js";
 import { scratchDir } from "./scratch.js";
 import { resolveTtsTracks, compositionHasTts } from "../tts/resolve.js";
+import { closeTtsServers } from "../tts/server.js";
 import { resolveIsolateTracks, compositionHasIsolate } from "./resolve-isolate.js";
 import { renderTakumiElements } from "./elements/takumi-elements.js";
 import { renderPrescaledAssets } from "./elements/prescale.js";
@@ -128,7 +129,13 @@ export async function render(
     // TTS is synthesised up front: compile() is synchronous and only ever sees
     // real WAV paths.
     if (compositionHasTts(composition)) {
-      composition = await resolveTtsTracks(composition);
+      try {
+        composition = await resolveTtsTracks(composition);
+      } finally {
+        // Persistent TTS servers Kino spawned live only for this render;
+        // caller-owned `serverUrl` servers are left running.
+        await closeTtsServers();
+      }
     }
     // Separation runs after TTS: a track is either a voice (already one source)
     // or a file to split, and a synthesised line never needs splitting.

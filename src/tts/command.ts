@@ -34,6 +34,8 @@ export interface CommandContext {
   reference?: string;
   /** Transcript of the reference clip. */
   referenceText?: string;
+  /** TCP port a persistent server should listen on (`engine: "server"`). */
+  port?: number;
 }
 
 /**
@@ -70,11 +72,12 @@ export function buildCommandArgs(template: string, context: CommandContext): str
     voice: quoteArg(context.voice),
     reference: context.reference ? quoteArg(context.reference) : "",
     referenceText: context.referenceText ? quoteArg(context.referenceText) : "",
+    port: String(context.port ?? ""),
   };
 
   return template
     .match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g)!
-    .map((token) => token.replace(/\{(text|out|rate|voice|referenceText|reference)\}/g, (_, key: string) => values[key]!))
+    .map((token) => token.replace(/\{(text|out|rate|voice|referenceText|reference|port)\}/g, (_, key: string) => values[key]!))
     .map(unquoteIfNeeded);
 }
 
@@ -133,7 +136,7 @@ export function commandCacheKey(text: string, options: CommandEngineOptions, rat
  * resolves — a bare `piper` on PATH, say — the stamp is empty and behaviour is
  * exactly as before.
  */
-function scriptStamp(command: string): string {
+export function scriptStamp(command: string): string {
   const tokens = command.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
   for (const raw of tokens) {
     const token = raw.replace(/^["']|["']$/g, "");

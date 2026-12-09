@@ -48,11 +48,22 @@ export {
   KNOWN_VOICES,
   DEFAULT_VOICE,
 } from "./tts/piper.js";
-export type { TtsSpec, TtsOptions, VoiceSpec, Voice } from "./tts/piper.js";
+export { customCacheKey } from "./tts/piper.js";
+export type { TtsSpec, TtsOptions, VoiceSpec, Voice, CustomSynthesize, CustomSynthContext } from "./tts/piper.js";
 export { serveShowcase } from "./tts/showcase.js";
 export type { ShowcaseEngine, ShowcaseOptions } from "./tts/showcase.js";
 export { buildCommandArgs, quoteArg, commandCacheKey } from "./tts/command.js";
 export type { CommandContext, CommandEngineOptions } from "./tts/command.js";
+export {
+  closeTtsServers,
+  ensureTtsServer,
+  synthesizeWithServer,
+  serverCacheKey,
+  TTS_READY_LINE,
+  TTS_DONE_LINE,
+  TTS_ERROR_PREFIX,
+} from "./tts/server.js";
+export type { ServerEngineOptions } from "./tts/server.js";
 export {
   composition,
   defineComposition,
