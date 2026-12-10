@@ -275,8 +275,9 @@ Override `fontSize`/`highlight` per call as usual. See
 
 `band-green` is the white-on-black reaction-caption band: Archivo Black caps
 at 64px, a fat black stroke, the spoken word filled vivid green **and drawn
-14% larger** (`highlightScale: 1.14`) — the size bump is what makes the word
-pop rather than just recolour. Four words per cue at 94% of the frame width,
+14% larger** — the size bump is what makes the word pop rather than just
+recolour. It also **scrambles in**: glyph noise locks left-to-right over
+0.22s as each word is spoken (the decode-in the reference videos use). Four words per cue at 94% of the frame width,
 so a four-word phrase wraps into the two stacked lines this style is known
 for. `band-white` is the same band with no sweep at all, for narration or for
 art where a colour flash would fight the panel. Both sit at `60%` of the frame
@@ -295,6 +296,41 @@ the line does not reflow as the hot word advances. It is a frame-engine
 feature; the `gpu` caption renderer draws every word at one size.
 
 See `examples/band-captions.ts` for both presets side by side.
+
+#### Per-word animation (`wordAnim`)
+
+One option animates the spoken word — entrance pop, hop, tilt, scramble-in,
+letter stagger — without giving up layout stability. A number channel is the
+`from` value settling to identity; `[from, to]` is explicit.
+
+```typescript
+// whole line: every hot word scrambles in and pops
+s.addAll(captions(line, { preset: "band-green",
+  wordAnim: { scramble: 0.25, scale: 1.18, y: -10, duration: 0.22 } }));
+
+// per word: only the keyword gets the big treatment
+s.addAll(captions(line, { preset: "karaoke-pop",
+  wordAnim: (word, i) => word === "stop"
+    ? { scramble: 0.3, scale: 1.25, rotate: -4 }
+    : { scramble: 0.12 } }));
+
+// letter wave on the hot word only
+s.addAll(captions(line, { preset: "karaoke-pop",
+  wordAnim: { stagger: 0.045, y: -14, duration: 0.3, easing: "easeOutBack" } }));
+```
+
+| Field | Meaning |
+| --- | --- |
+| `duration` / `delay` | Entrance length / start offset, seconds (default 0.2 / 0) |
+| `scale`, `y`, `rotate`, `opacity` | Entrance channels; number = `from` settling to 1/0/0/1 |
+| `activeScale` | Constant multiplier while spoken (what `highlightScale` meant) |
+| `scramble` | Glyph-noise lock-in, seconds (`true` = `duration`) |
+| `stagger` | Seconds between letters inside the hot word |
+| `easing` | Any kino easing name |
+
+Sugar fields remain: `highlightScale` = `activeScale`, `highlightScramble` =
+`scramble`. A preset can pin `wordAnim`; a call-site value replaces it.
+Frame engine only — the ffmpeg/gpu caption paths ignore it.
 
 ### Text templates
 

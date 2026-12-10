@@ -1,4 +1,4 @@
-import type { ColorAdjust, MediaFit } from "./elements.js";
+import type { ColorAdjust, MediaFit, WordAnimSpec } from "./elements.js";
 import type { ChromaKey } from "../pipeline/elements/media.js";
 import type { BackgroundConfig } from "./background.js";
 import type { SceneAlignment } from "./composition.js";
@@ -96,8 +96,14 @@ export interface NormalizedTextElement extends NormalizedBaseElement {
   captionWords?: NormalizedCaptionWord[];
   /** Colour of the word being spoken. */
   highlight?: string;
-  /** Size multiplier for the word being spoken. Frame engine only. */
+  /** Size multiplier for the word being spoken. Sugar for `wordAnims[].activeScale`. */
   highlightScale?: number;
+  /**
+   * Resolved per-word animation specs, parallel to `captionWords`. Sugar
+   * (`highlightScale`, `highlightScramble`) is folded in by the normalizer.
+   * Frame engine only.
+   */
+  wordAnims?: WordAnimSpec[];
   fontSize?: number;
   fontColor?: string;
   fontFile?: string;

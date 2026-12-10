@@ -456,6 +456,24 @@ export function normalizeElement(elem: any, options: NormalizeElementOptions = {
           })),
           highlight: elem.highlight,
           ...(elem.highlightScale !== undefined ? { highlightScale: elem.highlightScale } : {}),
+          // Resolve `wordAnim` (spec or per-word factory) plus the sugar
+          // fields into one spec per caption word. Sugar sits under the spec;
+          // an explicit spec field always wins.
+          ...(() => {
+            const sugar: Record<string, unknown> = {
+              ...(elem.highlightScale !== undefined ? { activeScale: elem.highlightScale } : {}),
+              ...((elem as any).highlightScramble !== undefined
+                ? { scramble: (elem as any).highlightScramble }
+                : {}),
+            };
+            const input: any = (elem as any).wordAnim;
+            if (input === undefined && !Object.keys(sugar).length) return {};
+            const specs = (elem.captionWords as any[]).map((w: any, i: number) => {
+              const own = typeof input === "function" ? input(String(w.word), i) : input;
+              return { ...sugar, ...(own ?? {}) };
+            });
+            return specs.some((s) => Object.keys(s).length) ? { wordAnims: specs } : {};
+          })(),
         }
       : {}),
   };

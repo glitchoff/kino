@@ -202,6 +202,8 @@ export type {
   RenderOptions,
   CompileResult,
   TextElement,
+  WordAnimSpec,
+  WordAnimInput,
   ImageElement,
   HtmlElement,
   VideoElement,

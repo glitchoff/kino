@@ -141,8 +141,10 @@ export const CAPTION_PRESETS = {
   /**
    * The short-form caption band, in the reference's green: white Archivo Black
    * caps with a fat black stroke, and the spoken word both filled vivid green
-   * and drawn a little larger (`highlightScale`), which is where the "pop" in
-   * this style actually comes from.
+   * and drawn a little larger (`activeScale`), which is where the "pop" in
+   * this style actually comes from. It also scrambles in — glyph noise
+   * locking left-to-right over 0.22 s — the decode-in the reference videos
+   * use on their hot word.
    *
    * Wide and heavy rather than condensed, so two-to-four words fill the frame
    * edge to edge — the reference look. `wordsPerLine` is 4 like a TikTok cue,
@@ -160,8 +162,8 @@ export const CAPTION_PRESETS = {
     color: "#ffffff",
     highlight: "#2fe62f",
     // Bold enough to read as a different weight of word, small enough that the
-    // neighbours are still legible underneath it.
-    highlightScale: 1.14,
+    // neighbours are still legible underneath it; scramble-in over 0.22 s.
+    wordAnim: { activeScale: 1.14, scramble: 0.22, duration: 0.22 },
     fade: 0.06,
     text: {
       stroke: { color: "#000000", width: 8 },

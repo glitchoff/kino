@@ -44,6 +44,7 @@ import type {
   VideoElement,
   ChromaKeyConfig,
   CaptionWord,
+  WordAnimInput,
 } from "../types/elements.js";
 import type { AnimationValue, Easing, ElementAnimation, AnimatableValue } from "../types/animation.js";
 import type { ColorAdjust, BlendMode, ElementMask, ElementTransitionInput, LayerHandover } from "../types/elements.js";
@@ -276,10 +277,16 @@ export interface TextOptions extends ElementOptions {
   /** Colour of the word being spoken, when `captionWords` is set. */
   highlight?: string;
   /**
-   * Size multiplier for the word being spoken, e.g. `1.15`. Frame engine
-   * only — `drawtext` redraws the word at the line's own size.
+   * Size multiplier for the word being spoken, e.g. `1.15`. Sugar for
+   * `wordAnim: { activeScale }`. Frame engine only.
    */
   highlightScale?: number;
+  /**
+   * Per-word animation for the spoken word: entrance scale/y/rotate/opacity,
+   * scramble-in, letter stagger. A spec applies to every word; a function
+   * `(word, index) => spec` picks per word. Frame engine only.
+   */
+  wordAnim?: WordAnimInput;
 }
 
 export interface MediaOptions extends ElementOptions {
@@ -350,7 +357,7 @@ function baseFrom(options: ElementOptions): Record<string, unknown> {
 // ---------------------------------------------------------------------------
 
 export function text(content: string, options: TextOptions = {}): TextElement {
-  const { fontSize, color, fontFile, fontFamily, box, boxColor, boxPadding, maxWidth, align, lineHeight, stroke, shadow, captionWords, highlight, highlightScale, fontStyle, letterSpacing, uppercase, underline } =
+  const { fontSize, color, fontFile, fontFamily, box, boxColor, boxPadding, maxWidth, align, lineHeight, stroke, shadow, captionWords, highlight, highlightScale, wordAnim, fontStyle, letterSpacing, uppercase, underline } =
     options;
   return {
     type: "text",
@@ -370,6 +377,7 @@ export function text(content: string, options: TextOptions = {}): TextElement {
     ...(captionWords !== undefined ? { captionWords } : {}),
     ...(highlight !== undefined ? { highlight } : {}),
     ...(highlightScale !== undefined ? { highlightScale } : {}),
+    ...(wordAnim !== undefined ? { wordAnim } : {}),
     ...(fontStyle !== undefined ? { fontStyle } : {}),
     ...(letterSpacing !== undefined ? { letterSpacing } : {}),
     ...(uppercase !== undefined ? { uppercase } : {}),

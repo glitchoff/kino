@@ -40,7 +40,7 @@ import { getFFmpegBinaryPath } from "../encoder/probe.js";
 import { parsePixels } from "../normalize/unit-parser.js";
 import { escapeFFmpegStr } from "../pipeline/position.js";
 import { defaultFontPath } from "../pipeline/compile.js";
-import type { ImageElement, TextElement, CaptionWord } from "../types/elements.js";
+import type { ImageElement, TextElement, CaptionWord, WordAnimInput } from "../types/elements.js";
 import { CAPTION_PRESETS, isCaptionPresetName, resolveCaptionPreset } from "./presets.js";
 
 // ---------------------------------------------------------------------------
@@ -123,6 +123,19 @@ export interface CaptionOptions {  /**
    * never covers its neighbours. Frame engine only.
    */
   highlightScale?: number;
+  /**
+   * Seconds the spoken word spends scrambling random glyphs before it
+   * settles, locking left-to-right. Sugar for `wordAnim: { scramble }`.
+   * Frame engine only.
+   */
+  highlightScramble?: number;
+  /**
+   * Per-word animation for the spoken word — entrance scale/y/rotate/opacity,
+   * scramble-in, letter stagger, activeScale. One spec for every word, or a
+   * `(word, index) => spec` factory for per-word overrides. Presets can pin
+   * it; a call-site value wins. Frame engine only.
+   */
+  wordAnim?: WordAnimInput;
   /** Fade duration for each caption, in seconds. Default 0.12. */
   fade?: number;
   /** How long a finished caption lingers before disappearing. Default 0.35. */
@@ -656,6 +669,19 @@ export function captionElements(
   const color = opts.color ?? "#f8fafc";
   const highlight = opts.highlight ?? "#38bdf8";
   const highlightScale = opts.highlightScale;
+  // Fold the sugar fields under `wordAnim` once, so every element carries a
+  // single per-word spec and the normalizer has one shape to resolve.
+  const sugar: Record<string, unknown> = {
+    ...(highlightScale !== undefined ? { activeScale: highlightScale } : {}),
+    ...(opts.highlightScramble !== undefined ? { scramble: opts.highlightScramble } : {}),
+  };
+  const wordAnim = (
+    opts.wordAnim === undefined && !Object.keys(sugar).length
+      ? undefined
+      : typeof opts.wordAnim === "function"
+        ? (w: string, i: number) => ({ ...sugar, ...((opts.wordAnim as (w: string, i: number) => object)(w, i) ?? {}) })
+        : { ...sugar, ...(opts.wordAnim as object) }
+  ) as WordAnimInput | undefined;
   const fade = opts.fade ?? 0.12;
   const at = opts.at ?? 0;
 
@@ -723,7 +749,7 @@ export function captionElements(
         fontColor: color,
         captionWords,
         highlight,
-        ...(highlightScale !== undefined ? { highlightScale } : {}),
+        ...(wordAnim !== undefined ? { wordAnim } : {}),
         animation: { opacity: { from: 0, to: 1, duration: fade, easing: "easeOut" } },
         ...baseOptions(opts, lineStart, lineDuration),
       } as TextElement;
@@ -754,7 +780,7 @@ export function captionElements(
       fontSize,
       fontColor: color,
       ...(captionWords.length ? { captionWords, highlight } : {}),
-      ...(captionWords.length && highlightScale !== undefined ? { highlightScale } : {}),
+      ...(captionWords.length && wordAnim !== undefined ? { wordAnim } : {}),
       // Carry the renderer choice onto the element: `renderGpuCaptions` reads
       // it there. Without this the option is accepted and silently ignored,
       // and every caption renders with drawtext however it was asked for.

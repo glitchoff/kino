@@ -23,6 +23,8 @@ export type {
   ElementMask,
   BaseElement,
   TextElement,
+  WordAnimSpec,
+  WordAnimInput,
   MediaFit,
   ObjectFit,
   ImageElement,

@@ -583,7 +583,15 @@ export class FrameDraw {
     // every word to grow — just a gap wide enough for the *widest* word to
     // grow into. Reserving the scaled width for every word cost ~14% of the
     // line and shrank the whole caption for nothing.
-    const hotScale = el.highlightScale !== undefined && el.highlightScale > 0 ? el.highlightScale : 1;
+    const hotScale = (() => {
+      let m = el.highlightScale !== undefined && el.highlightScale > 0 ? el.highlightScale : 1;
+      for (const s of el.wordAnims ?? []) {
+        if (s?.activeScale) m = Math.max(m, s.activeScale);
+        if (Array.isArray(s?.scale)) m = Math.max(m, s.scale[0]);
+        else if (typeof s?.scale === "number") m = Math.max(m, s.scale);
+      }
+      return m;
+    })();
 
     const wrapWords = (list: string[], avail: number, gap: number): string[][] => {
       const out: string[][] = [];
@@ -691,28 +699,60 @@ export class FrameDraw {
       }
     }
 
-    const drawWord = (word: string, x: number, y: number, isCurrent: boolean) => {
-      // The spoken word can be drawn larger than the line it sits in. Scaling
-      // around the word's own centre (not the line's) keeps the rest of the
-      // layout where it was: no reflow, no jitter as the hot word advances.
-      const hotScale = isCurrent ? el.highlightScale : undefined;
-      if (hotScale !== undefined && hotScale !== 1) {
-        const w = measureWord(word);
-        ctx.save();
-        ctx.translate(x + w / 2, y + fontSize / 2);
-        ctx.scale(hotScale, hotScale);
-        ctx.translate(-(x + w / 2), -(y + fontSize / 2));
-      }
+    // --- per-word animation (frame engine) ---------------------------------
+    // One evaluation site for every word effect: entrance transforms settle
+    // to identity while the word is current, `activeScale` holds for its
+    // spoken span, and scramble locks glyphs left-to-right. Past/future words
+    // draw plain, so the layout never reflows.
+    const SCRAMBLE_POOL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789<>+*#&%$@!?";
+    const specFor = (idx: number) => el.wordAnims?.[idx];
+    const chanVal = (v: number | [number, number] | undefined, settled: number, e: number) =>
+      v === undefined ? settled : Array.isArray(v) ? v[0] + (v[1] - v[0]) * e : v + (settled - v) * e;
+    const scrambleGlyph = (tick: number, wi: number, ci: number) => {
+      let h = (tick * 2654435761 + wi * 40503 + ci * 97) >>> 0;
+      h ^= h >> 13; h = (h * 1274126177) >>> 0; h ^= h >> 16;
+      return SCRAMBLE_POOL[h % SCRAMBLE_POOL.length];
+    };
+    const scrambled = (text: string, progress: number, wi: number, tick: number) => {
+      if (progress >= 1) return text;
+      const locked = Math.floor(progress * text.length);
+      return [...text].map((ch, i) =>
+        i < locked || !/[A-Za-z0-9]/.test(ch) ? ch : scrambleGlyph(tick, wi, i)
+      ).join("");
+    };
+    const wordAnimAt = (idx: number, at: number, letter = 0) => {
+      const s = specFor(idx);
+      if (!s || idx !== currentWord) return null;
+      const dur = Math.max(0.001, s.duration ?? 0.2);
+      const elapsed = relT - at - (s.delay ?? 0) - letter * (s.stagger ?? 0);
+      const p = Math.min(1, Math.max(0, elapsed / dur));
+      const e = ease(s.easing, p);
+      const scrDur = s.scramble === true ? dur : typeof s.scramble === "number" ? s.scramble : 0;
+      return {
+        spec: s,
+        p,
+        e,
+        scale: chanVal(s.scale, 1, e) * (s.activeScale ?? 1),
+        dy: chanVal(s.y, 0, e),
+        rot: chanVal(s.rotate, 0, e),
+        alpha: chanVal(s.opacity, 1, e),
+        scrP: scrDur > 0 ? Math.min(1, Math.max(0, (relT - at - (s.delay ?? 0)) / scrDur)) : 1,
+      };
+    };
+
+    const drawGlyph = (text: string, x: number, y: number, isCurrent: boolean, alpha = 1) => {
       const blur = el.shadow?.blur ?? 0;
+      ctx.save();
+      if (alpha < 1) ctx.globalAlpha = (ctx.globalAlpha ?? 1) * alpha;
       if (el.shadow && blur <= 0) {
         ctx.fillStyle = el.shadow.color;
-        ctx.fillText(word, x + (el.shadow.x ?? 0), y + (el.shadow.y ?? 0));
+        ctx.fillText(text, x + (el.shadow.x ?? 0), y + (el.shadow.y ?? 0));
       }
       if (el.stroke) {
         ctx.strokeStyle = el.stroke.color;
         ctx.lineWidth = el.stroke.width * 2;
         ctx.lineJoin = "round";
-        ctx.strokeText(word, x, y);
+        ctx.strokeText(text, x, y);
       }
       ctx.fillStyle = isCurrent && el.highlight ? el.highlight : el.fontColor ?? "#ffffff";
       if (el.shadow && blur > 0) {
@@ -721,16 +761,50 @@ export class FrameDraw {
         ctx.shadowOffsetX = el.shadow.x ?? 0;
         ctx.shadowOffsetY = el.shadow.y ?? 0;
       }
-      ctx.fillText(word, x, y);
+      ctx.fillText(text, x, y);
       if (blur > 0) {
         ctx.shadowBlur = 0;
         ctx.shadowOffsetX = 0;
         ctx.shadowOffsetY = 0;
       }
+      ctx.restore();
+    };
+
+    const drawWord = (word: string, x: number, y: number, isCurrent: boolean, idx: number) => {
+      const at = words?.[idx]?.at ?? 0;
+      const anim = isCurrent ? wordAnimAt(idx, at) : null;
+      const tick = Math.floor(relT * 24);
+      const applyT = (cx: number, cy: number, a: NonNullable<typeof anim>) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        if (a.rot) ctx.rotate((a.rot * Math.PI) / 180);
+        ctx.scale(Math.max(0, a.scale), Math.max(0, a.scale));
+        ctx.translate(-cx, -cy + a.dy);
+      };
+      const spec = anim?.spec;
+      if (anim && spec && (spec.stagger ?? 0) > 0) {
+        // Letter-by-letter: each glyph gets its own entrance progress.
+        let gx = x;
+        [...word].forEach((ch, ci) => {
+          const a = wordAnimAt(idx, at, ci) ?? anim;
+          const shown = scrambled(ch, a.scrP >= 1 || ci < Math.floor(a.scrP * word.length) ? 1 : 0, idx, tick);
+          const cw = measureWord(ch);
+          const needs = a.scale !== 1 || a.dy !== 0 || a.rot !== 0 || a.alpha < 1;
+          if (needs) applyT(gx + cw / 2, y + fontSize / 2, a);
+          drawGlyph(shown === "" ? ch : shown, gx, y, isCurrent, a.alpha);
+          if (needs) ctx.restore();
+          gx += cw;
+        });
+        return;
+      }
+      const shown = anim ? scrambled(word, anim.scrP, idx, tick) : word;
+      const needs = anim && (anim.scale !== 1 || anim.dy !== 0 || anim.rot !== 0 || anim.alpha < 1);
+      if (needs && anim) applyT(x + measureWord(word) / 2, y + fontSize / 2, anim);
+      drawGlyph(shown, x, y, isCurrent, anim?.alpha ?? 1);
       if (el.underline) {
         ctx.fillRect(x, y + fontSize + 2, measureWord(word), Math.max(2, fontSize / 16));
       }
-      if (hotScale !== undefined && hotScale !== 1) ctx.restore();
+      if (needs) ctx.restore();
     };
 
     let wordIndex = 0;
@@ -741,7 +815,7 @@ export class FrameDraw {
         (align === "center" ? (boxW - lw) / 2 : align === "right" ? boxW - lw : 0);
       const y = boxY + li * advance;
       for (const word of line) {
-        drawWord(word, x, y, words ? wordIndex === currentWord : false);
+        drawWord(word, x, y, words ? wordIndex === currentWord : false, wordIndex);
         x += measureWord(word) + gapW;
         wordIndex++;
       }

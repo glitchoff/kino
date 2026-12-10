@@ -281,6 +281,47 @@ export interface CaptionWord {
   duration: number;
 }
 
+/**
+ * Per-word animation for the word being spoken. The entrance
+ * (scale/y/rotate/opacity/scramble) plays while the word is current and
+ * settles to identity; `activeScale` holds for the whole spoken span. Past
+ * words rest at identity and future words draw plain, so the line never
+ * reflows as the hot word advances. **Frame engine only.**
+ */
+export interface WordAnimSpec {
+  /** Entrance length in seconds, from the word's start. Default 0.2. */
+  duration?: number;
+  /** Delay after the word starts, in seconds. Default 0. */
+  delay?: number;
+  easing?: import("./animation.js").Easing;
+  /** Entrance scale: a number is the `from` settling to 1; `[from,to]` explicit. */
+  scale?: number | [number, number];
+  /** Entrance vertical offset in px: a number is the `from` settling to 0. */
+  y?: number | [number, number];
+  /** Entrance rotation in degrees: a number is the `from` settling to 0. */
+  rotate?: number | [number, number];
+  /** Entrance opacity: a number is the `from` settling to 1. */
+  opacity?: number | [number, number];
+  /**
+   * Constant size multiplier while the word is spoken, e.g. 1.14 — what
+   * `highlightScale` always meant. The line's gap reservation uses the
+   * largest value across its words.
+   */
+  activeScale?: number;
+  /**
+   * Scramble-in: seconds cycling random glyphs before the word settles,
+   * locking left-to-right (`true` uses `duration`).
+   */
+  scramble?: boolean | number;
+  /** Per-letter stagger inside the word, seconds between letters. */
+  stagger?: number;
+}
+
+/** `wordAnim` as authors write it: one spec, or a per-word factory. */
+export type WordAnimInput =
+  | WordAnimSpec
+  | ((word: string, index: number) => WordAnimSpec | undefined);
+
 export interface TextElement extends BaseElement {
   type?: "text";
   content: string;
@@ -308,6 +349,13 @@ export interface TextElement extends BaseElement {
    * only.**
    */
   highlightScale?: number;
+  /**
+   * Per-word animation for the spoken word (entrance scale/offset/rotation,
+   * scramble-in, letter stagger, activeScale). A spec applies to every word;
+   * a function picks per word. Sugar fields `highlightScale` /
+   * `highlightScramble` merge under it. Frame engine only.
+   */
+  wordAnim?: WordAnimInput;
   fontSize?: number | string;
   fontColor?: string;
   fontFile?: string;
