@@ -66,7 +66,7 @@ const cards = [
 <Doc title="Overview">
   <section class="hero">
     <div class="hero-copy">
-      <p class="eyebrow">TypeScript · FFmpeg · MP4</p>
+      <p class="eyebrow">TypeScript to MP4, via FFmpeg</p>
       <h1>Compose video like code.</h1>
       <p class="lede">
         Kino is a TypeScript library that renders video compositions to MP4 —
@@ -119,12 +119,11 @@ const cards = [
   }
 
   .eyebrow {
-    margin: 0 0 0.75rem;
+    margin: 0 0 var(--s3);
     color: var(--accent);
     font-family: var(--mono);
     font-size: 12px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    line-height: 16px;
   }
 
   .hero h1 {
@@ -136,11 +135,11 @@ const cards = [
   }
 
   .lede {
-    max-width: 56ch;
-    margin: 0 0 1.5rem;
+    max-width: 36rem;
+    margin: 0 0 var(--s6);
     color: var(--text-2);
-    font-size: 16.5px;
-    line-height: 1.6;
+    font-size: 18px;
+    line-height: 28px;
   }
 
   .hero-cta {
@@ -203,8 +202,8 @@ const cards = [
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
-    padding: 1.1rem 1.15rem;
+    gap: var(--s1);
+    padding: var(--s5);
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--card);
@@ -230,8 +229,8 @@ const cards = [
 
   .card-text {
     color: var(--text-2);
-    font-size: 13.5px;
-    line-height: 1.55;
+    font-size: 14px;
+    line-height: 20px;
   }
 
   .card-arrow {

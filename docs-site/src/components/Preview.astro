@@ -36,20 +36,21 @@ const src = `${base}${name}.mp4`;
     margin: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: var(--s2);
   }
 
   .preview video {
     width: 100%;
-    border-radius: 0.4rem;
+    border-radius: var(--radius);
     border: 1px solid var(--line);
     background: var(--panel);
     display: block;
   }
 
   .preview figcaption {
-    font-size: 0.75rem;
+    font-size: 12px;
+    line-height: 16px;
     color: var(--muted);
-    font-family: ui-monospace, SFMono-Regular, monospace;
+    font-family: var(--mono);
   }
 </style>

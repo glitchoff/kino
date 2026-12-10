@@ -261,22 +261,21 @@ const href = (p = "") => `${base}${p}`;
   }
 
   .badge {
-    padding: 1px 7px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    padding: var(--s1) var(--s2);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line-strong);
     color: var(--accent);
     font-family: var(--mono);
-    font-size: 10.5px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-size: 12px;
+    line-height: 16px;
   }
 
   .card p {
     margin-top: 0;
     margin-bottom: 0;
     flex: 1;
-    font-size: 13.5px;
-    line-height: 1.55;
+    font-size: 14px;
+    line-height: 20px;
   }
 
   .card .cmd {
