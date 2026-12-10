@@ -160,7 +160,9 @@ edges: `"0%"` top/left, `"50%"` centre, `"100%"` bottom/right.
   captionWords?: CaptionWord[],
   highlight?: string,
   highlightScale?: number,
+  highlightScramble?: number,
   wordAnim?: WordAnimSpec | ((word, index) => WordAnimSpec),
+  highlightWords?: string[],
   render?: "drawtext" | "gpu" | "auto",
   fontStyle?, letterSpacing?, uppercase?, underline?,
 }

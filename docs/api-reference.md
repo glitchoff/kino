@@ -572,7 +572,9 @@ const frames = await captionImages(timings, {
 
 Also accepts the `CaptionOptions` shared with `captions()`: `wordsPerLine`
 (4), `fontSize` (56), `color` (`#f8fafc`), `highlight` (`#38bdf8`), `hold`,
-`zIndex`, `at`.
+`zIndex`, `at`, plus the per-word animation options `highlightScale`,
+`highlightScramble`, `wordAnim` and `highlightWords` (see "Per-word
+animation" in [content](./content.md#per-word-animation-wordanim)).
 
 Pass every timing at once. Lines are grouped and each line's hold is trimmed
 against the following line, so calling this per line stacks captions on screen.
