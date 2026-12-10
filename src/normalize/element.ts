@@ -455,6 +455,7 @@ export function normalizeElement(elem: any, options: NormalizeElementOptions = {
             duration: parseDuration(w.duration) ?? 0,
           })),
           highlight: elem.highlight,
+          ...(elem.highlightScale !== undefined ? { highlightScale: elem.highlightScale } : {}),
         }
       : {}),
   };

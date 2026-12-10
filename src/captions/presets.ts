@@ -139,6 +139,64 @@ export const CAPTION_PRESETS = {
   },
 
   /**
+   * The short-form caption band, in the reference's green: white Archivo Black
+   * caps with a fat black stroke, and the spoken word both filled vivid green
+   * and drawn a little larger (`highlightScale`), which is where the "pop" in
+   * this style actually comes from.
+   *
+   * Wide and heavy rather than condensed, so two-to-four words fill the frame
+   * edge to edge — the reference look. `wordsPerLine` is 4 like a TikTok cue,
+   * which wraps a four-word phrase into the two stacked lines the style is
+   * known for.
+   */
+  "band-green": {
+    style: "karaoke",
+    fontFile: "fonts/ArchivoBlack-Regular.ttf",
+    fontSize: 64,
+    wordsPerLine: 4,
+    widthRatio: 0.94,
+    y: "60%",
+    x: "center",
+    color: "#ffffff",
+    highlight: "#2fe62f",
+    // Bold enough to read as a different weight of word, small enough that the
+    // neighbours are still legible underneath it.
+    highlightScale: 1.14,
+    fade: 0.06,
+    text: {
+      stroke: { color: "#000000", width: 8 },
+      textAlign: "center",
+      uppercase: true,
+      lineHeight: 1.04,
+    },
+  },
+
+  /**
+   * The same band with no sweep at all: every word white, every word the same
+   * size. `reveal` is used rather than `karaoke` with a white highlight so the
+   * caption is a single static picture per cue — for narration, or for art
+   * where a colour flash would fight the panel.
+   */
+  "band-white": {
+    style: "reveal",
+    fontFile: "fonts/ArchivoBlack-Regular.ttf",
+    fontSize: 64,
+    wordsPerLine: 4,
+    widthRatio: 0.94,
+    y: "60%",
+    x: "center",
+    color: "#ffffff",
+    highlight: "#ffffff",
+    fade: 0.06,
+    text: {
+      stroke: { color: "#000000", width: 8 },
+      textAlign: "center",
+      uppercase: true,
+      lineHeight: 1.04,
+    },
+  },
+
+  /**
    * Billboard: one giant word at a time, meant to sit BEHIND the subject.
    *
    * Anton fitted to (almost) the full frame width, high in the frame where a

@@ -275,6 +275,11 @@ export interface TextOptions extends ElementOptions {
   captionWords?: CaptionWord[];
   /** Colour of the word being spoken, when `captionWords` is set. */
   highlight?: string;
+  /**
+   * Size multiplier for the word being spoken, e.g. `1.15`. Frame engine
+   * only — `drawtext` redraws the word at the line's own size.
+   */
+  highlightScale?: number;
 }
 
 export interface MediaOptions extends ElementOptions {
@@ -345,7 +350,7 @@ function baseFrom(options: ElementOptions): Record<string, unknown> {
 // ---------------------------------------------------------------------------
 
 export function text(content: string, options: TextOptions = {}): TextElement {
-  const { fontSize, color, fontFile, fontFamily, box, boxColor, boxPadding, maxWidth, align, lineHeight, stroke, shadow, captionWords, highlight, fontStyle, letterSpacing, uppercase, underline } =
+  const { fontSize, color, fontFile, fontFamily, box, boxColor, boxPadding, maxWidth, align, lineHeight, stroke, shadow, captionWords, highlight, highlightScale, fontStyle, letterSpacing, uppercase, underline } =
     options;
   return {
     type: "text",
@@ -364,6 +369,7 @@ export function text(content: string, options: TextOptions = {}): TextElement {
     ...(shadow !== undefined ? { shadow } : {}),
     ...(captionWords !== undefined ? { captionWords } : {}),
     ...(highlight !== undefined ? { highlight } : {}),
+    ...(highlightScale !== undefined ? { highlightScale } : {}),
     ...(fontStyle !== undefined ? { fontStyle } : {}),
     ...(letterSpacing !== undefined ? { letterSpacing } : {}),
     ...(uppercase !== undefined ? { uppercase } : {}),

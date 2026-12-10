@@ -21,7 +21,9 @@ s.text("Title", {
 ```
 
 `x` and `y` accept numbers, percentages, and shorthands like `bottom-240` or
-`top-10%`.
+`top-10%`. A percentage measures the element's **travel**: `0%` is the
+top/left edge, `50%` dead centre, `100%` the bottom/right edge — so `y: "60%"`
+sits slightly below the middle whatever the element's size.
 
 ### Fonts
 
@@ -225,6 +227,8 @@ s.addAll(captions(line, { preset: "shout", text: { shadow: { color: "#000", x: 2
 | `shout` | All caps, thick black stroke, centred on the art, one word at a time | Anton |
 | `shout-band` | The same face as a bottom-band line with a karaoke sweep | Anton |
 | `karaoke-pop` | Giant karaoke, 2–3 words, vivid-yellow spoken word — place it per line | Anton |
+| `band-green` | White Archivo Black caps, fat black stroke, spoken word larger and vivid green — the "reacts" band | Archivo Black |
+| `band-white` | The same band with no sweep: every word white and the same size | Archivo Black |
 | `billboard` | One giant word at a time, high in frame — made to sit behind the subject's head | Anton |
 | `plain` | Conventional subtitles: sentence case, thin outline, bottom-centre | Inter |
 
@@ -266,6 +270,31 @@ s.addAll(captions(line, { preset: "karaoke-pop", y: "60%" }));
 Override `fontSize`/`highlight` per call as usual. See
 `examples/karaoke-pop.ts` for the preset at two heights plus the
 `elastic-word` template's overshoot pop.
+
+#### Band-green / band-white captions
+
+`band-green` is the white-on-black reaction-caption band: Archivo Black caps
+at 64px, a fat black stroke, the spoken word filled vivid green **and drawn
+14% larger** (`highlightScale: 1.14`) — the size bump is what makes the word
+pop rather than just recolour. Four words per cue at 94% of the frame width,
+so a four-word phrase wraps into the two stacked lines this style is known
+for. `band-white` is the same band with no sweep at all, for narration or for
+art where a colour flash would fight the panel. Both sit at `60%` of the frame
+and are overridable per line.
+
+```typescript
+s.addAll(captions(line, { preset: "band-green" }));
+s.addAll(captions(line, { preset: "band-white", y: "bottom-320" }));
+
+// The bump is its own option, so any karaoke preset can have it.
+s.addAll(captions(line, { preset: "karaoke-pop", highlightScale: 1.2 }));
+```
+
+`highlightScale` scales the spoken word around its own centre, so the rest of
+the line does not reflow as the hot word advances. It is a frame-engine
+feature; the `gpu` caption renderer draws every word at one size.
+
+See `examples/band-captions.ts` for both presets side by side.
 
 ### Text templates
 

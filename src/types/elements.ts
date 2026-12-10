@@ -299,6 +299,15 @@ export interface TextElement extends BaseElement {
   render?: "drawtext" | "gpu" | "auto";
   /** Colour used for the word being spoken. Default `#38bdf8`. */
   highlight?: string;
+  /**
+   * Size multiplier for the word being spoken, e.g. `1.15`. Default `1`.
+   *
+   * Applied at draw time around the word's own centre, so the line does not
+   * reflow when the spoken word changes — the layout stays put and only the
+   * hot word grows. A little over 1 is the "the karaoke word pops" look; much
+   * beyond ~1.25 the neighbours start to be covered. **Frame engine only.**
+   */
+  highlightScale?: number;
   fontSize?: number | string;
   fontColor?: string;
   fontFile?: string;

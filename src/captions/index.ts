@@ -116,6 +116,12 @@ export interface CaptionOptions {  /**
   color?: string;
   /** Colour of the word being spoken. Default `#38bdf8`. */
   highlight?: string;
+  /**
+   * Size multiplier for the word being spoken, e.g. `1.15`. Default `1` —
+   * the spoken word is the same size as the rest of the line, only
+   * recoloured. Frame engine only.
+   */
+  highlightScale?: number;
   /** Fade duration for each caption, in seconds. Default 0.12. */
   fade?: number;
   /** How long a finished caption lingers before disappearing. Default 0.35. */
@@ -603,8 +609,11 @@ interface ResolvedCaptions {
   /** Offset applied to every timing. */
   at: number;
   fontSize: number;
+  /** Colour between the karaoke words. */
   color: string;
   highlight: string;
+  /** Size multiplier for the spoken word, `1` when unset. */
+  highlightScale?: number;
   /** How long a word stays after it is spoken. */
   hold: number;
   /** Element z-order. */
@@ -621,6 +630,7 @@ function resolveCaptions(timings: WordTiming[], options: CaptionOptions): Resolv
     fontSize: parsePixels(options.fontSize) ?? 56,
     color: options.color ?? "#f8fafc",
     highlight: options.highlight ?? "#38bdf8",
+    ...(options.highlightScale !== undefined ? { highlightScale: options.highlightScale } : {}),
     hold: options.hold ?? 0.35,
     zIndex: options.zIndex ?? 100,
     x: options.x ?? "center",
@@ -644,6 +654,7 @@ export function captionElements(
   const fontSize = opts.fontSize ?? 56;
   const color = opts.color ?? "#f8fafc";
   const highlight = opts.highlight ?? "#38bdf8";
+  const highlightScale = opts.highlightScale;
   const fade = opts.fade ?? 0.12;
   const at = opts.at ?? 0;
 
@@ -711,6 +722,7 @@ export function captionElements(
         fontColor: color,
         captionWords,
         highlight,
+        ...(highlightScale !== undefined ? { highlightScale } : {}),
         animation: { opacity: { from: 0, to: 1, duration: fade, easing: "easeOut" } },
         ...baseOptions(opts, lineStart, lineDuration),
       } as TextElement;
@@ -741,6 +753,7 @@ export function captionElements(
       fontSize,
       fontColor: color,
       ...(captionWords.length ? { captionWords, highlight } : {}),
+      ...(captionWords.length && highlightScale !== undefined ? { highlightScale } : {}),
       // Carry the renderer choice onto the element: `renderGpuCaptions` reads
       // it there. Without this the option is accepted and silently ignored,
       // and every caption renders with drawtext however it was asked for.

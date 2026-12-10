@@ -610,7 +610,8 @@ The stamp formatter on its own: `srtTimestamp(61.234)` → `"00:01:01,234"`.
 
 #### `CAPTION_PRESETS`
 
-The built-in looks: `shout`, `shout-band`, `plain`. Each is a `CaptionPreset` —
+The built-in looks: `shout`, `shout-band`, `karaoke-pop`, `band-green`,
+`band-white`, `billboard`, `plain`. Each is a `CaptionPreset` -
 a `CaptionOptions` bundle plus a bundled `fontFile`.
 
 #### `captions(line, { preset })`

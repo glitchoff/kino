@@ -12,6 +12,34 @@ ticket teaches something that will outlive it, it belongs here.
 
 ---
 
+## 2026-12-10 — frame engine scaled `"50%"` positions by half the travel; the compiler did not
+
+**Claim:** `resolvePos` in `frame-draw.ts` computed a percentage position as
+`((frame - elem)/2) * pct/100`, while `formatPosition` in `pipeline/position.ts`
+emits `(frame - elem) * pct/100`. So `y: "60%"` landed at 30% of the frame in
+the frame engine, `y: "100%"` could never reach the bottom, and the two engines
+disagreed on every percentage position. "50%" was a quarter, not the centre.
+
+**Evidence:** a 720×1280 render with `y: "60%"` measured its two-line caption
+block at y 347–461 (first pixel of white/green text, scanned from a frame at
+t=1.3 s). The same panel after the fix measured 692–805 — 54–63% of the frame,
+where `"60%"` belongs. `docs/content.md` had already been claiming "60% is the
+reference band" for `karaoke-pop`, which was only true by accident of that box
+height.
+
+**Implication:** percentages now mean travel — `0%` top/left, `50%` centre,
+`100%` bottom/right — in both engines, matching the compiler's text expression
+(`(h-text_h)*(pct/100)`). A mid-frame caption band can be written as `"60%"`
+instead of a `bottom-N` offset whose meaning changes with box height. Anything
+written against the old (halved) behaviour moves down by half the remaining
+travel; grep `y:`/`x:` for `%"` before re-rendering old work.
+
+**Cross-refs:** `src/pipeline/frame-draw.ts` (`resolvePos`),
+`src/pipeline/position.ts` (`formatPosition`), `docs/content.md` positions,
+`docs/schema-reference.md`.
+
+---
+
 ## 2026-12-09 — frame engine `write EOF` at close on a 720×1280@60 nvenc render (3/3)
 
 **Claim:** on a 60 fps vertical composition (18 scenes, image panels with

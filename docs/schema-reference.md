@@ -143,7 +143,8 @@ interface BaseElement {
 ```
 
 `x` and `y` accept numbers, percentages, and shorthands like `"center"`,
-`"bottom-140"`, `"top-10%"`.
+`"bottom-140"`, `"top-10%"`. Percentages measure travel between the two
+edges: `"0%"` top/left, `"50%"` centre, `"100%"` bottom/right.
 
 ### Text
 
@@ -158,6 +159,7 @@ interface BaseElement {
   shadow?: { color, x?, y? },
   captionWords?: CaptionWord[],
   highlight?: string,
+  highlightScale?: number,
   render?: "drawtext" | "gpu" | "auto",
   fontStyle?, letterSpacing?, uppercase?, underline?,
 }

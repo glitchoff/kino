@@ -142,9 +142,14 @@ function sampleKeyframes(
 }
 
 /**
- * Numeric twin of `formatPosition`/`formatTextPosition`: percentages scale
- * the centred default, exactly as the compiler's expressions do, so a
- * composition positions identically in both engines.
+ * Numeric twin of `formatPosition`/`formatTextPosition`.
+ *
+ * Percentages measure the element's **travel**: `0%` is the top/left edge,
+ * `50%` dead centre, `100%` the bottom/right edge — i.e. `(frame - element)`
+ * scaled, the same expression the compiler emits for text
+ * (`(h-text_h)*(pct/100)`). They used to scale *half* the travel, so `"60%"`
+ * landed near 30% of the frame and `"100%"` could never reach the bottom,
+ * which put the two engines in disagreement for every percentage position.
  */
 function resolvePos(
   val: number | string | undefined,
@@ -156,7 +161,7 @@ function resolvePos(
   if (typeof val === "number") return val;
   const s = String(val).trim();
   const pct = /^(\d+(?:\.\d+)?)%$/.exec(s);
-  if (pct) return centred * (parseFloat(pct[1]) / 100);
+  if (pct) return (frameDim - elemDim) * (parseFloat(pct[1]) / 100);
   if (s.toLowerCase().endsWith("px")) return parseFloat(s);
   if (s.toLowerCase().endsWith("pt")) return Math.round(parseFloat(s) * (4 / 3));
   const named: Record<string, number> = {
@@ -673,6 +678,17 @@ export class FrameDraw {
     }
 
     const drawWord = (word: string, x: number, y: number, isCurrent: boolean) => {
+      // The spoken word can be drawn larger than the line it sits in. Scaling
+      // around the word's own centre (not the line's) keeps the rest of the
+      // layout where it was: no reflow, no jitter as the hot word advances.
+      const hotScale = isCurrent ? el.highlightScale : undefined;
+      if (hotScale !== undefined && hotScale !== 1) {
+        const w = measureWord(word);
+        ctx.save();
+        ctx.translate(x + w / 2, y + fontSize / 2);
+        ctx.scale(hotScale, hotScale);
+        ctx.translate(-(x + w / 2), -(y + fontSize / 2));
+      }
       const blur = el.shadow?.blur ?? 0;
       if (el.shadow && blur <= 0) {
         ctx.fillStyle = el.shadow.color;
@@ -700,6 +716,7 @@ export class FrameDraw {
       if (el.underline) {
         ctx.fillRect(x, y + fontSize + 2, measureWord(word), Math.max(2, fontSize / 16));
       }
+      if (hotScale !== undefined && hotScale !== 1) ctx.restore();
     };
 
     let wordIndex = 0;

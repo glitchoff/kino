@@ -96,6 +96,8 @@ export interface NormalizedTextElement extends NormalizedBaseElement {
   captionWords?: NormalizedCaptionWord[];
   /** Colour of the word being spoken. */
   highlight?: string;
+  /** Size multiplier for the word being spoken. Frame engine only. */
+  highlightScale?: number;
   fontSize?: number;
   fontColor?: string;
   fontFile?: string;
