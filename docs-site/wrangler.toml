@@ -1,0 +1,6 @@
+# Cloudflare Pages project for the docs site (git-integrated builds).
+# The build UI has no output-directory field — it reads this file.
+# Root directory in the dashboard is `docs-site`, so output is relative to here.
+name = "kino"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-09-01"
