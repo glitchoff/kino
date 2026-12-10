@@ -1,12 +1,12 @@
 # Look
 
-Grading, compositing and motion. These apply to any element — text and shapes
-included — or to the whole composition.
+Grading, compositing and motion. These apply to any element, text and shapes
+included, or to the whole composition.
 
 ## Colour
 
-A grade can go on **any element** — to match one clip to the rest — or on the
-**whole composition**, for a look that holds across the video:
+A grade can go on any element, to match one clip to the rest, or on the
+whole composition, for a look that holds across the video:
 
 ```typescript
 composition({ width: 1920, height: 1080, fps: 30, grade: { lut: "./looks/teal-orange.cube" } })

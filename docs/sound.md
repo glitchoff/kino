@@ -10,7 +10,7 @@ touch that changes no bytes (a checkout, a re-save) keeps it.
 ## Narration
 
 Speech is generated locally with [Piper](https://github.com/OHF-Voice/piper1-gpl).
-Piper is **external and optional** — kino spawns the `piper` binary and never
+Piper is external and optional. Kino spawns the `piper` binary and never
 bundles it (its engine is GPL-3.0; the subprocess boundary keeps that out of
 this package).
 
@@ -34,10 +34,10 @@ reused without synthesising twice.
 
 ## Persistent TTS servers (`engine: "server"`)
 
-The `command` engine spawns its program **once per line** — fine for Piper,
-expensive for a heavy model (Chatterbox, XTTS, …) that pays its full load
+The `command` engine spawns its program once per line. That is fine for Piper
+and expensive for a heavy model (Chatterbox, XTTS, …) that pays its full load
 cost (torch import + weights) for every sentence: measured ~25 s of loading
-to speak 4 s. The `server` engine starts the program **once per render**,
+to speak 4 s. The `server` engine starts the program once per render,
 maintains it for the whole run, and sends every line to the same process:
 
 ```typescript
@@ -88,7 +88,7 @@ spawned children stopped.
 Kino does not care what model sits behind a voice. Three seams, same
 `tts()` call site and the same on-disk cache:
 
-**In-process (`engine: "custom"`)** — your synthesiser is a function. It
+With `engine: "custom"`, your synthesiser is a function. It
 receives one line and writes a WAV to `ctx.out`:
 
 ```typescript
@@ -106,8 +106,8 @@ tts("Hello and welcome.", {
 Without `customId` every call synthesises (no stable cache file); with one,
 results cache by id + voice + rate + text like every other engine.
 
-**Persistent child (`serverCommand`)** — your synthesiser is a program
-Kino maintains for the render. The whole contract:
+With `serverCommand`, your synthesiser is a program
+Kino maintains for the render. The contract is:
 
 ```
 -> stdout   KINO_TTS_READY                      once, when the model is loaded

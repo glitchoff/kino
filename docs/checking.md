@@ -4,7 +4,7 @@ A render is the slowest way to find out something is wrong. These three calls
 answer most questions in under a second, and each reports a different kind of
 mistake.
 
-## `inspect()` — describe it without rendering
+## `inspect()`
 
 ```typescript
 import { inspect } from "@glitchoff/kino";
@@ -19,28 +19,28 @@ for (const issue of report.issues) {
 // [error] missing-source: Source not found: ./missing.png
 ```
 
-Synchronous, and starts nothing — no ffmpeg, no browser. Each element reports a
-resolved `box` in frame pixels plus the `position` you wrote. Text width is read
-from the font's advance tables, which is the number drawtext uses, so the boxes
-match the render.
+`inspect()` is synchronous and starts nothing: no ffmpeg, no browser. Each
+element reports a resolved `box` in frame pixels plus the `position` you wrote.
+Text width is read from the font's advance tables, which is the number drawtext
+uses, so the boxes match the render.
 
 Issues: `text-wider-than-frame`, `text-outside-frame`, `element-outside-frame`,
 `element-outlives-scene`, `element-overlap`, `missing-source`,
 `transition-longer-than-scene`, `invalid-composition`.
 
-## `measureText()` — exact text width
+## `measureText()`
 
 ```typescript
 const { width, source } = measureText("Maybe", { fontSize: 64 });
 // { width: 202.9, source: "font" }
 ```
 
-Synchronous, exact, and cheap. `source` is `"font"` when read from the file, or
-`"estimate"` when the font could not be loaded and it fell back to the
-character-class estimator — which is visibly wrong: on `"WWWW"` at 64px it says
-205px where the real advance is 250px.
+It is synchronous, exact, and cheap. `source` is `"font"` when read from the
+file, or `"estimate"` when the font could not be loaded and it fell back to the
+character-class estimator. That estimate is visibly wrong: on `"WWWW"` at 64px
+it says 205px where the real advance is 250px.
 
-## `Preview` — scrub without rendering
+## `Preview`
 
 ```typescript
 import { Preview } from "@glitchoff/kino";
@@ -51,25 +51,22 @@ frame.url;   // data:image/png;base64,… — straight into an <img>
 preview.close();
 ```
 
-Compiles once and renders a small proxy, so each frame costs ~30 ms instead of
-~200 ms. The proxy is deliberately small and lossy — for judging layout and
-timing, not colour.
+`Preview` compiles once and renders a small proxy, so each frame costs ~30 ms
+instead of ~200 ms. The proxy is deliberately small and lossy. Use it for
+judging layout and timing, not colour.
 
 :::preview name="feature-preview-api" caption="Preview.open() — scrubbing a composition"
 :::
 
-## `serve()` — the same, in a browser
+## `serve()`
 
 `serve(comp)` puts the composition in a browser at a local URL. `/live` builds
-no proxy at all — the browser draws each frame itself with the frame-engine
-draw code, and audio plays as one global mix WAV kept in sync with the clock.
-Lines whose TTS audio is not rendered yet show as dashed caption chips you can click
-to render. The [frame-engine limits](./rendering.md#frame-engine-v1-limits)
-apply at `/live`; compositions outside that subset (video elements, scene
-transitions) error in the page — render those with `render()`. See
+no proxy at all: the browser draws each frame itself with the frame-engine draw
+code, and audio plays as one global mix WAV kept in sync with the clock.
+Lines whose TTS audio is not rendered yet show as dashed caption chips you can
+click to render. The [frame-engine limits](./rendering.md#frame-engine-v1-limits)
+apply at `/live`, and compositions outside that subset (video elements, scene
+transitions) error in the page. Render those with `render()`. See
 [Live preview](./studio.md) for options.
-
----
----
 
 Next: [Rendering](./rendering.md) covers the actual encode.

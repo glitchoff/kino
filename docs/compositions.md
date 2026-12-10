@@ -107,7 +107,7 @@ composition({ width: 1080, height: 1920 })
 
 ## Reusable pieces
 
-`scene()` makes a scene a value. The rest of the same idea is here — a look, an
+`scene()` makes a scene a value. The same applies to the rest: a look, an
 element, a group of elements, and a set of scenes can all be named and reused.
 
 | Call | What it does |

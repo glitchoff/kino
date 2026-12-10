@@ -5,9 +5,8 @@ scenes, elements and timing; by default kino compiles that to an FFmpeg filter
 graph, and the optional frame engine (`engine: "frames"`) draws each frame
 itself instead — see [Rendering](./rendering.md#render-engines).
 
-It is built to be checked before it is rendered. Every page here ends with how to
-see the result cheaply — a dry run, a text measurement, a scrubbed frame — rather
-than a full encode.
+Every page here ends with a cheaper way to see the result before a full encode:
+a dry run, a text measurement, or a scrubbed frame.
 
 # Installation
 
@@ -44,12 +43,12 @@ atlas instead of ffmpeg's `drawtext`.
 npx kino setup gpucap      # downloads the binary for this platform
 ```
 
-**It is not automatically faster.** On a real 5:16 chapter it rendered 10%
+It is not automatically faster. On a real 5:16 chapter it rendered 10%
 *slower* than `drawtext` (238 s against 216 s), because each caption becomes a
 PNG that is written, read back, decoded and uploaded. Measure before switching a
-chapter over — see [Content](./content.md#measure-before-you-switch).
+chapter over. See [Content](./content.md#measure-before-you-switch).
 
-Without it, captions render with `drawtext` exactly as before — the feature is
+Without it, captions render with `drawtext` exactly as before. The feature is
 opt-in and its absence is never an error. To build it yourself:
 
 ```bash

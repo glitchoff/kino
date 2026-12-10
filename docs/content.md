@@ -21,8 +21,8 @@ s.text("Title", {
 ```
 
 `x` and `y` accept numbers, percentages, and shorthands like `bottom-240` or
-`top-10%`. A percentage measures the element's **travel**: `0%` is the
-top/left edge, `50%` dead centre, `100%` the bottom/right edge — so `y: "60%"`
+`top-10%`. A percentage measures the element's travel: `0%` is the
+top/left edge, `50%` dead centre, `100%` the bottom/right edge. So `y: "60%"`
 sits slightly below the middle whatever the element's size.
 
 ### Fonts

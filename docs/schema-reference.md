@@ -3,11 +3,10 @@
 The data shape behind everything: what `composition()` builds, what `render()`
 takes, and what a `.kino` artifact carries.
 
-> **This is the data shape, not the recommended authoring style.** Build
-> compositions with the builder — you get types, loops and computed values. The
-> object below is what comes out, and it is plain JSON-safe data, so writing it
-> by hand still works. See [Getting Started](./getting-started.md) for the
-> authoring side.
+> This is the data shape. Build compositions with the builder to get types,
+> loops and computed values. The object below is what comes out, and it is plain
+> JSON-safe data, so writing it by hand still works. See
+> [Getting Started](./getting-started.md) for the authoring side.
 
 **Contents**
 

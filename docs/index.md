@@ -1,54 +1,45 @@
 # Kino Documentation
 
-**Kino** is a TypeScript library that renders video compositions to MP4 through
-FFmpeg — by default by compiling them to a filter graph, or with the frame
-engine (`engine: "frames"`) by drawing each frame itself. See
+Kino is a TypeScript library that renders video compositions to MP4 through
+FFmpeg. By default it compiles a composition to a filter graph; with the frame
+engine (`engine: "frames"`) it draws each frame itself. See
 [Rendering](./rendering.md#render-engines).
 
-It is built to be authored by an agent as much as by a person. You can ask a
-composition what is wrong with it before rendering it (`inspect`), measure text
-exactly without a render (`measureText`), and scrub one at ~30 ms a frame
-(`Preview`) — so a mistake costs a second, not a full encode.
-
----
+A composition can be checked before it is rendered. `inspect()` reports what is
+wrong with it, `measureText()` measures text exactly without a render, and
+`Preview` scrubs one at ~30 ms a frame, so a mistake costs a second rather than
+a full encode.
 
 ## Topics, in reading order
 
-The guides build on each other. Reference pages sit at the end.
+The guides build on each other, and the reference pages sit at the end.
 
-**Start**
+Start with [Getting started](./getting-started.md), which covers install and
+your first render.
 
-- [Getting started](./getting-started.md) — install and your first render.
+The guides that follow cover [Compositions](./compositions.md) (scenes, the
+builder, reusable pieces), [Content](./content.md) (text, images, video,
+shapes, HTML, captions), [Look](./look.md) (grades, blends, masks, animation
+helpers, keyframes), [Sound](./sound.md) (narration from TTS, music tracks,
+ducking, loudnorm), [Checking your work](./checking.md) (`inspect()`,
+measurement and previews before a full encode), [Rendering](./rendering.md)
+(the frame and ffmpeg engines, incremental renders, post-render passes such as
+`loudnorm`, and low-level `ffmpeg()`), and the [Command line](./cli.md) (every
+flag, the segment cache, `kino docs`).
 
-**Guide**
-
-- [Compositions](./compositions.md) — scenes, the builder, reusable pieces.
-- [Content](./content.md) — text, images, video, shapes, HTML, captions.
-- [Look](./look.md) — grades, blends, masks, animation helpers, keyframes.
-- [Sound](./sound.md) — narration from TTS, music tracks, ducking, loudnorm.
-- [Checking your work](./checking.md) — `inspect()`, measurement and previews
-  before you spend a full encode.
-- [Rendering](./rendering.md) — the frame and ffmpeg engines, incremental
-  renders, **post-render passes** (`loudnorm`), and low-level `ffmpeg()`.
-- [Command line](./cli.md) — every flag, the segment cache, `kino docs`.
-
-**Reference**
-
-- [Programmatic API](./api-reference.md) — every exported function and option.
-- [Composition shape](./schema-reference.md) — the underlying data shape:
-  scenes, elements, compositing, grading, animation, audio.
-- [Live preview](./studio.md) — the local `/live` canvas preview: scrub in the
-  browser, export the full-size MP4.
-- [Previews](./previews/) — every transition and animation helper, rendered.
+The reference pages are the [Programmatic API](./api-reference.md) (every
+exported function and option), the [Composition shape](./schema-reference.md)
+(the underlying data shape: scenes, elements, compositing, grading, animation,
+audio), [Live preview](./studio.md) (the local `/live` canvas preview: scrub in
+the browser, export the full-size MP4), and [Previews](./previews/) (every
+transition and animation helper, rendered).
 
 Every feature on this site has a clip beside it, rendered by the engine from a
 real composition. Nothing is a mockup.
 
-Every page is also served as raw markdown — append `.md` to any URL
-(`/content.md`, `/api-reference.md`, …) — and `/llms.txt` indexes them all
+Every page is also served as raw markdown. Append `.md` to any URL
+(`/content.md`, `/api-reference.md`, …) and `/llms.txt` indexes them all
 for agents and scripts.
-
----
 
 ## Quick example
 

@@ -16,26 +16,26 @@ The input can be:
 | `.ts` / `.js` / `.mjs` | A code composition, e.g. `export default composition(...).build()` |
 | `.kino` | A pre-compiled artifact, which renders without recompiling |
 
-JSON compositions are **not** supported. Author in code so options are typed,
+The CLI does not support JSON compositions. Author in code so options are typed,
 defaults resolve, and helpers such as `voice()` can be awaited.
 
 ## Preview while you work
 
 `preview` serves a live view of a composition in the browser. There is one
-player: `/live`, where the browser draws each frame itself — no proxy build —
-and `/` redirects there. It is the loop you want while tuning type, timing or
-colour — a full render per tweak is far too slow to iterate on.
+player, `/live`, where the browser draws each frame itself with no proxy build.
+`/` redirects there. Use it while tuning type, timing or colour, since a full
+render per tweak is far too slow to iterate on.
 
 By default `preview` watches the code files beside the composition (debounced,
-code extensions only). Saving one restarts the preview server — a crashed child
-stays down until the next save — and the page reloads in place with the
+code extensions only). Saving one restarts the preview server (a crashed child
+stays down until the next save), and the page reloads in place with the
 playhead preserved. Pass `--no-watch` to turn the watcher off.
 
-The **Export** button at the top right of `/live` renders the full-size MP4
+The Export button at the top right of `/live` renders the full-size MP4
 through cached segments, with a progress bar and elapsed timer while it runs,
-then becomes **Download**. Narration lines whose TTS audio is not rendered yet
-do not block the preview: their caption chips show dashed amber **TTS not
-rendered** placeholders, and clicking one synthesizes just that line (Piper by
+then becomes Download. Narration lines whose TTS audio is not rendered yet
+do not block the preview: their caption chips show dashed amber TTS not
+rendered placeholders, and clicking one synthesizes just that line (Piper by
 default, or the line's own command engine).
 
 ```bash
@@ -63,15 +63,15 @@ npx kino docs rendering --section "Incremental renders"
 npx kino docs sound --section ducking  # case-insensitive, prefix match
 ```
 
-This is the fastest way to check an option's exact shape — `kino docs api-reference`
-answers questions that guessing from memory gets wrong. A missing topic exits
+`kino docs api-reference` is the fastest way to check an option's exact shape,
+since guessing from memory gets answers wrong. A missing topic exits
 non-zero and lists the topics that do exist; a missing section lists the sections
 on that page.
 
-There is a second, different "preview": `--preview [height]` on a **render**
-downscales the output and switches to the ultrafast preset, so you get a rough
-MP4 in a fraction of the time. Use `preview` while composing, `--preview` when
-you want a shareable file quickly.
+`--preview [height]` on a render is a different thing: it downscales the output
+and switches to the ultrafast preset, so you get a rough MP4 in a fraction of
+the time. Use `preview` while composing, `--preview` when you want a shareable
+file quickly.
 
 ```bash
 npx kino composition.ts --preview 144     # rough and fast
@@ -102,8 +102,8 @@ npx kino composition.ts --preview 144     # rough and fast
 | `--verbose` | Show full FFmpeg logs |
 | `-h, --help` | Show help |
 
-`--scene` is the one worth knowing about: rendering a single scene is how you
-iterate on one beat without waiting for the whole chapter.
+Rendering a single scene with `--scene` lets you iterate on one beat without
+waiting for the whole chapter.
 
 ## Setup
 

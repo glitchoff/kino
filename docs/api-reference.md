@@ -29,8 +29,8 @@ produce the same data shape.
 
 ## Builder
 
-A small, chainable API that emits a plain `KinoComposition`. Nothing downstream
-distinguishes it from JSON.
+A small, chainable API that emits a plain `KinoComposition`, indistinguishable
+downstream from JSON-parsed data.
 
 ```typescript
 import { composition, text, image, fadeIn } from "@glitchoff/kino";

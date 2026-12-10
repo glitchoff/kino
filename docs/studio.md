@@ -23,13 +23,12 @@ npx kino preview composition.ts
 npx kino preview composition.ts --port 4000 --height 480
 ```
 
-## One player: the live canvas (`/live`)
+## The live canvas (`/live`)
 
-There used to be a second player that sought a small all-keyframe proxy; it is
-gone. `/live` is the preview: the browser draws every frame itself, so scrubbing
-is free and nothing is rendered until you ask for a frame. The **Export** button
-(top right) renders the full-size MP4 through cached segments — a re-export
-after an edit only re-encodes what changed.
+`/live` is the preview. The browser draws every frame itself, so scrubbing
+costs nothing and nothing is rendered until you ask for a frame. The Export
+button (top right) renders the full-size MP4 through cached segments, and a
+re-export after an edit only re-encodes what changed.
 
 `/live` skips the proxy entirely: the browser draws every frame itself on a
 canvas, using the same `FrameDraw` code as the frame-engine export (served at
@@ -44,12 +43,11 @@ Audio is one global mix WAV (`/api/mix.wav`), rendered once through the usual
 mix graph and kept in sync with the clock: seeking sets its position.
 
 Because the drawing code is the frame engine's, its
-[limits](./rendering.md#frame-engine-v1-limits) apply — video elements and
+[limits](./rendering.md#frame-engine-v1-limits) apply. Video elements and
 scene transitions are outside the subset and error in the page, with no
-fallback player behind them. Render those with `render()` instead.
-
-There is no proxy build to wait for: the browser draws the frame you ask
-for, when you ask for it.
+fallback player behind them. Render those with `render()` instead. There is no
+proxy build to wait for, since the browser draws the frame you ask for when
+you ask for it.
 
 ## HMR
 
@@ -114,9 +112,9 @@ console.log(handle.url);   // http://localhost:3333
 await handle.close();      // stops the server
 ```
 
-## What it is not
+## Scope
 
-No editor, no file tree, no project management. It serves one composition and
-shows it. Editing happens in your editor, which already has syntax highlighting,
-go-to-definition and everything else a text box in a browser would have to
-reinvent.
+`serve()` serves one composition and shows it. It has no editor, file tree, or
+project management. Editing happens in your editor, which already has syntax
+highlighting, go-to-definition, and the rest a text box in a browser would have
+to reinvent.

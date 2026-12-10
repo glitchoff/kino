@@ -2,10 +2,7 @@
 
 A TypeScript library that compiles video compositions to MP4 through FFmpeg.
 
-- **Code, not JSON** — describe scenes, elements (text / image / video / shape / html) and audio in TypeScript, with types, loops and computed values.
-- **Rich scenes** — 11 built-in transitions, per-element animations, reusable templates, and z-index layering.
-- **Fast by default** — GPU hardware encoding with automatic CPU fallback.
-- **Portable** — compile to a self-contained `.kino` artifact and render offline anywhere.
+Compositions are written in TypeScript, with types, loops and computed values, rather than edited as JSON. Scenes hold elements (text / image / video / shape / html) and audio, with 11 built-in transitions, per-element animations, reusable templates, and z-index layering. GPU hardware encoding is the default, with automatic CPU fallback. A composition can also be compiled to a self-contained `.kino` artifact and rendered offline anywhere.
 
 > JSON is not an input format. Compositions are authored in TypeScript so
 > options are typed, defaults resolve, and helpers like `voice()` can be awaited.

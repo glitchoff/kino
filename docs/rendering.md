@@ -13,15 +13,15 @@ await render(comp, { output: "out.mp4", engine: "frames" });  // frame engine, a
 await render(comp, { output: "out.mp4", engine: "ffmpeg" });  // filtergraph compiler, always
 ```
 
-The default is **auto**, and auto is **frames-only**: the **frame engine** draws each frame itself, one `t`
-at a time, on a canvas (skia-canvas in Node) — `draw(ctx, t)` is a pure
-function of time, so a frame is exact and seekable rather than whatever a
-filtergraph produced, and it's fast (no filtergraph graph build or per-element
-resampling per frame). ffmpeg then only decodes, encodes and muxes; the audio
-still mixes through the existing graph to one WAV. When a composition uses
-features the frame engine cannot draw yet (video elements/backgrounds, scene
-transitions, `yt:` sources, browser HTML), auto **fails loudly** naming the
-blocker — there is no silent fallback. Pass `engine: "ffmpeg"` explicitly
+The default is `auto`, and auto is frames-only. The frame engine draws each
+frame itself, one `t` at a time, on a canvas (skia-canvas in Node). `draw(ctx, t)`
+is a pure function of time, so a frame is exact and seekable rather than
+whatever a filtergraph produced, and it is fast (no filtergraph graph build or
+per-element resampling per frame). ffmpeg then only decodes, encodes and muxes;
+the audio still mixes through the existing graph to one WAV. When a composition
+uses features the frame engine cannot draw yet (video elements/backgrounds,
+scene transitions, `yt:` sources, browser HTML), auto fails with an error naming
+the blocker. There is no silent fallback. Pass `engine: "ffmpeg"` explicitly
 for those compositions. An explicit `cache: true` also selects the ffmpeg
 segmented path (see below), unless `engine: "frames"` is set too. Everything
 else on this page — the segment cache, GPU text, hardware acceleration —
@@ -94,13 +94,13 @@ npx kino out.kino -o out.mp4               # a pre-compiled artifact
 | `--unsafe-inline-text` | Disable textfile delivery for text (apostrophes may render blank) |
 | `--verbose` | Show the ffmpeg command and its output |
 
-**`--preview` composites at the preview size.** Backgrounds, images, text and
+`--preview` composites at the preview size. Backgrounds, images, text and
 overlays are all built for the smaller frame, so the work per frame scales down
 with the resolution. Earlier versions did full-resolution work and downscaled at
 the very end, which made a 144p preview cost as much as a 1080p render.
 
-The scene graph is unchanged — same elements, same order, same timing, same
-grade — so a preview shows what the full render will, at a lower pixel grid.
+The scene graph is unchanged: same elements, same order, same timing, same
+grade. A preview shows what the full render will, at a lower pixel grid.
 Fine detail (a 1.5px stroke, a sub-pixel text offset) can round differently.
 
 ## Incremental renders
@@ -123,16 +123,14 @@ await render(comp, { output: "out.mp4", cache: true });
 hash of that scene's content, and joins the segments with `-f concat -c copy`.
 Re-running after an edit re-encodes only the segments that changed.
 
-**A transition makes a scene and its neighbour one unit.** A fade draws from
+A transition makes a scene and its neighbour one unit. A fade draws from
 both scenes, so segment N renders scenes N-1 and N together and keeps only the
-slice it owns. Editing scene N therefore invalidates segment N and segment N+1 —
+slice it owns. Editing scene N therefore invalidates segment N and segment N+1,
 never the whole timeline. Segments own abutting slices `[start_i, start_{i+1})`,
 so the join reproduces the timeline exactly.
 
-Costs:
-
-- A **one-shot render is slower** with the cache — one ffmpeg run per segment
-  plus a concat pass. It pays off from the second render onward.
+A one-shot render is slower with the cache, since it runs one ffmpeg per segment
+plus a concat pass. It pays off from the second render onward.
 - Not compatible with `preview`, which composites at a smaller frame.
 - The cache never garbage-collects. It lives in `cacheDir` (default
   `.kino-cache/` beside the output); delete that directory to reclaim space.
@@ -163,12 +161,12 @@ result is moved into place only on success.
 | `{ type: "raw", args }` | Arbitrary FFmpeg arguments — the escape hatch |
 | `{ type: "speed", factor }` | Retimes the whole file — **the only pass that re-encodes video** |
 
-**`loudnorm` measures before it applies.** Single-pass loudnorm guesses from the
+`loudnorm` measures before it applies. Single-pass loudnorm guesses from the
 start of the file and drifts; that is how a clip ships 19 dB quiet while its
 duration and peak both look right. The pass runs `-f null` first, reads the
 measured I/TP/LRA/threshold, then applies them with `linear=true`.
 
-**With `cache: true`, passes run on the joined file**, not per segment.
+With `cache: true`, passes run on the joined file rather than per segment.
 Normalising each segment separately would give every scene its own target.
 
 ## Low-level FFmpeg
