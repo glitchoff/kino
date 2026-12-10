@@ -655,6 +655,11 @@ export class FrameDraw {
         const widestAfter = Math.max(...displayWords.map((w) => measureWord(w)), 0);
         gapW = spaceW + ((hotScale - 1) * widestAfter) / 2;
       }
+      // A pill extends `0.3em` past the glyph on each side, into the gap.
+      // Guarantee the gap always exceeds that, or the pill eats its neighbours.
+      if ((el.wordAnims ?? []).some((s) => s?.pill)) {
+        gapW = Math.max(gapW, fontSize * 0.3 + 8);
+      }
       lines = wrapWords(displayWords, avail, gapW);
     } else if (el.maxWidth) {
       const wrapped: string[][] = [];
@@ -857,8 +862,7 @@ export class FrameDraw {
       const y = boxY + li * advance;
       for (const word of line) {
         drawWord(word, x, y, words ? wordIndex === currentWord : false, wordIndex);
-        const pillPad = specFor(wordIndex)?.pill ? fontSize * 0.6 : 0;
-        x += measureWord(word) + gapW + pillPad;
+        x += measureWord(word) + gapW;
         wordIndex++;
       }
     });
