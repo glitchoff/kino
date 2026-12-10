@@ -169,7 +169,9 @@ edges: `"0%"` top/left, `"50%"` centre, `"100%"` bottom/right.
 ```
 
 Builder options use `color` and `align`, which map to `fontColor` and
-`textAlign`.
+`textAlign`. A non-string `color` (gradient object or stop list, i.e.
+`color: {}` / `color: ["#a","#b"]`) maps to `fontGradient` instead — see
+"Gradient text" in [content](./content.md#gradient-text-color-).
 
 `fontFamily` names a bundled family (`"Bebas Neue"` — see
 `listBundledFonts()`); the normalizer resolves it to a bundled `fontFile`, so
