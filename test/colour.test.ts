@@ -35,7 +35,7 @@ afterAll(() => {
 /** Render one frame and read the centre pixel. */
 async function centrePixel(comp: KinoComposition, name: string): Promise<[number, number, number]> {
   const out = join(dir, `${name}.mp4`);
-  await render(comp, { output: out });
+  await render(comp, { output: out, engine: "ffmpeg" });
   const raw = execFileSync(
     getFFmpegBinaryPath(),
     ["-hide_banner", "-loglevel", "error", "-i", out, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
@@ -186,7 +186,7 @@ describe.skipIf(process.platform !== "linux")("composition grade", () => {
       })
       .build();
     const out = join(dir, "el-lut.mp4");
-    await render(comp, { output: out });
+    await render(comp, { output: out, engine: "ffmpeg" });
     const raw = execFileSync(
       getFFmpegBinaryPath(),
       ["-hide_banner", "-loglevel", "error", "-i", out, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],

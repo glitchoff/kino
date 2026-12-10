@@ -24,6 +24,7 @@ export const HEAVY = [
   "test/frame-engine.test.ts",
   "test/layer-transition-render.test.ts",
   "test/segment-cache-audio.test.ts",
+  "test/shapes-render.test.ts",
   "test/video-startat-trim.test.ts",
 ];
 

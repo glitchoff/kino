@@ -23,7 +23,8 @@ afterAll(() => {
 /** Render and return the grayscale frames as one buffer. */
 async function framesOf(comp: KinoComposition, name: string, count: number): Promise<Buffer> {
   const out = join(dir, `${name}.mp4`);
-  await render(comp, { output: out });
+  // Motion blur is ffmpeg-only (the frame engine warns and skips it).
+  await render(comp, { output: out, engine: "ffmpeg" });
   return execFileSync(
     getFFmpegBinaryPath(),
     ["-hide_banner", "-loglevel", "error", "-i", out, "-frames:v", String(count), "-f", "rawvideo", "-pix_fmt", "gray", "-"],

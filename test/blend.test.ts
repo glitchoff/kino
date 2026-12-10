@@ -24,7 +24,8 @@ afterAll(() => {
 /** Render one frame and return a pixel reader. */
 async function frameOf(comp: KinoComposition, name: string) {
   const out = join(dir, `${name}.mp4`);
-  await render(comp, { output: out });
+  // Blend modes are ffmpeg-only (the frame engine warns and skips them).
+  await render(comp, { output: out, engine: "ffmpeg" });
   const raw = execFileSync(
     getFFmpegBinaryPath(),
     ["-hide_banner", "-loglevel", "error", "-i", out, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
