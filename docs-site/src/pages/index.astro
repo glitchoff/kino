@@ -101,6 +101,42 @@ const cards = [
     }
   </section>
 
+  <section class="sponsors" aria-label="Sponsor Kino">
+    <h2>Sponsor Kino</h2>
+    <p>
+      Kino is built in the open and free to use. Sponsorship keeps the render
+      engines, caption systems and docs maintained — and puts your brand in
+      front of everyone building video with code.
+    </p>
+    <div class="tiers">
+      <div class="tier">
+        <p class="tier-name">Supporter</p>
+        <p class="tier-price">$5<span>/month</span></p>
+        <p class="tier-text">Your name in the supporters list, in the repo and on this page.</p>
+        <a class="btn" href="https://github.com/sponsors/glitchoff">Become a supporter</a>
+      </div>
+      <div class="tier">
+        <p class="tier-name">Backer</p>
+        <p class="tier-price">$25<span>/month</span></p>
+        <div class="brand-spot" role="img" aria-label="Open brand spot">Your brand here</div>
+        <p class="tier-text">Your logo in a backer slot on this page and in the README, linked to your site.</p>
+        <a class="btn primary" href="https://github.com/sponsors/glitchoff">Claim a backer spot</a>
+      </div>
+      <div class="tier">
+        <p class="tier-name">Presenting</p>
+        <p class="tier-price">$100<span>/month</span></p>
+        <div class="brand-spot large" role="img" aria-label="Open presenting brand spot">Your brand here</div>
+        <p class="tier-text">The large presenting slot at the top of this page, plus a line in the release notes.</p>
+        <a class="btn" href="https://github.com/sponsors/glitchoff">Claim the presenting spot</a>
+      </div>
+    </div>
+    <p class="sponsor-note">
+      Spots are first come, first served. Logo files: SVG or PNG, light-on-dark
+      works best here. To claim a spot, sponsor at the tier above and open an
+      issue with your logo and link — it goes up within a day.
+    </p>
+  </section>
+
   <h2>Quick example</h2>
   <pre><code>{quickstart}</code></pre>
   <p>
@@ -246,6 +282,96 @@ const cards = [
   .card:hover .card-arrow {
     color: var(--accent);
     transform: translateX(3px);
+  }
+
+  .sponsors {
+    margin: var(--s12) 0;
+  }
+
+  .sponsors h2 {
+    margin-top: 0;
+  }
+
+  .sponsors > p {
+    max-width: 42rem;
+  }
+
+  .tiers {
+    display: grid;
+    gap: var(--s4);
+    margin: var(--s6) 0;
+  }
+
+  .tier {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s3);
+    padding: var(--s5);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--card);
+  }
+
+  .tier-name {
+    margin: 0;
+    color: var(--text-2);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .tier-price {
+    margin: 0;
+    color: var(--text);
+    font-size: 28px;
+    font-weight: 500;
+    line-height: 32px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tier-price span {
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .brand-spot {
+    display: grid;
+    place-items: center;
+    min-height: 64px;
+    padding: var(--s3);
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-sm);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 16px;
+    text-align: center;
+  }
+
+  .brand-spot.large {
+    min-height: 96px;
+  }
+
+  .tier-text {
+    flex: 1;
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .tier .btn {
+    align-self: flex-start;
+  }
+
+  .sponsor-note {
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 20px;
+  }
+
+  @media (min-width: 48rem) {
+    .tiers {
+      grid-template-columns: repeat(3, 1fr);
+    }
   }
 
   @media (min-width: 64rem) {
