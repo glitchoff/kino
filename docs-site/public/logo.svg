@@ -1,7 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <g id="background">
-    <path fill="#fdf7f8" d="M0 0H1024V1024H0Z"/>
-  </g>
   <g id="floating-emblem" fill="#fa5558">
     <path d="M675 251Q678 241 688 245L714 256Q728 260 722 271L682 339Q678 349 669 345L660 340Q652 337 655 328Z"/>
     <path d="M701 350 752 300Q758 293 764 300L778 320Q783 327 776 332L720 370Q713 375 708 368L702 361Q698 356 701 350Z"/>
