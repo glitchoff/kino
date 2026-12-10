@@ -315,6 +315,18 @@ export interface WordAnimSpec {
   scramble?: boolean | number;
   /** Per-letter stagger inside the word, seconds between letters. */
   stagger?: number;
+  /**
+   * Rotating-text motion: while this word is spoken, it cycles through these
+   * phrases, flipping (squash-translate on Y) at each change. Pair with
+   * `pill` for the boxed look. The line re-lays out every frame at the
+   * currently shown phrase's width, so neighbours shift to fit — pass
+   * `highlightWords` to rotate just a keyword inside a sentence.
+   */
+  rotateWords?: string[];
+  /** Seconds each rotated phrase holds. Default 2.2. */
+  interval?: number;
+  /** Rounded pill fill drawn behind the word (e.g. `"#a855f7"`). */
+  pill?: string;
 }
 
 /** `wordAnim` as authors write it: one spec, or a per-word factory. */

@@ -326,6 +326,12 @@ s.addAll(captions(line, { preset: "band-green",
 // letter wave on the hot word only
 s.addAll(captions(line, { preset: "karaoke-pop",
   wordAnim: { stagger: 0.045, y: -14, duration: 0.3, easing: "easeOutBack" } }));
+
+// rotating text: this keyword cycles phrases inside a pill; the rest of
+// the line shifts to fit each phrase as it changes
+s.addAll(captions(line, { preset: "plain",
+  highlightWords: ["coding"],
+  wordAnim: { rotateWords: ["coding", "thinking", "design"], interval: 1.6, pill: "#a855f7", duration: 0.35 } }));
 ```
 
 | Field | Meaning |
@@ -334,7 +340,8 @@ s.addAll(captions(line, { preset: "karaoke-pop",
 | `scale`, `y`, `rotate`, `opacity` | Entrance channels; number = `from` settling to 1/0/0/1 |
 | `activeScale` | Constant multiplier while spoken (what `highlightScale` meant) |
 | `highlightWords` (caption option) | Restricts `wordAnim` to these words (case/punctuation-insensitive); alone defaults to `{ scramble: 0.3, activeScale: 1.12 }` |
-| `scramble` | Glyph-noise lock-in, seconds (`true` = `duration`) |
+| `scramble` | Glyph-noise lock-in, seconds (`true` = `duration`) — a keyword highlight, not karaoke |
+| `rotateWords` / `interval` / `pill` | Rotating-text slot: cycle phrases every `interval`s with a flip squash, optional pill fill behind |
 | `stagger` | Seconds between letters inside the hot word |
 | `easing` | Any kino easing name |
 

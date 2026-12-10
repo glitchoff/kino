@@ -577,6 +577,24 @@ export class FrameDraw {
     const up = (s: string) => (el.uppercase ? s.toUpperCase() : s);
 
     const words = el.captionWords;
+    const relT = localT - el.startAt;
+    const specFor = (idx: number) => el.wordAnims?.[idx];
+    // Rotating text: the phrase shown at relT for word idx, plus the flip
+    // squash (1 = settled, 0 = edge-on at the swap midpoint).
+    const rotatingAt = (idx: number, original: string) => {
+      const s = specFor(idx);
+      const list = s?.rotateWords;
+      if (!list?.length || !words?.[idx]) return { text: original, squash: 1 };
+      const interval = Math.max(0.05, s?.interval ?? 2.2);
+      const dur = Math.max(0.01, s?.duration ?? 0.4);
+      const t = Math.max(0, relT - words[idx].at);
+      const k = Math.floor(t / interval);
+      const cur = list[k % list.length];
+      if (k === 0 || t % interval >= dur) return { text: cur, squash: 1 };
+      const p = (t % interval) / dur;
+      if (p < 0.5) return { text: list[(k - 1 + list.length) % list.length], squash: Math.max(0, 1 - p * 2) };
+      return { text: cur, squash: Math.max(0, p * 2 - 1) };
+    };
     let spaceW = ctx.measureText(" ").width;
     const measureWord = (w: string) => ctx.measureText(w).width;
     // Only one word is ever the hot one, so the line does not need room for
@@ -619,7 +637,10 @@ export class FrameDraw {
       // The gap between words carries half the hot word's growth on each side:
       // the scaled word overflows its cell evenly left and right, into space
       // that is guaranteed to be empty whichever word is hot.
-      const widest = Math.max(...words.map((w) => measureWord(up(w.word))), 0);
+      // Displayed words: rotating slots show the phrase current at relT, so
+      // the line re-breaks and neighbours shift as the slot's width changes.
+      const displayWords = words.map((w, i) => up(rotatingAt(i, w.word).text));
+      const widest = Math.max(...displayWords.map((w) => measureWord(w)), 0);
       gapW = spaceW + ((hotScale - 1) * widest) / 2;
 
       // Karaoke captions wrap like the presets do: to 92% of the frame by
@@ -631,10 +652,10 @@ export class FrameDraw {
         fontSize = Math.max(8, Math.floor((fontSize * avail) / widestCell));
         setFont(fontSize);
         spaceW = ctx.measureText(" ").width;
-        const widestAfter = Math.max(...words.map((w) => measureWord(up(w.word))), 0);
+        const widestAfter = Math.max(...displayWords.map((w) => measureWord(w)), 0);
         gapW = spaceW + ((hotScale - 1) * widestAfter) / 2;
       }
-      lines = wrapWords(words.map((w) => up(w.word)), avail, gapW);
+      lines = wrapWords(displayWords, avail, gapW);
     } else if (el.maxWidth) {
       const wrapped: string[][] = [];
       for (const srcLine of lines) wrapped.push(...wrapWords(srcLine, el.maxWidth, gapW));
@@ -689,7 +710,6 @@ export class FrameDraw {
       ctx.fillRect(boxX - pad, boxY - pad, boxW + pad * 2, boxH + pad * 2);
     }
 
-    const relT = localT - el.startAt;
     let currentWord = -1;
     if (words) {
       for (let i = 0; i < words.length; i++) {
@@ -705,7 +725,6 @@ export class FrameDraw {
     // spoken span, and scramble locks glyphs left-to-right. Past/future words
     // draw plain, so the layout never reflows.
     const SCRAMBLE_POOL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789<>+*#&%$@!?";
-    const specFor = (idx: number) => el.wordAnims?.[idx];
     const chanVal = (v: number | [number, number] | undefined, settled: number, e: number) =>
       v === undefined ? settled : Array.isArray(v) ? v[0] + (v[1] - v[0]) * e : v + (settled - v) * e;
     const scrambleGlyph = (tick: number, wi: number, ci: number) => {
@@ -722,7 +741,10 @@ export class FrameDraw {
     };
     const wordAnimAt = (idx: number, at: number, letter = 0) => {
       const s = specFor(idx);
-      if (!s || idx !== currentWord) return null;
+      // Rotating slots cycle for as long as they're on screen, not only while
+      // spoken; every other channel still gates on the current word.
+      const isRot = !!s?.rotateWords?.length;
+      if (!s || (!isRot && idx !== currentWord)) return null;
       const dur = Math.max(0.001, s.duration ?? 0.2);
       const elapsed = relT - at - (s.delay ?? 0) - letter * (s.stagger ?? 0);
       const p = Math.min(1, Math.max(0, elapsed / dur));
@@ -732,11 +754,14 @@ export class FrameDraw {
         spec: s,
         p,
         e,
-        scale: chanVal(s.scale, 1, e) * (s.activeScale ?? 1),
+        scale: chanVal(s.scale, 1, e) * (idx === currentWord ? (s.activeScale ?? 1) : 1),
         dy: chanVal(s.y, 0, e),
         rot: chanVal(s.rotate, 0, e),
         alpha: chanVal(s.opacity, 1, e),
         scrP: scrDur > 0 ? Math.min(1, Math.max(0, (relT - at - (s.delay ?? 0)) / scrDur)) : 1,
+        // Rotating-text flip: squash on Y through the swap midpoint.
+        squash: s.rotateWords?.length ? rotatingAt(idx, words?.[idx]?.word ?? "").squash : 1,
+        rotText: s.rotateWords?.length ? rotatingAt(idx, words?.[idx]?.word ?? "").text : undefined,
       };
     };
 
@@ -772,13 +797,13 @@ export class FrameDraw {
 
     const drawWord = (word: string, x: number, y: number, isCurrent: boolean, idx: number) => {
       const at = words?.[idx]?.at ?? 0;
-      const anim = isCurrent ? wordAnimAt(idx, at) : null;
+      const anim = wordAnimAt(idx, at);
       const tick = Math.floor(relT * 24);
       const applyT = (cx: number, cy: number, a: NonNullable<typeof anim>) => {
         ctx.save();
         ctx.translate(cx, cy);
         if (a.rot) ctx.rotate((a.rot * Math.PI) / 180);
-        ctx.scale(Math.max(0, a.scale), Math.max(0, a.scale));
+        ctx.scale(Math.max(0, a.scale), Math.max(0, a.scale) * (a.squash ?? 1));
         ctx.translate(-cx, -cy + a.dy);
       };
       const spec = anim?.spec;
@@ -797,9 +822,25 @@ export class FrameDraw {
         });
         return;
       }
-      const shown = anim ? scrambled(word, anim.scrP, idx, tick) : word;
-      const needs = anim && (anim.scale !== 1 || anim.dy !== 0 || anim.rot !== 0 || anim.alpha < 1);
+      // Rotating text overrides the shown phrase; the flip squash rides along.
+      const shown = anim?.rotText !== undefined ? (el.uppercase ? anim.rotText.toUpperCase() : anim.rotText) : anim ? scrambled(word, anim.scrP, idx, tick) : word;
+      const needs = anim && (anim.scale !== 1 || anim.dy !== 0 || anim.rot !== 0 || anim.alpha < 1 || (anim.squash ?? 1) !== 1);
       if (needs && anim) applyT(x + measureWord(word) / 2, y + fontSize / 2, anim);
+      if (spec?.pill && anim) {
+        // Pill behind the rotating slot; padding eats into the gap, and the
+        // advance loop adds the same padding after this word.
+        const padX = fontSize * 0.3;
+        const pw = measureWord(word) + padX * 2;
+        const ph = fontSize * 1.28;
+        const py = y - fontSize * 0.14;
+        ctx.save();
+        ctx.fillStyle = spec.pill;
+        ctx.beginPath();
+        if (typeof (ctx as any).roundRect === "function") (ctx as any).roundRect(x - padX, py, pw, ph, fontSize * 0.22);
+        else ctx.rect(x - padX, py, pw, ph);
+        ctx.fill();
+        ctx.restore();
+      }
       drawGlyph(shown, x, y, isCurrent, anim?.alpha ?? 1);
       if (el.underline) {
         ctx.fillRect(x, y + fontSize + 2, measureWord(word), Math.max(2, fontSize / 16));
@@ -816,7 +857,8 @@ export class FrameDraw {
       const y = boxY + li * advance;
       for (const word of line) {
         drawWord(word, x, y, words ? wordIndex === currentWord : false, wordIndex);
-        x += measureWord(word) + gapW;
+        const pillPad = specFor(wordIndex)?.pill ? fontSize * 0.6 : 0;
+        x += measureWord(word) + gapW + pillPad;
         wordIndex++;
       }
     });
