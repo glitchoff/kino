@@ -9,12 +9,10 @@ imported by `src/`; these are run by hand or by CI.
 | `showcase/` | the voice audition server |
 | `probe/` | one-off measurement and debugging probes |
 | `install-*.mjs` | fetch ffmpeg, a browser, obscura |
-| `telegram-*.mjs` | render notification and upload |
 
 ## preview/
 
-Each harness reads a composition from `D:/Projects/Misc/paper-ghost`, writes
-nothing into it, and serves a preview.
+Each harness reads a composition file and serves a preview of it.
 
 ```sh
 npx tsx scripts/preview/chapter.ts        # the 70-scene chapter, proxy at 360p

@@ -59,23 +59,20 @@ npx kino setup                     # pre-download Chrome for html elements
 
 ## Docs site
 
-The documentation is also published as a static landing page, served from a separate Cloudflare Worker deployed from the `site/` folder (isolated from this package's build and npm publish).
+The documentation is also published as a static site (Astro) from `docs-site/`, deployed to Cloudflare Pages via Git integration — no CI workflow needed. `docs-site/` is an isolated workspace with its own `pnpm-lock.yaml`, so it never pulls the library's dependencies.
 
 ```bash
-cd site
-pnpm install     # one-time setup (isolated workspace)
-pnpm dev         # local preview at http://localhost:5173
-pnpm build       # produce ./site/dist
-pnpm deploy      # publish to the kino-site Worker (requires `wrangler`)
+cd docs-site
+pnpm install     # one-time setup
+pnpm dev         # local preview
+pnpm build       # produce ./dist
 ```
 
-To wire it up for the first time in Cloudflare: create a Worker (`kino-site`) in the dashboard, then **Settings → Builds → Connect** your GitHub repo and set:
+Cloudflare Pages build settings (connect this repo in the dashboard):
 
-- **Root directory:** `site`
+- **Root directory:** `docs-site`
 - **Build command:** `pnpm build`
 - **Deploy command:** leave default (`npx wrangler deploy`)
-
-The Worker name here must match the `name` field in `site/wrangler.jsonc`, and `site/` ships under its own `pnpm-lock.yaml` so it never pulls the library's dependencies.
 
 ## License
 

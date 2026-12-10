@@ -1,7 +1,7 @@
 {
   "name": "@glitchoff/kino",
   "version": "2.0.0",
-  "description": "Compile declarative JSON video compositions to FFmpeg",
+  "description": "Code-first TypeScript video engine: author compositions in TS, render to MP4 via FFmpeg or the frame engine",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -18,6 +18,7 @@
   },
   "files": [
     "dist",
+    "!dist/**/*.map",
     "docs",
     "assets",
     "scripts",
@@ -49,7 +50,11 @@
     "video",
     "compiler",
     "timeline",
-    "render"
+    "render",
+    "captions",
+    "tts",
+    "composition",
+    "mp4"
   ],
   "author": "glitchoff",
   "license": "MIT",

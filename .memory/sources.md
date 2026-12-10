@@ -26,14 +26,4 @@ External references this project depends on. Verify these when something breaks.
 
 | Source | Used for |
 | --- | --- |
-| [GitHub Actions](https://docs.github.com/actions) | `publish.yml`, `telegram-render.yml` |
-| [Telegram Bot API](https://core.telegram.org/bots/api) | `sendMessage`, `sendDocument`, `sendPoll`, `getUpdates` |
-| [tmpfiles.org API](https://tmpfiles.org/api) | Optional link delivery for files over Telegram's 50 MB bot limit |
-
-## Notes worth remembering
-
-- Telegram bots cannot upload files larger than **50 MB**; `telegram-file-sender.mjs`
-  falls back to a tmpfiles link above that.
-- Bots only receive ordinary group messages after privacy mode is disabled
-  **and** the bot is removed and re-added to the group. Mentions are always delivered.
-- Supergroup migration changes the chat id; re-read it from `getUpdates`.
+| [GitHub Actions](https://docs.github.com/actions) | `ci.yml` (the only workflow) |

@@ -1,3 +1,5 @@
+// ── Render pipeline ──────────────────────────────────────────────────────────
+// The core loop: build a composition, render it, preview it live.
 export { render, compile, exportComposition } from "./pipeline/index.js";
 export { serve } from "./pipeline/serve.js";
 export type { ServeOptions, ServeHandle } from "./pipeline/serve.js";
@@ -20,6 +22,7 @@ export type {
   RawPass,
   LoudnessMeasurement,
 } from "./pipeline/passes.js";
+// ── Encoder & fonts ──────────────────────────────────────────────────────────
 export { getFFmpegBinaryPath } from "./encoder/probe.js";
 export { listBundledFonts, resolveBundledFont } from "./fonts.js";
 export { Preview, previewFrames } from "./pipeline/preview.js";
@@ -34,11 +37,14 @@ export type {
   IssueSeverity,
   Box,
 } from "./inspect/index.js";
+// ── CLI plumbing (used by the `kino` CLI; also handy in custom drivers) ─────
 export { renderFromArgv } from "./render-from-argv.js";
 export type { RenderFromArgvOptions } from "./render-from-argv.js";
 export { parseRenderArgs, RENDER_FLAGS } from "./cli-args.js";
 export type { ParsedArgs } from "./cli-args.js";
 export { selectScene } from "./normalize/composition.js";
+
+// ── Narration / TTS voices ───────────────────────────────────────────────────
 export {
   tts,
   voice,
@@ -71,6 +77,8 @@ export {
   TTS_ERROR_PREFIX,
 } from "./tts/server.js";
 export type { ServerEngineOptions } from "./tts/server.js";
+// ── Composition builder ──────────────────────────────────────────────────────
+// Everything you author with: composition scenes, elements, animation helpers.
 export {
   composition,
   defineComposition,
@@ -120,6 +128,7 @@ export type {
   StaggerChannel,
   Position,
 } from "./builder/index.js";
+// ── Captions ─────────────────────────────────────────────────────────────────
 export {
   captions,
   captionsAsync,
@@ -174,6 +183,10 @@ export type {
   CaptionLine,
   WordTiming,
 } from "./captions/index.js";
+// ── Internals, exported for tooling & tests ──────────────────────────────────
+// normalize/measure/validate operate on authored compositions; they are stable
+// enough for editor tooling but the builder + render() path above is the
+// supported authoring API.
 export {
   normalizeComposition,
   normalizeBackground,
