@@ -4,3 +4,4 @@
 name = "kino"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-09-01"
+# Deploy command in the dashboard must be EMPTY (git builds deploy this output dir themselves).
