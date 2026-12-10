@@ -287,6 +287,8 @@ export interface TextOptions extends ElementOptions {
    * `(word, index) => spec` picks per word. Frame engine only.
    */
   wordAnim?: WordAnimInput;
+  /** Words `wordAnim` applies to (case/punctuation-insensitive). Others stay plain. */
+  highlightWords?: string[];
 }
 
 export interface MediaOptions extends ElementOptions {
@@ -357,7 +359,7 @@ function baseFrom(options: ElementOptions): Record<string, unknown> {
 // ---------------------------------------------------------------------------
 
 export function text(content: string, options: TextOptions = {}): TextElement {
-  const { fontSize, color, fontFile, fontFamily, box, boxColor, boxPadding, maxWidth, align, lineHeight, stroke, shadow, captionWords, highlight, highlightScale, wordAnim, fontStyle, letterSpacing, uppercase, underline } =
+  const { fontSize, color, fontFile, fontFamily, box, boxColor, boxPadding, maxWidth, align, lineHeight, stroke, shadow, captionWords, highlight, highlightScale, wordAnim, highlightWords, fontStyle, letterSpacing, uppercase, underline } =
     options;
   return {
     type: "text",
@@ -378,6 +380,7 @@ export function text(content: string, options: TextOptions = {}): TextElement {
     ...(highlight !== undefined ? { highlight } : {}),
     ...(highlightScale !== undefined ? { highlightScale } : {}),
     ...(wordAnim !== undefined ? { wordAnim } : {}),
+    ...(highlightWords !== undefined ? { highlightWords } : {}),
     ...(fontStyle !== undefined ? { fontStyle } : {}),
     ...(letterSpacing !== undefined ? { letterSpacing } : {}),
     ...(uppercase !== undefined ? { uppercase } : {}),

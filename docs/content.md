@@ -276,8 +276,7 @@ Override `fontSize`/`highlight` per call as usual. See
 `band-green` is the white-on-black reaction-caption band: Archivo Black caps
 at 64px, a fat black stroke, the spoken word filled vivid green **and drawn
 14% larger** — the size bump is what makes the word pop rather than just
-recolour. It also **scrambles in**: glyph noise locks left-to-right over
-0.22s as each word is spoken (the decode-in the reference videos use). Four words per cue at 94% of the frame width,
+recolour. Four words per cue at 94% of the frame width,
 so a four-word phrase wraps into the two stacked lines this style is known
 for. `band-white` is the same band with no sweep at all, for narration or for
 art where a colour flash would fight the panel. Both sit at `60%` of the frame
@@ -299,20 +298,30 @@ See `examples/band-captions.ts` for both presets side by side.
 
 #### Per-word animation (`wordAnim`)
 
-One option animates the spoken word — entrance pop, hop, tilt, scramble-in,
-letter stagger — without giving up layout stability. A number channel is the
+One option animates a word — entrance pop, hop, tilt, scramble-in, letter
+stagger — without giving up layout stability. A number channel is the
 `from` value settling to identity; `[from, to]` is explicit.
 
-```typescript
-// whole line: every hot word scrambles in and pops
-s.addAll(captions(line, { preset: "band-green",
-  wordAnim: { scramble: 0.25, scale: 1.18, y: -10, duration: 0.22 } }));
+Scramble is a **keyword highlight, not a karaoke sweep**: it marks the one
+word that matters in a sentence (the "stop" in "why not just hit stop and
+resend?"), in any caption style — `reveal`/`plain` included. Two knobs:
+`highlightWords` selects *which* words, `wordAnim` chooses *what kind* of
+highlight they get:
 
-// per word: only the keyword gets the big treatment
-s.addAll(captions(line, { preset: "karaoke-pop",
-  wordAnim: (word, i) => word === "stop"
-    ? { scramble: 0.3, scale: 1.25, rotate: -4 }
-    : { scramble: 0.12 } }));
+```typescript
+// simplest: name the word, get the default keyword scramble + bump
+s.addAll(captions(line, { preset: "plain", highlight: "#38bdf8",
+  highlightWords: ["stop"] }));
+
+// same selection, your choice of animation
+s.addAll(captions(line, { preset: "plain", highlight: "#38bdf8",
+  highlightWords: ["stop"],
+  wordAnim: { scramble: 0.35, y: -12, duration: 0.3, easing: "easeOutBack" } }));
+
+```typescript
+// whole line: every hot word pops as it's spoken
+s.addAll(captions(line, { preset: "band-green",
+  wordAnim: { scale: 1.18, y: -10, duration: 0.22 } }));
 
 // letter wave on the hot word only
 s.addAll(captions(line, { preset: "karaoke-pop",
@@ -324,6 +333,7 @@ s.addAll(captions(line, { preset: "karaoke-pop",
 | `duration` / `delay` | Entrance length / start offset, seconds (default 0.2 / 0) |
 | `scale`, `y`, `rotate`, `opacity` | Entrance channels; number = `from` settling to 1/0/0/1 |
 | `activeScale` | Constant multiplier while spoken (what `highlightScale` meant) |
+| `highlightWords` (caption option) | Restricts `wordAnim` to these words (case/punctuation-insensitive); alone defaults to `{ scramble: 0.3, activeScale: 1.12 }` |
 | `scramble` | Glyph-noise lock-in, seconds (`true` = `duration`) |
 | `stagger` | Seconds between letters inside the hot word |
 | `easing` | Any kino easing name |

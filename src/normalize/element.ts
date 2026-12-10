@@ -467,9 +467,21 @@ export function normalizeElement(elem: any, options: NormalizeElementOptions = {
                 : {}),
             };
             const input: any = (elem as any).wordAnim;
-            if (input === undefined && !Object.keys(sugar).length) return {};
+            // Selection: `highlightWords` picks which words the animation
+            // applies to (case/punctuation-insensitive). Alone, it defaults
+            // to the keyword look: scramble-in with a slight size bump.
+            const wanted: string[] | undefined = (elem as any).highlightWords;
+            const norm = (s: string) => s.replace(/[^A-Za-z0-9]/g, "").toLowerCase();
+            const selected = (w: string) =>
+              wanted === undefined || wanted.some((h) => norm(String(h)) === norm(w));
+            const effective =
+              input ?? (wanted !== undefined && !Object.keys(sugar).length
+                ? { scramble: 0.3, activeScale: 1.12 }
+                : undefined);
+            if (effective === undefined && !Object.keys(sugar).length) return {};
             const specs = (elem.captionWords as any[]).map((w: any, i: number) => {
-              const own = typeof input === "function" ? input(String(w.word), i) : input;
+              if (!selected(String(w.word))) return {} as Record<string, unknown>;
+              const own = typeof effective === "function" ? effective(String(w.word), i) : effective;
               return { ...sugar, ...(own ?? {}) };
             });
             return specs.some((s) => Object.keys(s).length) ? { wordAnims: specs } : {};

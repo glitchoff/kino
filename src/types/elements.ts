@@ -356,6 +356,13 @@ export interface TextElement extends BaseElement {
    * `highlightScramble` merge under it. Frame engine only.
    */
   wordAnim?: WordAnimInput;
+  /**
+   * Words (case/punctuation-insensitive) that `wordAnim` applies to — the
+   * keyword-highlight selection. Unlisted words stay plain. With no other
+   * animation options this defaults to a scramble-in with a slight size
+   * bump. Frame engine only.
+   */
+  highlightWords?: string[];
   fontSize?: number | string;
   fontColor?: string;
   fontFile?: string;

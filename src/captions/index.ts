@@ -136,6 +136,12 @@ export interface CaptionOptions {  /**
    * it; a call-site value wins. Frame engine only.
    */
   wordAnim?: WordAnimInput;
+  /**
+   * Words (case/punctuation-insensitive) that `wordAnim` applies to — pick
+   * the keyword(s) in the line; every other word stays plain. Alone, it
+   * defaults to a scramble-in with a slight size bump. Frame engine only.
+   */
+  highlightWords?: string[];
   /** Fade duration for each caption, in seconds. Default 0.12. */
   fade?: number;
   /** How long a finished caption lingers before disappearing. Default 0.35. */
@@ -682,6 +688,7 @@ export function captionElements(
         ? (w: string, i: number) => ({ ...sugar, ...((opts.wordAnim as (w: string, i: number) => object)(w, i) ?? {}) })
         : { ...sugar, ...(opts.wordAnim as object) }
   ) as WordAnimInput | undefined;
+  const highlightWords = opts.highlightWords;
   const fade = opts.fade ?? 0.12;
   const at = opts.at ?? 0;
 
@@ -750,6 +757,7 @@ export function captionElements(
         captionWords,
         highlight,
         ...(wordAnim !== undefined ? { wordAnim } : {}),
+        ...(highlightWords !== undefined ? { highlightWords } : {}),
         animation: { opacity: { from: 0, to: 1, duration: fade, easing: "easeOut" } },
         ...baseOptions(opts, lineStart, lineDuration),
       } as TextElement;
@@ -781,6 +789,7 @@ export function captionElements(
       fontColor: color,
       ...(captionWords.length ? { captionWords, highlight } : {}),
       ...(captionWords.length && wordAnim !== undefined ? { wordAnim } : {}),
+      ...(captionWords.length && highlightWords !== undefined ? { highlightWords } : {}),
       // Carry the renderer choice onto the element: `renderGpuCaptions` reads
       // it there. Without this the option is accepted and silently ignored,
       // and every caption renders with drawtext however it was asked for.
