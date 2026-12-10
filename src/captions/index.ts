@@ -119,7 +119,8 @@ export interface CaptionOptions {  /**
   /**
    * Size multiplier for the word being spoken, e.g. `1.15`. Default `1` —
    * the spoken word is the same size as the rest of the line, only
-   * recoloured. Frame engine only.
+   * recoloured. The line reserves the scaled width, so growing the hot word
+   * never covers its neighbours. Frame engine only.
    */
   highlightScale?: number;
   /** Fade duration for each caption, in seconds. Default 0.12. */

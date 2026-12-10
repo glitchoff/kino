@@ -302,10 +302,10 @@ export interface TextElement extends BaseElement {
   /**
    * Size multiplier for the word being spoken, e.g. `1.15`. Default `1`.
    *
-   * Applied at draw time around the word's own centre, so the line does not
-   * reflow when the spoken word changes — the layout stays put and only the
-   * hot word grows. A little over 1 is the "the karaoke word pops" look; much
-   * beyond ~1.25 the neighbours start to be covered. **Frame engine only.**
+   * The line lays every word out at its *scaled* width and draws the word
+   * centred in that slot, so a larger hot word never runs into its neighbours
+   * and the line does not reflow as the hot word advances. **Frame engine
+   * only.**
    */
   highlightScale?: number;
   fontSize?: number | string;

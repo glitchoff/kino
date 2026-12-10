@@ -579,6 +579,13 @@ export class FrameDraw {
     const words = el.captionWords;
     let spaceW = ctx.measureText(" ").width;
     const measureWord = (w: string) => ctx.measureText(w).width;
+    // A highlighted word is drawn larger, so the line has to *reserve* the
+    // larger width for it or it runs into its neighbour. Every word gets a slot
+    // of `measure * highlightScale` and is drawn centred in it, which keeps the
+    // layout constant as the hot word advances (no reflow, no jitter) and gives
+    // each side of the word half the extra width as breathing room.
+    const hotScale = el.highlightScale !== undefined && el.highlightScale > 0 ? el.highlightScale : 1;
+    const slotWord = (w: string) => measureWord(w) * hotScale;
 
     const wrapWords = (list: string[], avail: number): string[][] => {
       const out: string[][] = [];
@@ -606,20 +613,38 @@ export class FrameDraw {
       // default, shrinking the font when even one word is too wide. Without
       // this a full sentence at subtitle size runs off both edges.
       const avail = el.maxWidth ?? Math.floor(this.norm.width * 0.92);
-      const maxWordW = Math.max(...words.map((w) => measureWord(up(w.word))), 0);
+      const maxWordW = Math.max(...words.map((w) => slotWord(up(w.word))), 0);
       if (maxWordW > avail) {
         fontSize = Math.max(8, Math.floor((fontSize * avail) / maxWordW));
         setFont(fontSize);
         spaceW = ctx.measureText(" ").width;
       }
+      // Wrap at the *natural* widths, so the line breaks are the ones the
+      // writing implies. Laying out at the scaled widths instead would wrap a
+      // phrase that fits on one line into three cramped ones — the reservation
+      // is only needed once the breaks are known.
       lines = wrapWords(words.map((w) => up(w.word)), avail);
+      const naturalW = Math.max(
+        ...lines.map((l) => l.reduce((a, w, i) => a + measureWord(w) + (i ? spaceW : 0), 0)),
+        0
+      );
+      // Growing every hot word needs `hotScale` times the natural width. If the
+      // line would then cross the margin, take the size down just enough to
+      // keep the natural break — a hair smaller beats a third line that was
+      // never in the sentence.
+      if (naturalW * hotScale > avail) {
+        fontSize = Math.max(8, Math.floor((fontSize * avail) / (naturalW * hotScale)));
+        setFont(fontSize);
+        spaceW = ctx.measureText(" ").width;
+        lines = wrapWords(words.map((w) => up(w.word)), avail);
+      }
     } else if (el.maxWidth) {
       const wrapped: string[][] = [];
       for (const srcLine of lines) wrapped.push(...wrapWords(srcLine, el.maxWidth));
       lines = wrapped;
     }
     lineWidths = lines.map(
-      (l) => l.reduce((a, w, i) => a + measureWord(w) + (i ? spaceW : 0), 0)
+      (l) => l.reduce((a, w, i) => a + slotWord(w) + (i ? spaceW : 0), 0)
     );
     const boxW = Math.max(...lineWidths, 0);
     const advance = fontSize * (el.lineHeight ?? 1.2);
@@ -727,8 +752,9 @@ export class FrameDraw {
         (align === "center" ? (boxW - lw) / 2 : align === "right" ? boxW - lw : 0);
       const y = boxY + li * advance;
       for (const word of line) {
-        drawWord(word, x, y, words ? wordIndex === currentWord : false);
-        x += measureWord(word) + spaceW;
+        const slot = slotWord(word);
+        drawWord(word, x + (slot - measureWord(word)) / 2, y, words ? wordIndex === currentWord : false);
+        x += slot + spaceW;
         wordIndex++;
       }
     });

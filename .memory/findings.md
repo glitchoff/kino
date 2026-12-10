@@ -38,6 +38,16 @@ travel; grep `y:`/`x:` for `%"` before re-rendering old work.
 `src/pipeline/position.ts` (`formatPosition`), `docs/content.md` positions,
 `docs/schema-reference.md`.
 
+**Follow-up, same day — a bigger hot word needs a bigger slot.** Drawing the
+spoken word at `highlightScale` without changing the layout made it sit on top
+of its neighbour ("DEGREES" ran into "CELSIUS"). Reserving the scaled width for
+*every* word fixes the collision but wraps a phrase that fits on one line into
+three cramped ones. What works: wrap at the natural widths, then if the widest
+line × `highlightScale` crosses `maxWidth`, shrink the font just enough that
+the natural break survives, and lay every word out in a slot of
+`measure × highlightScale`, drawing it centred. Verified on a 720×1280 render:
+2 lines, nearest green→white pixel gap 29–45 px at every hot-word position.
+
 ---
 
 ## 2026-12-09 — frame engine `write EOF` at close on a 720×1280@60 nvenc render (3/3)
