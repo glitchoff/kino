@@ -380,7 +380,7 @@ export async function serve(
   }
   app.get("/api/frame", async (c) => {
     const raw = Number(c.req.query("t") ?? c.req.query("time") ?? 0);
-    const { norm } = await ensureLive();
+    const { norm, takumi } = await ensureLive();
     const t = Math.min(Math.max(Number.isFinite(raw) ? raw : 0, 0), norm.duration);
     const renderer = new FrameDraw(norm, {
       loadImage: async (src: string) => {
@@ -394,6 +394,7 @@ export async function serve(
         return loadImage(resolve(src));
       },
       fontAliasFor: frameFontAlias,
+      takumiSrcFor: (i) => takumi[String(i)],
     });
     const canvas = new Canvas(norm.width, norm.height);
     await renderer.draw(canvas.getContext("2d"), t);
