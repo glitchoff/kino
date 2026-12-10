@@ -12,13 +12,28 @@ exactly without a render (`measureText`), and scrub one at ~30 ms a frame
 
 ---
 
-## Topics
+## Topics, in reading order
 
-- [Getting started](./getting-started.md) — install, first video, then the
-  guide in reading order: compositions, content, look, sound, checking,
-  rendering.
-- [Rendering](./rendering.md) — render engines, the CLI, incremental renders,
-  **post-render passes** (`loudnorm`), and low-level `ffmpeg()`.
+The guides build on each other. Reference pages sit at the end.
+
+**Start**
+
+- [Getting started](./getting-started.md) — install and your first render.
+
+**Guide**
+
+- [Compositions](./compositions.md) — scenes, the builder, reusable pieces.
+- [Content](./content.md) — text, images, video, shapes, HTML, captions.
+- [Look](./look.md) — grades, blends, masks, animation helpers, keyframes.
+- [Sound](./sound.md) — narration from TTS, music tracks, ducking, loudnorm.
+- [Checking your work](./checking.md) — `inspect()`, measurement and previews
+  before you spend a full encode.
+- [Rendering](./rendering.md) — the frame and ffmpeg engines, incremental
+  renders, **post-render passes** (`loudnorm`), and low-level `ffmpeg()`.
+- [Command line](./cli.md) — every flag, the segment cache, `kino docs`.
+
+**Reference**
+
 - [Programmatic API](./api-reference.md) — every exported function and option.
 - [Composition shape](./schema-reference.md) — the underlying data shape:
   scenes, elements, compositing, grading, animation, audio.
