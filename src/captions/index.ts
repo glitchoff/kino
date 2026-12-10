@@ -112,9 +112,13 @@ export interface CaptionOptions {  /**
   x?: number | string;
   /** Size of the caption text. Default 56. */
   fontSize?: number | string;
-  /** Colour of words that are not being spoken. Default `#f8fafc`. */
-  color?: string;
-  /** Gradient fill for resting words (spoken word keeps `highlight`). Frame engine only. */
+  /**
+   * Colour of words that are not being spoken. Default `#f8fafc`. A gradient
+   * object/list — `color: { from, to, direction }` or `color: ["#a","#b"]` —
+   * paints gradient text instead; the spoken word keeps `highlight`.
+   */
+  color?: string | FontGradient;
+  /** Sugar for a gradient `color`. Frame engine only. */
   fontGradient?: FontGradient;
   /** Colour of the word being spoken. Default `#38bdf8`. */
   highlight?: string;
@@ -650,7 +654,7 @@ function resolveCaptions(timings: WordTiming[], options: CaptionOptions): Resolv
     lines: buildCaptionLines(groupWords(timings, groupOptions(options)), options),
     at: options.at ?? 0,
     fontSize: parsePixels(options.fontSize) ?? 56,
-    color: options.color ?? "#f8fafc",
+    color: typeof options.color === "string" ? options.color : "#f8fafc",
     highlight: options.highlight ?? "#38bdf8",
     ...(options.highlightScale !== undefined ? { highlightScale: options.highlightScale } : {}),
     hold: options.hold ?? 0.35,
@@ -674,7 +678,9 @@ export function captionElements(
   const opts = withPreset(options);
   const style = opts.style ?? "karaoke";
   const fontSize = opts.fontSize ?? 56;
-  const color = opts.color ?? "#f8fafc";
+  // `color: {}` / `color: [...]` means gradient text; a string is solid.
+  const color = typeof opts.color === "string" ? opts.color : "#f8fafc";
+  const fontGrad = opts.fontGradient ?? (opts.color !== undefined && typeof opts.color !== "string" ? opts.color : undefined);
   const highlight = opts.highlight ?? "#38bdf8";
   const highlightScale = opts.highlightScale;
   // Fold the sugar fields under `wordAnim` once, so every element carries a
@@ -720,7 +726,7 @@ export function captionElements(
         content: word.word,
         fontSize,
         fontColor: color,
-        ...(opts.fontGradient !== undefined ? { fontGradient: opts.fontGradient } : {}),
+        ...(fontGrad !== undefined ? { fontGradient: fontGrad } : {}),
         animation: { opacity: { from: 0, to: 1, duration: fade, easing: "easeOut" } },
         ...baseOptions(opts, at + word.start, Math.max(0.05, end - word.start)),
       } as TextElement;
@@ -757,7 +763,7 @@ export function captionElements(
         content: line.text,
         fontSize,
         fontColor: color,
-        ...(opts.fontGradient !== undefined ? { fontGradient: opts.fontGradient } : {}),
+        ...(fontGrad !== undefined ? { fontGradient: fontGrad } : {}),
         captionWords,
         highlight,
         ...(wordAnim !== undefined ? { wordAnim } : {}),
@@ -791,7 +797,7 @@ export function captionElements(
       content: line.text,
       fontSize,
       fontColor: color,
-      ...(opts.fontGradient !== undefined ? { fontGradient: opts.fontGradient } : {}),
+      ...(fontGrad !== undefined ? { fontGradient: fontGrad } : {}),
       ...(captionWords.length ? { captionWords, highlight } : {}),
       ...(captionWords.length && wordAnim !== undefined ? { wordAnim } : {}),
       ...(captionWords.length && highlightWords !== undefined ? { highlightWords } : {}),

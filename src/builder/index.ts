@@ -249,8 +249,9 @@ export interface ElementOptions {
 /** Options accepted by `text()` — element options plus text styling. */
 export interface TextOptions extends ElementOptions {
   fontSize?: number | string;
-  color?: string;
-  /** Gradient text fill: stop list, or `{ from, to, direction }`. Frame engine only. */
+  /** Solid colour, or a gradient object/list — `color: { from, to, direction }` / `color: ["#a","#b"]` paints gradient text. */
+  color?: string | FontGradient;
+  /** Sugar for a gradient `color`. Frame engine only. */
   fontGradient?: FontGradient;
   fontFile?: string;
   /** Bundled family by name (`"Bebas Neue"`, `"Poppins"`…). See `listBundledFonts()`. */
@@ -363,12 +364,14 @@ function baseFrom(options: ElementOptions): Record<string, unknown> {
 export function text(content: string, options: TextOptions = {}): TextElement {
   const { fontSize, color, fontGradient, fontFile, fontFamily, box, boxColor, boxPadding, maxWidth, align, lineHeight, stroke, shadow, captionWords, highlight, highlightScale, wordAnim, highlightWords, fontStyle, letterSpacing, uppercase, underline } =
     options;
+  // `color: {}` / `color: [...]` is gradient text; only a string is a solid.
+  const grad = fontGradient ?? (color !== undefined && typeof color !== "string" ? color : undefined);
   return {
     type: "text",
     content,
     ...(fontSize !== undefined ? { fontSize } : {}),
-    ...(color !== undefined ? { fontColor: color } : {}),
-    ...(fontGradient !== undefined ? { fontGradient } : {}),
+    ...(typeof color === "string" ? { fontColor: color } : {}),
+    ...(grad !== undefined ? { fontGradient: grad } : {}),
     ...(fontFile !== undefined ? { fontFile } : {}),
     ...(fontFamily !== undefined ? { fontFamily } : {}),
     ...(box !== undefined ? { box } : {}),
@@ -546,8 +549,10 @@ export function withOptions<E extends ElementInput>(
   // The factories rename some options (`color` becomes `fontColor`), so the
   // same mapping has to happen here for the option to take effect.
   const renamed: Record<string, unknown> = {
-    ...(color !== undefined ? { fontColor: color } : {}),
-    ...(fontGradient !== undefined ? { fontGradient } : {}),
+    ...(typeof color === "string" ? { fontColor: color } : {}),
+    ...((fontGradient ?? (color !== undefined && typeof color !== "string" ? color : undefined)) !== undefined
+      ? { fontGradient: fontGradient ?? color }
+      : {}),
     ...(fontSize !== undefined ? { fontSize } : {}),
     ...(align !== undefined ? { textAlign: align } : {}),
     ...(box !== undefined ? { box } : {}),

@@ -64,7 +64,7 @@ const demo = composition({ width: 720, height: 1280, fps: 30 })
         preset: "plain",
         fontSize: 56,
         y: "55%",
-        fontGradient: ["#f0abfc", "#818cf8"],
+        color: { from: "#f0abfc", to: "#818cf8", direction: "diagonal" },
       })
     );
   })
