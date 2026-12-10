@@ -579,26 +579,24 @@ export class FrameDraw {
     const words = el.captionWords;
     let spaceW = ctx.measureText(" ").width;
     const measureWord = (w: string) => ctx.measureText(w).width;
-    // A highlighted word is drawn larger, so the line has to *reserve* the
-    // larger width for it or it runs into its neighbour. Every word gets a slot
-    // of `measure * highlightScale` and is drawn centred in it, which keeps the
-    // layout constant as the hot word advances (no reflow, no jitter) and gives
-    // each side of the word half the extra width as breathing room.
+    // Only one word is ever the hot one, so the line does not need room for
+    // every word to grow — just a gap wide enough for the *widest* word to
+    // grow into. Reserving the scaled width for every word cost ~14% of the
+    // line and shrank the whole caption for nothing.
     const hotScale = el.highlightScale !== undefined && el.highlightScale > 0 ? el.highlightScale : 1;
-    const slotWord = (w: string) => measureWord(w) * hotScale;
 
-    const wrapWords = (list: string[], avail: number): string[][] => {
+    const wrapWords = (list: string[], avail: number, gap: number): string[][] => {
       const out: string[][] = [];
       let cur: string[] = [];
       let curW = 0;
       for (const w of list) {
         const ww = measureWord(w);
-        if (cur.length && curW + spaceW + ww > avail) {
+        if (cur.length && curW + gap + ww > avail) {
           out.push(cur);
           cur = [w];
           curW = ww;
         } else {
-          curW += (cur.length ? spaceW : 0) + ww;
+          curW += (cur.length ? gap : 0) + ww;
           cur.push(w);
         }
       }
@@ -608,43 +606,34 @@ export class FrameDraw {
 
     let lines: string[][] = el.content.split("\n").map((l) => l.split(/\s+/).filter(Boolean).map(up));
     let lineWidths: number[] = [];
+    let gapW = spaceW;
     if (words) {
+      // The gap between words carries half the hot word's growth on each side:
+      // the scaled word overflows its cell evenly left and right, into space
+      // that is guaranteed to be empty whichever word is hot.
+      const widest = Math.max(...words.map((w) => measureWord(up(w.word))), 0);
+      gapW = spaceW + ((hotScale - 1) * widest) / 2;
+
       // Karaoke captions wrap like the presets do: to 92% of the frame by
       // default, shrinking the font when even one word is too wide. Without
       // this a full sentence at subtitle size runs off both edges.
       const avail = el.maxWidth ?? Math.floor(this.norm.width * 0.92);
-      const maxWordW = Math.max(...words.map((w) => slotWord(up(w.word))), 0);
-      if (maxWordW > avail) {
-        fontSize = Math.max(8, Math.floor((fontSize * avail) / maxWordW));
+      const widestCell = widest + (hotScale - 1) * widest;
+      if (widestCell > avail) {
+        fontSize = Math.max(8, Math.floor((fontSize * avail) / widestCell));
         setFont(fontSize);
         spaceW = ctx.measureText(" ").width;
+        const widestAfter = Math.max(...words.map((w) => measureWord(up(w.word))), 0);
+        gapW = spaceW + ((hotScale - 1) * widestAfter) / 2;
       }
-      // Wrap at the *natural* widths, so the line breaks are the ones the
-      // writing implies. Laying out at the scaled widths instead would wrap a
-      // phrase that fits on one line into three cramped ones — the reservation
-      // is only needed once the breaks are known.
-      lines = wrapWords(words.map((w) => up(w.word)), avail);
-      const naturalW = Math.max(
-        ...lines.map((l) => l.reduce((a, w, i) => a + measureWord(w) + (i ? spaceW : 0), 0)),
-        0
-      );
-      // Growing every hot word needs `hotScale` times the natural width. If the
-      // line would then cross the margin, take the size down just enough to
-      // keep the natural break — a hair smaller beats a third line that was
-      // never in the sentence.
-      if (naturalW * hotScale > avail) {
-        fontSize = Math.max(8, Math.floor((fontSize * avail) / (naturalW * hotScale)));
-        setFont(fontSize);
-        spaceW = ctx.measureText(" ").width;
-        lines = wrapWords(words.map((w) => up(w.word)), avail);
-      }
+      lines = wrapWords(words.map((w) => up(w.word)), avail, gapW);
     } else if (el.maxWidth) {
       const wrapped: string[][] = [];
-      for (const srcLine of lines) wrapped.push(...wrapWords(srcLine, el.maxWidth));
+      for (const srcLine of lines) wrapped.push(...wrapWords(srcLine, el.maxWidth, gapW));
       lines = wrapped;
     }
     lineWidths = lines.map(
-      (l) => l.reduce((a, w, i) => a + slotWord(w) + (i ? spaceW : 0), 0)
+      (l) => l.reduce((a, w, i) => a + measureWord(w) + (i ? gapW : 0), 0)
     );
     const boxW = Math.max(...lineWidths, 0);
     const advance = fontSize * (el.lineHeight ?? 1.2);
@@ -752,9 +741,8 @@ export class FrameDraw {
         (align === "center" ? (boxW - lw) / 2 : align === "right" ? boxW - lw : 0);
       const y = boxY + li * advance;
       for (const word of line) {
-        const slot = slotWord(word);
-        drawWord(word, x + (slot - measureWord(word)) / 2, y, words ? wordIndex === currentWord : false);
-        x += slot + spaceW;
+        drawWord(word, x, y, words ? wordIndex === currentWord : false);
+        x += measureWord(word) + gapW;
         wordIndex++;
       }
     });
