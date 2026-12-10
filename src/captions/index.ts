@@ -40,7 +40,7 @@ import { getFFmpegBinaryPath } from "../encoder/probe.js";
 import { parsePixels } from "../normalize/unit-parser.js";
 import { escapeFFmpegStr } from "../pipeline/position.js";
 import { defaultFontPath } from "../pipeline/compile.js";
-import type { ImageElement, TextElement, CaptionWord, WordAnimInput } from "../types/elements.js";
+import type { ImageElement, TextElement, CaptionWord, FontGradient, WordAnimInput } from "../types/elements.js";
 import { CAPTION_PRESETS, isCaptionPresetName, resolveCaptionPreset } from "./presets.js";
 
 // ---------------------------------------------------------------------------
@@ -114,6 +114,8 @@ export interface CaptionOptions {  /**
   fontSize?: number | string;
   /** Colour of words that are not being spoken. Default `#f8fafc`. */
   color?: string;
+  /** Gradient fill for resting words (spoken word keeps `highlight`). Frame engine only. */
+  fontGradient?: FontGradient;
   /** Colour of the word being spoken. Default `#38bdf8`. */
   highlight?: string;
   /**
@@ -718,6 +720,7 @@ export function captionElements(
         content: word.word,
         fontSize,
         fontColor: color,
+        ...(opts.fontGradient !== undefined ? { fontGradient: opts.fontGradient } : {}),
         animation: { opacity: { from: 0, to: 1, duration: fade, easing: "easeOut" } },
         ...baseOptions(opts, at + word.start, Math.max(0.05, end - word.start)),
       } as TextElement;
@@ -754,6 +757,7 @@ export function captionElements(
         content: line.text,
         fontSize,
         fontColor: color,
+        ...(opts.fontGradient !== undefined ? { fontGradient: opts.fontGradient } : {}),
         captionWords,
         highlight,
         ...(wordAnim !== undefined ? { wordAnim } : {}),
@@ -787,6 +791,7 @@ export function captionElements(
       content: line.text,
       fontSize,
       fontColor: color,
+      ...(opts.fontGradient !== undefined ? { fontGradient: opts.fontGradient } : {}),
       ...(captionWords.length ? { captionWords, highlight } : {}),
       ...(captionWords.length && wordAnim !== undefined ? { wordAnim } : {}),
       ...(captionWords.length && highlightWords !== undefined ? { highlightWords } : {}),

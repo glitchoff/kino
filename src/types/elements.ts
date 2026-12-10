@@ -334,6 +334,11 @@ export type WordAnimInput =
   | WordAnimSpec
   | ((word: string, index: number) => WordAnimSpec | undefined);
 
+/** Gradient text fill: stop list, or `{from,to,direction}` like gradient backgrounds. */
+export type FontGradient =
+  | string[]
+  | { from: string; to: string; direction?: "horizontal" | "vertical" | "diagonal" };
+
 export interface TextElement extends BaseElement {
   type?: "text";
   content: string;
@@ -377,6 +382,14 @@ export interface TextElement extends BaseElement {
   highlightWords?: string[];
   fontSize?: number | string;
   fontColor?: string;
+  /**
+   * Gradient fill for the text, across the whole text box: a stop list
+   * (`["#f0abfc", "#a5b4fc"]`, evenly spaced) or a `{ from, to, direction }`
+   * pair like gradient backgrounds. `direction` defaults to `"horizontal"`.
+   * The karaoke `highlight` colour still wins on the spoken word.
+   * **Frame engine only.**
+   */
+  fontGradient?: FontGradient;
   fontFile?: string;
   /**
    * Bundled family by name (`"Bebas Neue"`, `"Poppins"`, … — see

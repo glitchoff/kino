@@ -1,4 +1,8 @@
 import type { ColorAdjust, MediaFit, WordAnimSpec } from "./elements.js";
+export interface NormalizedFontGradient {
+  stops: string[];
+  direction: "horizontal" | "vertical" | "diagonal";
+}
 import type { ChromaKey } from "../pipeline/elements/media.js";
 import type { BackgroundConfig } from "./background.js";
 import type { SceneAlignment } from "./composition.js";
@@ -106,6 +110,8 @@ export interface NormalizedTextElement extends NormalizedBaseElement {
   wordAnims?: WordAnimSpec[];
   fontSize?: number;
   fontColor?: string;
+  /** Gradient fill across the text box. Frame engine only. */
+  fontGradient?: NormalizedFontGradient;
   fontFile?: string;
   box?: boolean;
   boxColor?: string;

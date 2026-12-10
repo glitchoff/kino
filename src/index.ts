@@ -203,6 +203,7 @@ export type {
   CompileResult,
   TextElement,
   WordAnimSpec,
+  FontGradient,
   WordAnimInput,
   ImageElement,
   HtmlElement,

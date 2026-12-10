@@ -152,7 +152,7 @@ edges: `"0%"` top/left, `"50%"` centre, `"100%"` bottom/right.
 {
   type: "text",
   content: string,
-  fontSize?, fontColor?, fontFile?, fontFamily?,
+  fontSize?, fontColor?, fontGradient?: FontGradient, fontFile?, fontFamily?,
   box?, boxColor?, boxPadding?,
   maxWidth?, widthRatio?, textAlign?, lineHeight?,
   stroke?: { color, width },

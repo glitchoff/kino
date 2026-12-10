@@ -24,6 +24,7 @@ export type {
   BaseElement,
   TextElement,
   WordAnimSpec,
+  FontGradient,
   WordAnimInput,
   MediaFit,
   ObjectFit,

@@ -47,7 +47,7 @@ import type {
   WordAnimInput,
 } from "../types/elements.js";
 import type { AnimationValue, Easing, ElementAnimation, AnimatableValue } from "../types/animation.js";
-import type { ColorAdjust, BlendMode, ElementMask, ElementTransitionInput, LayerHandover } from "../types/elements.js";
+import type { ColorAdjust, BlendMode, ElementMask, ElementTransitionInput, FontGradient, LayerHandover } from "../types/elements.js";
 import type { KinoTemplate } from "../types/template.js";
 import { isVoice, tts, type TtsOptions, type TtsSpec, type Voice } from "../tts/piper.js";
 import { parseDuration } from "../normalize/unit-parser.js";
@@ -250,6 +250,8 @@ export interface ElementOptions {
 export interface TextOptions extends ElementOptions {
   fontSize?: number | string;
   color?: string;
+  /** Gradient text fill: stop list, or `{ from, to, direction }`. Frame engine only. */
+  fontGradient?: FontGradient;
   fontFile?: string;
   /** Bundled family by name (`"Bebas Neue"`, `"Poppins"`…). See `listBundledFonts()`. */
   fontFamily?: string;
@@ -359,13 +361,14 @@ function baseFrom(options: ElementOptions): Record<string, unknown> {
 // ---------------------------------------------------------------------------
 
 export function text(content: string, options: TextOptions = {}): TextElement {
-  const { fontSize, color, fontFile, fontFamily, box, boxColor, boxPadding, maxWidth, align, lineHeight, stroke, shadow, captionWords, highlight, highlightScale, wordAnim, highlightWords, fontStyle, letterSpacing, uppercase, underline } =
+  const { fontSize, color, fontGradient, fontFile, fontFamily, box, boxColor, boxPadding, maxWidth, align, lineHeight, stroke, shadow, captionWords, highlight, highlightScale, wordAnim, highlightWords, fontStyle, letterSpacing, uppercase, underline } =
     options;
   return {
     type: "text",
     content,
     ...(fontSize !== undefined ? { fontSize } : {}),
     ...(color !== undefined ? { fontColor: color } : {}),
+    ...(fontGradient !== undefined ? { fontGradient } : {}),
     ...(fontFile !== undefined ? { fontFile } : {}),
     ...(fontFamily !== undefined ? { fontFamily } : {}),
     ...(box !== undefined ? { box } : {}),
@@ -538,12 +541,13 @@ export function withOptions<E extends ElementInput>(
   options: ElementOptions & Partial<Omit<TextOptions, keyof ElementOptions>>,
 ): E {
   const base = baseFrom(options);
-  const { color, fontSize, align, box, boxColor, boxPadding, maxWidth, lineHeight, stroke, shadow, fontFile } =
+  const { color, fontGradient, fontSize, align, box, boxColor, boxPadding, maxWidth, lineHeight, stroke, shadow, fontFile } =
     options as TextOptions;
   // The factories rename some options (`color` becomes `fontColor`), so the
   // same mapping has to happen here for the option to take effect.
   const renamed: Record<string, unknown> = {
     ...(color !== undefined ? { fontColor: color } : {}),
+    ...(fontGradient !== undefined ? { fontGradient } : {}),
     ...(fontSize !== undefined ? { fontSize } : {}),
     ...(align !== undefined ? { textAlign: align } : {}),
     ...(box !== undefined ? { box } : {}),

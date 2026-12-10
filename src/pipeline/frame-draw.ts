@@ -784,7 +784,18 @@ export class FrameDraw {
         ctx.lineJoin = "round";
         ctx.strokeText(text, x, y);
       }
-      ctx.fillStyle = isCurrent && el.highlight ? el.highlight : el.fontColor ?? "#ffffff";
+      if (isCurrent && el.highlight) ctx.fillStyle = el.highlight;
+      else if (el.fontGradient?.stops?.length) {
+        const g = el.fontGradient;
+        const [x0, y0, x1, y1] =
+          g.direction === "vertical" ? [boxX, boxY, boxX, boxY + boxH]
+          : g.direction === "diagonal" ? [boxX, boxY, boxX + boxW, boxY + boxH]
+          : [boxX, boxY, boxX + boxW, boxY];
+        const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+        g.stops.forEach((c: string, i: number) =>
+          grad.addColorStop(g.stops.length < 2 ? 0 : i / (g.stops.length - 1), c));
+        ctx.fillStyle = grad;
+      } else ctx.fillStyle = el.fontColor ?? "#ffffff";
       if (el.shadow && blur > 0) {
         ctx.shadowColor = el.shadow.color;
         ctx.shadowBlur = blur;

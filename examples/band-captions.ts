@@ -5,7 +5,7 @@
  * with the spoken word green and 14% larger. Scene 3–4: `band-white`, the same
  * band with the sweep removed — every word white and the same size. Scene 5:
  * rotating text — "coding" cycles phrases inside a purple pill while the
- * rest of the line shifts to fit (React Bits-style).
+ * rest of the line shifts to fit (React Bits-style). Scene 6: gradient text.
  *
  * The band sits at `60%` of the frame, which is the preset's own default —
  * just below the middle on a 9:16 frame. `y` is passed on scenes 2 and 4 only
@@ -55,6 +55,16 @@ const demo = composition({ width: 720, height: 1280, fps: 30 })
           duration: 0.35,
           pill: "#a855f7",
         },
+      })
+    );
+  })
+  .scene({ duration: HOLD, background: BG }, (s) => {
+    s.addAll(
+      captions({ text: "gradient text looks good", seconds: HOLD }, {
+        preset: "plain",
+        fontSize: 56,
+        y: "55%",
+        fontGradient: ["#f0abfc", "#818cf8"],
       })
     );
   })

@@ -349,6 +349,20 @@ Sugar fields remain: `highlightScale` = `activeScale`, `highlightScramble` =
 `scramble`. A preset can pin `wordAnim`; a call-site value replaces it.
 Frame engine only — the ffmpeg/gpu caption paths ignore it.
 
+#### Gradient text (`fontGradient`)
+
+Same option name everywhere — `s.text()`, `captions()`, presets, templates.
+A stop list (evenly spaced) or `{ from, to, direction }` like gradient
+backgrounds. The gradient spans the whole text box; the spoken word keeps
+its `highlight` colour.
+
+```typescript
+s.addAll(captions(line, { preset: "plain", fontGradient: ["#f0abfc", "#818cf8"] }));
+s.text("Big title", { fontGradient: { from: "#f0abfc", to: "#818cf8", direction: "diagonal" } });
+```
+
+Directions: `"horizontal"` (default), `"vertical"`, `"diagonal"`. Frame engine only.
+
 ### Text templates
 
 For words you place yourself — hooks, titles, one-off shouts — built-in

@@ -18,6 +18,22 @@ import {
   parseVolume,
 } from "./unit-parser.js";
 
+/** Resolve author `fontGradient` (stop list or `{from,to}`) to normalized stops+direction. */
+export function normalizeFontGradient(g: unknown) {
+  if (Array.isArray(g) && g.length >= 2 && g.every((s) => typeof s === "string" && s))
+    return { stops: [...g], direction: "horizontal" as const };
+  if (g && typeof g === "object") {
+    const o = g as { from?: unknown; to?: unknown; direction?: unknown };
+    if (typeof o.from === "string" && o.from && typeof o.to === "string" && o.to)
+      return {
+        stops: [o.from, o.to],
+        direction: (o.direction === "vertical" || o.direction === "diagonal" ? o.direction : "horizontal") as
+          | "horizontal" | "vertical" | "diagonal",
+      };
+  }
+  return undefined;
+}
+
 function getCharWidth(char: string, fontSize: number): number {
   if ("WwM@#%&".includes(char)) return fontSize * 0.8;
   if ("ilmI'|!.,:;()[]{}t-`".includes(char)) return fontSize * 0.28;
@@ -412,6 +428,7 @@ export function normalizeElement(elem: any, options: NormalizeElementOptions = {
     // wrap had already used the smaller size.
     fontSize: effectiveFontSize,
     fontColor: elem.fontColor,
+    fontGradient: normalizeFontGradient(elem.fontGradient),
     fontFile,
     box: elem.box,
     boxColor: elem.boxColor,
