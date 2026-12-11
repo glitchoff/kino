@@ -19,8 +19,8 @@ is a pure function of time, so a frame is exact and seekable rather than
 whatever a filtergraph produced, and it is fast (no filtergraph graph build or
 per-element resampling per frame). ffmpeg then only decodes, encodes and muxes;
 the audio still mixes through the existing graph to one WAV. When a composition
-uses features the frame engine cannot draw yet (video backgrounds,
-scene transitions, `yt:` sources, browser HTML), auto fails with an error naming
+uses features the frame engine cannot draw yet (scene transitions,
+browser HTML), auto fails with an error naming
 the blocker. There is no silent fallback. Pass `engine: "ffmpeg"` explicitly
 for those compositions. An explicit `cache: true` also selects the ffmpeg
 segmented path (see below), unless `engine: "frames"` is set too. Everything
@@ -37,12 +37,12 @@ timestamp. The CLI takes `--engine <frames|ffmpeg|auto>`.
 | Feature | Behaviour |
 | --- | --- |
 | Video elements | drawn from ffmpeg-decoded stills (the `/live` browser draws a seeked `HTMLVideoElement`); `trimStart`/`speed` honoured, `cuts`/`keep` remapping and `loop` warn and are skipped. `yt:` video throws |
-| Video backgrounds | throws — use the ffmpeg engine |
+| Video backgrounds | drawn from ffmpeg-decoded stills at scene-local time (cover fit); `loop` warns and is skipped |
 | Scene transitions | throws — use hard cuts or the ffmpeg engine |
 | Layer transitions, blends, masks, grades, chroma key, `blur`, `motionBlur` | warns once and skips the effect |
 | `transitionTo` paired handovers (slides) | supported: resolved per scene in the frame draw, same shared clock/easing as the ffmpeg path |
 | Remote `http(s)://` and `data:` sources — images, backgrounds, audio, fonts | supported: prestaged to disk through the shared downloader/cache before drawing/mixing (the browser preview loads URLs directly) |
-| `yt:` sources | throws — use an `http(s)` URL or the ffmpeg engine |
+| `yt:` sources | prestaged through yt-dlp when `ytdlp: true` (images, video, backgrounds, audio); without it, throws the same enable-`--ytdlp` error as compile |
 | Browser `html` elements (non-`tak:`) | throws — use `tak:` markup or the ffmpeg engine |
 | Expression-string positions, e.g. `"(h-text_h)/2+320"` | not evaluated — use numbers, percentages, or named positions such as `"center"` and `"bottom-140"` |
 

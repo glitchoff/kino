@@ -10,7 +10,8 @@ import { buildEncoderFlags, resolveEncoderSync } from "./encoder-flags.js";
 import { scratchDir } from "./scratch.js";
 import { FrameDraw, isRemote } from "./frame-draw.js";
 import { makeVideoFrameLoader } from "./video-frame.js";
-import { prestageRemoteAssets } from "../remote/downloader.js";
+import { defaultAssetCacheDir, prestageRemoteAssets } from "../remote/downloader.js";
+import { fetchWithYtdlp, isYtdlpSource, ytdlpUrl } from "../remote/ytdlp.js";
 import type {
   KinoComposition,
   NormalizedComposition,
@@ -31,16 +32,17 @@ import type {
  * v1 scope: colour/gradient/image backgrounds, image, shape and text
  * elements (including karaoke caption words), `tak:` HTML via its
  * pre-rendered PNGs, and the full audio mix through the existing
- * `buildAudioMix` graph rendered to one WAV. Video elements are drawn from
- * ffmpeg-decoded stills at each timestamp (trimStart/speed honoured;
- * cuts/keep remapping and loop warn and are skipped). Scene
- * transitions and browser HTML throw; layer transitions, blends, masks,
- * grades, chroma key, blur and motion blur warn once and are skipped;
- * `transitionTo` paired handovers (slides and page flips) are supported; http(s)/data:
- * remote sources are prestaged to disk (images, backgrounds, audio,
- * fonts) through the same downloader/cache as the ffmpeg path, while
- * `yt:` sources remain ffmpeg-only; expression-string positions are not
- * evaluated (the element is centred, with one warning).
+ * `buildAudioMix` graph rendered to one WAV. Video elements and video
+ * backgrounds are drawn from ffmpeg-decoded stills at each timestamp
+ * (trimStart/speed honoured; cuts/keep remapping and loop warn and are
+ * skipped). Scene transitions and browser HTML throw; layer transitions,
+ * blends, masks, grades, chroma key, blur and motion blur warn once and
+ * are skipped; `transitionTo` paired handovers (slides and page flips)
+ * are supported; http(s)/data: remote sources are prestaged to disk
+ * (images, backgrounds, audio, fonts) through the same downloader/cache
+ * as the ffmpeg path, and `yt:` sources are prestaged through yt-dlp
+ * when `ytdlp: true` is set (same gate as compile); expression-string
+ * positions are not evaluated (the element is centred, with one warning).
  */
 
 type Ctx = any;
@@ -105,8 +107,10 @@ export async function renderAudioWav(
     const pieces = track.segments && track.segments.length > 1 ? track.segments : [{ src: track.src }];
     for (const piece of pieces) {
       const stagedName = staged?.map.get(piece.src);
-      if (piece.src.startsWith("yt:")) {
-        throw new Error(`[kino:frames] yt: audio sources are not supported by the frame engine: ${piece.src}`);
+      if (!stagedName && piece.src.startsWith("yt:")) {
+        throw new Error(
+          `'${piece.src}' uses the yt: prefix, but yt-dlp support is off. Enable it with --ytdlp (yt-dlp must be installed).`
+        );
       }
       let file = stagedName ? join(staged!.dir, stagedName) : resolve(piece.src);
       if (!stagedName && piece.src.startsWith("data:")) {
@@ -140,30 +144,72 @@ export async function renderAudioWav(
 
 /**
  * Why a composition cannot use the frame engine, or `undefined` when it can.
- * Mirrors the throws in frame-draw.ts (video backgrounds, scene
- * transitions, `yt:` sources, browser HTML). Video *elements* are drawn from
- * ffmpeg-decoded stills (see video-frame.ts), so they are not blockers
- * (except `yt:` sources); cuts/keep remapping and looping on them warn and
- * are skipped. http(s)/data: remote sources
+ * Mirrors the throws in frame-draw.ts (scene transitions, browser HTML).
+ * Video elements and backgrounds are drawn from ffmpeg-decoded stills
+ * (see video-frame.ts), and `yt:` sources are prestaged through yt-dlp
+ * when `ytdlp: true`, so neither is a blocker here; cuts/keep remapping
+ * and looping on them warn and are skipped. http(s)/data: remote sources
  * are prestaged by the renderer, so they are not blockers. Warn-only features (layer
  * transitions, blends, masks, grades, chroma key, blur, motion blur) are
  * deliberately not blockers: the draw core warns once and skips them.
  */
 export function frameEngineBlocker(norm: NormalizedComposition): string | undefined {
-  const backgrounds = [norm.background, ...norm.scenes.map((s) => s.background)];
-  for (const bg of backgrounds) {
-    if ((bg as { type: string })?.type === "video") return "video backgrounds";
-    if (bg?.type === "image" && bg.src.startsWith("yt:")) return "yt: background images";
-  }
   for (const scene of norm.scenes) {
     if (scene.transition) return `scene transition in scene "${scene.id}"`;
     for (const el of scene.elements) {
-      if (el.type === "video" && el.src.startsWith("yt:")) return `yt: video "${el.src}"`;
       if (el.type === "html") return "browser HTML elements";
-      if (el.type === "image" && el.src.startsWith("yt:")) return `yt: image "${el.src}"`;
     }
   }
   return undefined;
+}
+
+/**
+ * Download every `yt:` source in the composition (elements, backgrounds,
+ * audio) through yt-dlp into the scratch dir and register `src -> file` in
+ * the prestage map, so the shared loaders resolve them exactly like local
+ * files. Gated the same way compile() gates `yt:`: without `ytdlp: true`
+ * this throws the same actionable error instead of silently fetching.
+ */
+function prestageYtSources(
+  norm: NormalizedComposition,
+  scratch: string,
+  map: Map<string, string>,
+  options: RenderOptions
+): void {
+  const sources = new Set<string>();
+  const add = (src: unknown) => {
+    if (typeof src === "string" && isYtdlpSource(src)) sources.add(src);
+  };
+  for (const bg of [norm.background, ...norm.scenes.map((s) => s.background)]) {
+    if (bg?.type === "image" || bg?.type === "video") add(bg.src);
+  }
+  for (const scene of norm.scenes) {
+    for (const el of scene.elements) {
+      if (el.type === "image" || el.type === "video") add(el.src);
+    }
+  }
+  for (const track of norm.audio) {
+    add(track.src);
+    for (const seg of (track as any).segments ?? []) add(seg?.src);
+  }
+  if (sources.size === 0) return;
+  const cacheDir =
+    options.assetCache === false ? undefined : (options.assetCacheDir ?? defaultAssetCacheDir());
+  for (const src of sources) {
+    if (!options.ytdlp) {
+      throw new Error(
+        `'${src}' uses the yt: prefix, but yt-dlp support is off. Enable it with --ytdlp (yt-dlp must be installed).`
+      );
+    }
+    map.set(
+      src,
+      fetchWithYtdlp(ytdlpUrl(src), {
+        stagingDir: scratch,
+        cacheDir,
+        cookies: options.ytdlpCookies,
+      })
+    );
+  }
 }
 
 export async function renderFrames(
@@ -183,6 +229,7 @@ export async function renderFrames(
       cache: options.assetCache !== false,
       cacheDir: options.assetCacheDir,
     });
+    prestageYtSources(norm, scratch, staged.map, options);
     const stagedRef = { dir: scratch, map: staged.map };
     const stagedFile = (src: string): string | undefined => {
       const name = staged.map.get(src);

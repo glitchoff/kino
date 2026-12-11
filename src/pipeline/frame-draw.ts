@@ -23,9 +23,10 @@ export interface FrameDrawDeps {
   /**
    * Load the video frame at `timeSec` (source-clock seconds) as a drawable
    * (skia Image in Node, seeked HTMLVideoElement in the browser). Optional:
-   * platforms without a loader keep the old loud error. Node implementations
-   * decode the still with ffmpeg (see pipeline/video-frame.ts) — skia itself
-   * has no video decoder; the browser draws HTMLVideoElement directly.
+   * when omitted, a browser platform falls back to seeking an
+   * HTMLVideoElement built in; Node platform code must inject the
+   * ffmpeg-still loader (see pipeline/video-frame.ts) — skia itself has no
+   * video decoder. `render()`/`serve()` always inject one.
    */
   loadVideoFrame?(src: string, timeSec: number): Promise<any>;
   /** Canvas font-family alias for a font file (registered by the platform). */
@@ -37,6 +38,44 @@ export interface FrameDrawDeps {
 type Ctx = any;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
+/** One HTMLVideoElement per src, kept between seeks (browser fallback). */
+const browserVideos = new Map<string, any>();
+
+/**
+ * Seek an HTMLVideoElement to `timeSec` and return it as a drawable.
+ * Canvas2D draws video elements directly; cross-origin video without CORS
+ * taints the canvas (display-only preview is fine). A slow seek times out
+ * after 800 ms rather than hanging the draw.
+ */
+async function browserVideoFrame(doc: any, src: string, timeSec: number): Promise<any> {
+  let v = browserVideos.get(src);
+  if (!v) {
+    v = doc.createElement("video");
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = "auto";
+    v.src = src;
+    await new Promise<void>((res, rej) => {
+      v.onloadeddata = res;
+      v.onerror = () => rej(new Error(`[kino:frames] failed to load video ${src}`));
+    });
+    browserVideos.set(src, v);
+  }
+  const t = Math.max(0, timeSec || 0);
+  if (Math.abs((v.currentTime || 0) - t) > 0.001) {
+    await new Promise<void>((res) => {
+      const done = () => {
+        v.removeEventListener?.("seeked", done);
+        res();
+      };
+      v.addEventListener?.("seeked", done);
+      v.currentTime = t;
+      setTimeout(done, 800);
+    });
+  }
+  return v;
+}
 
 /** Numeric twin of `easingExpression` in `src/animation/expressions.ts`. */
 function ease(easing: Easing | undefined, p: number): number {
@@ -369,7 +408,7 @@ export class FrameDraw {
       );
     }
     const localT = t - scene.startTime;
-    await this.drawBackground(ctx, scene, W, H);
+    await this.drawBackground(ctx, scene, W, H, localT);
 
     const ordered = scene.elements
       .map((el, i) => ({ el, i }))
@@ -411,7 +450,7 @@ export class FrameDraw {
     }
   }
 
-  private async drawBackground(ctx: Ctx, scene: NormalizedScene, W: number, H: number) {
+  private async drawBackground(ctx: Ctx, scene: NormalizedScene, W: number, H: number, localT = 0) {
     const bg = scene.background ?? this.norm.background;
     if (!bg || bg.type === "color") {
       ctx.fillStyle = bg?.type === "color" ? bg.value : "#000000";
@@ -430,12 +469,17 @@ export class FrameDraw {
       return;
     }
     if (bg.type === "image") {
-      if (bg.src.startsWith("yt:")) throw new Error("[kino:frames] yt: background sources are not supported by the frame engine (use an http(s) URL or the ffmpeg engine).");
       const img = await this.image(bg.src);
       this.drawFitted(ctx, img, 0, 0, W, H, "cover");
       return;
     }
-    throw new Error("[kino:frames] video backgrounds are not supported yet.");
+    if (bg.type === "video") {
+      if (bg.loop) this.warnOnce("loop on video backgrounds (source is not looped)");
+      const frame = await this.videoFrame(bg.src, Math.max(0, localT));
+      this.drawFitted(ctx, frame, 0, 0, W, H, "cover");
+      return;
+    }
+    throw new Error(`[kino:frames] unknown background type "${(bg as { type: string }).type}".`);
   }
 
   private drawFitted(ctx: Ctx, img: any, x: number, y: number, w: number, h: number, fit: string) {
@@ -506,10 +550,7 @@ export class FrameDraw {
     elemIdx: number,
     hOff?: { dx: number; dy: number; sx?: number; sy?: number; hingeX?: "left" | "right"; hingeY?: "top" | "bottom" }
   ) {
-    if (el.src.startsWith("yt:")) {
-      throw new Error(`[kino:frames] yt: image sources are not supported by the frame engine: ${el.src}`);
-    }
-    // http(s)/data: sources reach the platform loader as-is: the Node
+    // http(s)/data:/yt: sources reach the platform loader as-is: the Node
     // exporter prestages them to disk (see render-frames), the browser
     // preview loads the URL directly.
     const img = await this.image(el.src);
@@ -528,6 +569,21 @@ export class FrameDraw {
     this.drawFitted(ctx, img, box.x, box.y, box.w, box.h, el.fit ?? "fill");
   }
 
+  /**
+   * The frame at `src`/`timeSec` through the injected loader, or — in a
+   * browser with no loader injected — a seeked HTMLVideoElement built here.
+   * Node has no decoder without the injected ffmpeg-still loader, so there
+   * the missing dep stays a loud error.
+   */
+  private async videoFrame(src: string, timeSec: number): Promise<any> {
+    if (this.deps.loadVideoFrame) return this.deps.loadVideoFrame(src, timeSec);
+    const doc = (globalThis as any).document;
+    if (doc?.createElement) return browserVideoFrame(doc, src, timeSec);
+    throw new Error(
+      "[kino:frames] this platform has no video frame loader (loadVideoFrame dep). Use the ffmpeg engine, or run through serve/render-frames which decode video stills with ffmpeg."
+    );
+  }
+
   private async drawVideoElement(
     ctx: Ctx,
     el: Extract<NormalizedElement, { type: "video" }>,
@@ -536,14 +592,6 @@ export class FrameDraw {
     elemIdx: number,
     hOff?: { dx: number; dy: number; sx?: number; sy?: number; hingeX?: "left" | "right"; hingeY?: "top" | "bottom" }
   ) {
-    if (el.src.startsWith("yt:")) {
-      throw new Error(`[kino:frames] yt: video sources are not supported by the frame engine: ${el.src}`);
-    }
-    if (!this.deps.loadVideoFrame) {
-      throw new Error(
-        "[kino:frames] this platform has no video frame loader (loadVideoFrame dep). Use the ffmpeg engine, or run through serve/render-frames which decode video stills with ffmpeg."
-      );
-    }
     if (el.cuts?.length || el.keep?.length) {
       this.warnOnce("cuts/keep remapping on video elements (trimStart/speed only)");
     }
@@ -551,7 +599,7 @@ export class FrameDraw {
     // Source clock: element-local time retimed by speed, offset by trimStart.
     const local = Math.max(0, localT - el.startAt);
     const srcT = Math.max(0, (el.trimStart ?? 0) + local * (el.speed ?? 1));
-    const frame = await this.deps.loadVideoFrame(el.src, srcT);
+    const frame = await this.videoFrame(el.src, srcT);
     const fw = frame.videoWidth || frame.width || 0;
     const fh = frame.videoHeight || frame.height || 0;
     const natural = { w: fw || el.width || 0, h: fh || el.height || 0 };

@@ -15,6 +15,8 @@ function mockCtx() {
     restore() {},
     drawImage(...a: unknown[]) { (calls as any).drawImage.push(a); },
     fillRect() {},
+    rect() {},
+    clip() {},
     beginPath() {},
     ellipse(...a: number[]) { calls.ellipse.push(a); },
     stroke() {},
@@ -197,7 +199,8 @@ describe("frame engine animation sampling", () => {
     await expect(draw.draw(ctx, 0)).rejects.toThrow(/no video frame loader/);
   });
 
-  test("yt: video element throws in the frame engine", async () => {
+  test("yt: video element reaches the platform loader as-is (Node prestages it)", async () => {
+    const seen: string[] = [];
     const comp = composition({ width: 160, height: 90, fps: 30 })
       .scene({ duration: 1, background: "#000000" }, (s) => {
         s.video("yt:https://example.com/watch?v=x", { x: 0, y: 0, width: 160, height: 90 });
@@ -205,10 +208,82 @@ describe("frame engine animation sampling", () => {
       .build();
     const draw = new FrameDraw(normalizeComposition(comp), {
       loadImage: async () => ({}),
-      loadVideoFrame: async () => ({}),
+      loadVideoFrame: async (src: string) => {
+        seen.push(src);
+        return { width: 160, height: 90, videoWidth: 160, videoHeight: 90 };
+      },
       fontAliasFor: () => "test",
     });
     const { ctx } = mockCtx();
-    await expect(draw.draw(ctx, 0)).rejects.toThrow(/yt: video sources are not supported/);
+    await draw.draw(ctx, 0);
+    expect(seen).toEqual(["yt:https://example.com/watch?v=x"]);
+  });
+
+  test("video background draws the still at scene-local time", async () => {
+    const seen: [string, number][] = [];
+    const comp = composition({ width: 160, height: 90, fps: 30 })
+      .scene({ duration: 4, background: { type: "video", src: "bg.mp4" } }, (s) => {
+        s.text("hi", { x: 0, y: 0 });
+      })
+      .build();
+    const draw = new FrameDraw(normalizeComposition(comp), {
+      loadImage: async () => ({}),
+      loadVideoFrame: async (src: string, t: number) => {
+        seen.push([src, t]);
+        return { width: 160, height: 90, videoWidth: 160, videoHeight: 90 };
+      },
+      fontAliasFor: () => "test",
+    });
+    const { ctx, calls } = mockCtx();
+    await draw.draw(ctx, 1.5);
+    expect(seen).toEqual([["bg.mp4", 1.5]]);
+    expect(calls.drawImage.length).toBeGreaterThanOrEqual(1);
+  });
+
+  test("browser fallback: no loader injected, a document builds the seeked-video loader", async () => {
+    const listeners: Record<string, Array<() => void>> = {};
+    const fakeVideo: any = {
+      muted: false, playsInline: false, preload: "", src: "",
+      currentTime: 0, videoWidth: 160, videoHeight: 90, width: 160, height: 90,
+      onloadeddata: null, onerror: null,
+      addEventListener(type: string, fn: () => void) { (listeners[type] ??= []).push(fn); },
+      removeEventListener(type: string, fn: () => void) {
+        listeners[type] = (listeners[type] ?? []).filter((f) => f !== fn);
+      },
+    };
+    Object.defineProperty(fakeVideo, "src", {
+      get() { return this._src; },
+      set(v: string) {
+        this._src = v;
+        queueMicrotask(() => this.onloadeddata?.());
+      },
+    });
+    Object.defineProperty(fakeVideo, "currentTime", {
+      get() { return this._t ?? 0; },
+      set(v: number) {
+        this._t = v;
+        queueMicrotask(() => [...(listeners["seeked"] ?? [])].forEach((f) => f()));
+      },
+    });
+    const fakeDoc = { createElement: () => fakeVideo };
+    (globalThis as any).document = fakeDoc;
+    try {
+      const comp = composition({ width: 160, height: 90, fps: 30 })
+        .scene({ duration: 2, background: "#000000" }, (s) => {
+          s.video("clip.mp4", { x: 0, y: 0, width: 160, height: 90 });
+        })
+        .build();
+      const draw = new FrameDraw(normalizeComposition(comp), {
+        loadImage: async () => ({}),
+        fontAliasFor: () => "test",
+      });
+      const { ctx, calls } = mockCtx();
+      await draw.draw(ctx, 0.5);
+      expect(fakeVideo._src).toBe("clip.mp4");
+      expect(fakeVideo._t).toBeCloseTo(0.5);
+      expect(calls.drawImage.length).toBe(1);
+    } finally {
+      delete (globalThis as any).document;
+    }
   });
 });

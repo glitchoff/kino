@@ -58,13 +58,22 @@ describe("frameEngineBlocker", () => {
     expect(frameEngineBlocker(normalizeComposition(comp))).toBeUndefined();
   });
 
-  test("yt: video elements block", () => {
+  test("yt: video elements do not block (prestaged through yt-dlp when enabled)", () => {
     const comp = composition({ width: 160, height: 90 })
       .scene({ duration: 1 }, (s) => {
         s.video("yt:https://example.com/watch?v=x", {});
       })
       .build();
-    expect(frameEngineBlocker(normalizeComposition(comp))).toContain("yt:");
+    expect(frameEngineBlocker(normalizeComposition(comp))).toBeUndefined();
+  });
+
+  test("video backgrounds do not block", () => {
+    const comp = composition({ width: 160, height: 90 })
+      .scene({ duration: 1, background: { type: "video", src: "clip.mp4" } }, (s) => {
+        s.text("hi", {});
+      })
+      .build();
+    expect(frameEngineBlocker(normalizeComposition(comp))).toBeUndefined();
   });
 
   test("scene transitions block", () => {
@@ -88,13 +97,13 @@ describe("frameEngineBlocker", () => {
     expect(frameEngineBlocker(normalizeComposition(comp))).toBeUndefined();
   });
 
-  test("yt: images block", () => {
+  test("yt: images do not block (prestaged through yt-dlp when enabled)", () => {
     const comp = composition({ width: 160, height: 90 })
       .scene({ duration: 1 }, (s) => {
         s.image("yt:https://example.com/watch?v=x", {});
       })
       .build();
-    expect(frameEngineBlocker(normalizeComposition(comp))).toContain("yt:");
+    expect(frameEngineBlocker(normalizeComposition(comp))).toBeUndefined();
   });
 });
 
