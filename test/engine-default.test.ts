@@ -49,13 +49,22 @@ describe("frameEngineBlocker", () => {
     expect(frameEngineBlocker(normalizeComposition(comp))).toBeUndefined();
   });
 
-  test("video elements block", () => {
+  test("local video elements do not block (drawn from ffmpeg-decoded stills)", () => {
     const comp = composition({ width: 160, height: 90 })
       .scene({ duration: 1 }, (s) => {
         s.video("clip.mp4", {});
       })
       .build();
-    expect(frameEngineBlocker(normalizeComposition(comp))).toContain("video");
+    expect(frameEngineBlocker(normalizeComposition(comp))).toBeUndefined();
+  });
+
+  test("yt: video elements block", () => {
+    const comp = composition({ width: 160, height: 90 })
+      .scene({ duration: 1 }, (s) => {
+        s.video("yt:https://example.com/watch?v=x", {});
+      })
+      .build();
+    expect(frameEngineBlocker(normalizeComposition(comp))).toContain("yt:");
   });
 
   test("scene transitions block", () => {

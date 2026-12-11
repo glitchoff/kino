@@ -20,6 +20,14 @@ import type { Easing } from "../types/animation.js";
 export interface FrameDrawDeps {
   /** Load a drawable image for src (a path in Node, a URL in the browser). */
   loadImage(src: string): Promise<any>;
+  /**
+   * Load the video frame at `timeSec` (source-clock seconds) as a drawable
+   * (skia Image in Node, seeked HTMLVideoElement in the browser). Optional:
+   * platforms without a loader keep the old loud error. Node implementations
+   * decode the still with ffmpeg (see pipeline/video-frame.ts) — skia itself
+   * has no video decoder; the browser draws HTMLVideoElement directly.
+   */
+  loadVideoFrame?(src: string, timeSec: number): Promise<any>;
   /** Canvas font-family alias for a font file (registered by the platform). */
   fontAliasFor(file?: string): string;
   /** Pre-rendered Takumi PNG source for a flat element index, if any. */
@@ -395,9 +403,7 @@ export class FrameDraw {
         } else if (el.type === "html") {
           await this.drawHtml(ctx, el, localT, sceneIdx, i, hOff);
         } else if (el.type === "video") {
-          throw new Error(
-            "[kino:frames] video elements are not supported yet (ffmpeg decode pipe is a later slice). Use the ffmpeg engine."
-          );
+          await this.drawVideoElement(ctx, el, localT, sceneIdx, i, hOff);
         }
       } finally {
         ctx.restore();
@@ -520,6 +526,47 @@ export class FrameDraw {
     void elemIdx;
     const box = this.boxFor(el, localT, natural, hOff);
     this.drawFitted(ctx, img, box.x, box.y, box.w, box.h, el.fit ?? "fill");
+  }
+
+  private async drawVideoElement(
+    ctx: Ctx,
+    el: Extract<NormalizedElement, { type: "video" }>,
+    localT: number,
+    sceneIdx: number,
+    elemIdx: number,
+    hOff?: { dx: number; dy: number; sx?: number; sy?: number; hingeX?: "left" | "right"; hingeY?: "top" | "bottom" }
+  ) {
+    if (el.src.startsWith("yt:")) {
+      throw new Error(`[kino:frames] yt: video sources are not supported by the frame engine: ${el.src}`);
+    }
+    if (!this.deps.loadVideoFrame) {
+      throw new Error(
+        "[kino:frames] this platform has no video frame loader (loadVideoFrame dep). Use the ffmpeg engine, or run through serve/render-frames which decode video stills with ffmpeg."
+      );
+    }
+    if (el.cuts?.length || el.keep?.length) {
+      this.warnOnce("cuts/keep remapping on video elements (trimStart/speed only)");
+    }
+    if (el.loop) this.warnOnce("loop on video elements (source is not looped)");
+    // Source clock: element-local time retimed by speed, offset by trimStart.
+    const local = Math.max(0, localT - el.startAt);
+    const srcT = Math.max(0, (el.trimStart ?? 0) + local * (el.speed ?? 1));
+    const frame = await this.deps.loadVideoFrame(el.src, srcT);
+    const fw = frame.videoWidth || frame.width || 0;
+    const fh = frame.videoHeight || frame.height || 0;
+    const natural = { w: fw || el.width || 0, h: fh || el.height || 0 };
+    if (el.width === undefined && el.height === undefined) {
+      const s = Math.min(1, this.norm.width / Math.max(1, natural.w), this.norm.height / Math.max(1, natural.h));
+      natural.w *= s;
+      natural.h *= s;
+    } else if (el.width !== undefined && el.height === undefined) {
+      natural.h = (el.width * natural.h) / Math.max(1, natural.w);
+      natural.w = el.width;
+    }
+    void sceneIdx;
+    void elemIdx;
+    const box = this.boxFor(el, localT, natural, hOff);
+    this.drawFitted(ctx, frame, box.x, box.y, box.w, box.h, el.fit ?? "fill");
   }
 
   private drawShape(ctx: Ctx, el: Extract<NormalizedElement, { type: "shape" }>, localT: number, hOff?: { dx: number; dy: number; sx?: number; sy?: number; hingeX?: "left" | "right"; hingeY?: "top" | "bottom" }) {

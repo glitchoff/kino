@@ -339,6 +339,31 @@ async function loadImage(url) {
   return img;
 }
 
+// Canvas2D draws HTMLVideoElement directly: cache one element per src and
+// seek it to the requested source time (awaiting the seeked event). Note
+// cross-origin video without CORS taints the canvas (preview display is fine).
+const videoEls = new Map();
+async function loadVideoFrame(src, timeSec) {
+  let v = videoEls.get(src);
+  if (!v) {
+    v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.preload = "auto";
+    v.src = src;
+    await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; });
+    videoEls.set(src, v);
+  }
+  const t = Math.max(0, timeSec || 0);
+  if (Math.abs((v.currentTime || 0) - t) > 0.001) {
+    await new Promise((res) => {
+      const done = () => { v.removeEventListener("seeked", done); res(); };
+      v.addEventListener("seeked", done);
+      v.currentTime = t;
+      setTimeout(done, 800); // never hang a scrub on a slow seek
+    });
+  }
+  return v;
+}
+
 function curSceneIdx() {
   let idx = 0;
   SCENES.forEach((s, i) => { if (at >= s.start) idx = i; });
@@ -614,6 +639,7 @@ async function init() {
 
     drawer = new FrameDraw(norm, {
       loadImage,
+      loadVideoFrame,
       fontAliasFor: (file) => (!file ? "InterLive" : (fontAlias.get(file) ?? "sans-serif")),
       takumiSrcFor: (i) => d.takumi[String(i)],
     });

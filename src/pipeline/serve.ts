@@ -9,6 +9,7 @@ import { render } from "./render.js";
 import { livePage } from "./serve-pages.js";
 import { Canvas, FontLibrary, loadImage } from "skia-canvas";
 import { FrameDraw } from "./frame-draw.js";
+import { makeVideoFrameLoader } from "./video-frame.js";
 import { renderTakumiElements } from "./elements/takumi-elements.js";
 import { renderAudioWav } from "./render-frames.js";
 import { defaultFontPath } from "./compile.js";
@@ -230,6 +231,18 @@ export async function serve(
    */
   const assetPaths: string[] = [];
   const fontPaths: string[] = [];
+  // Decoded video stills for the frame engine, cached across /api/frame hits
+  // so scrubbing reuses frames instead of re-decoding (skia cannot decode
+  // video itself; ffmpeg extracts the still per timestamp).
+  const loadVideoFrame = makeVideoFrameLoader({
+    ffmpegBin: getFFmpegBinaryPath(options.ffmpegPath),
+    loadImage: (p) => loadImage(p),
+    resolveSrc: (src) => {
+      const assetM = src.match(/^\/api\/asset\/(\d+)$/);
+      if (assetM) return assetPaths[Number(assetM[1])] ?? src;
+      return /^https?:\/\//i.test(src) ? src : resolve(src);
+    },
+  });
   // The mix filename is content-keyed (see /api/mix.wav below).
   let livePromise: Promise<{
     norm: ReturnType<typeof normalizeComposition>;
@@ -395,6 +408,7 @@ export async function serve(
       },
       fontAliasFor: frameFontAlias,
       takumiSrcFor: (i) => takumi[String(i)],
+      loadVideoFrame,
     });
     const canvas = new Canvas(norm.width, norm.height);
     await renderer.draw(canvas.getContext("2d"), t);

@@ -65,7 +65,7 @@ no proxy at all: the browser draws each frame itself with the frame-engine draw
 code, and audio plays as one global mix WAV kept in sync with the clock.
 Lines whose TTS audio is not rendered yet show as dashed caption chips you can
 click to render. The [frame-engine limits](./rendering.md#frame-engine-v1-limits)
-apply at `/live`, and compositions outside that subset (video elements, scene
+apply at `/live`, and compositions outside that subset (video backgrounds, scene
 transitions) error in the page. Render those with `render()`. See
 [Live preview](./studio.md) for options.
 

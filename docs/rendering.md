@@ -19,7 +19,7 @@ is a pure function of time, so a frame is exact and seekable rather than
 whatever a filtergraph produced, and it is fast (no filtergraph graph build or
 per-element resampling per frame). ffmpeg then only decodes, encodes and muxes;
 the audio still mixes through the existing graph to one WAV. When a composition
-uses features the frame engine cannot draw yet (video elements/backgrounds,
+uses features the frame engine cannot draw yet (video backgrounds,
 scene transitions, `yt:` sources, browser HTML), auto fails with an error naming
 the blocker. There is no silent fallback. Pass `engine: "ffmpeg"` explicitly
 for those compositions. An explicit `cache: true` also selects the ffmpeg
@@ -28,14 +28,16 @@ else on this page — the segment cache, GPU text, hardware acceleration —
 describes the ffmpeg engine unless stated otherwise.
 
 The frame engine's v1 scope is colour, gradient and image backgrounds, image,
-shape and text elements (including karaoke `captionWords`), and `tak:` HTML via
-its pre-rendered PNGs. The CLI takes `--engine <frames|ffmpeg|auto>`.
+shape, text and video elements (including karaoke `captionWords`), and `tak:` HTML via
+its pre-rendered PNGs. Video elements are drawn from ffmpeg-decoded stills at each
+timestamp. The CLI takes `--engine <frames|ffmpeg|auto>`.
 
 ### Frame engine v1 limits
 
 | Feature | Behaviour |
 | --- | --- |
-| Video elements and video backgrounds | throws — use the ffmpeg engine |
+| Video elements | drawn from ffmpeg-decoded stills (the `/live` browser draws a seeked `HTMLVideoElement`); `trimStart`/`speed` honoured, `cuts`/`keep` remapping and `loop` warn and are skipped. `yt:` video throws |
+| Video backgrounds | throws — use the ffmpeg engine |
 | Scene transitions | throws — use hard cuts or the ffmpeg engine |
 | Layer transitions, blends, masks, grades, chroma key, `blur`, `motionBlur` | warns once and skips the effect |
 | `transitionTo` paired handovers (slides) | supported: resolved per scene in the frame draw, same shared clock/easing as the ffmpeg path |

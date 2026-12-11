@@ -9,6 +9,7 @@ import { bundledFontsDir } from "../fonts.js";
 import { buildEncoderFlags, resolveEncoderSync } from "./encoder-flags.js";
 import { scratchDir } from "./scratch.js";
 import { FrameDraw, isRemote } from "./frame-draw.js";
+import { makeVideoFrameLoader } from "./video-frame.js";
 import { prestageRemoteAssets } from "../remote/downloader.js";
 import type {
   KinoComposition,
@@ -30,7 +31,9 @@ import type {
  * v1 scope: colour/gradient/image backgrounds, image, shape and text
  * elements (including karaoke caption words), `tak:` HTML via its
  * pre-rendered PNGs, and the full audio mix through the existing
- * `buildAudioMix` graph rendered to one WAV. Video elements, scene
+ * `buildAudioMix` graph rendered to one WAV. Video elements are drawn from
+ * ffmpeg-decoded stills at each timestamp (trimStart/speed honoured;
+ * cuts/keep remapping and loop warn and are skipped). Scene
  * transitions and browser HTML throw; layer transitions, blends, masks,
  * grades, chroma key, blur and motion blur warn once and are skipped;
  * `transitionTo` paired handovers (slides and page flips) are supported; http(s)/data:
@@ -137,8 +140,11 @@ export async function renderAudioWav(
 
 /**
  * Why a composition cannot use the frame engine, or `undefined` when it can.
- * Mirrors the throws in frame-draw.ts (video elements/backgrounds, scene
- * transitions, `yt:` sources, browser HTML). http(s)/data: remote sources
+ * Mirrors the throws in frame-draw.ts (video backgrounds, scene
+ * transitions, `yt:` sources, browser HTML). Video *elements* are drawn from
+ * ffmpeg-decoded stills (see video-frame.ts), so they are not blockers
+ * (except `yt:` sources); cuts/keep remapping and looping on them warn and
+ * are skipped. http(s)/data: remote sources
  * are prestaged by the renderer, so they are not blockers. Warn-only features (layer
  * transitions, blends, masks, grades, chroma key, blur, motion blur) are
  * deliberately not blockers: the draw core warns once and skips them.
@@ -152,7 +158,7 @@ export function frameEngineBlocker(norm: NormalizedComposition): string | undefi
   for (const scene of norm.scenes) {
     if (scene.transition) return `scene transition in scene "${scene.id}"`;
     for (const el of scene.elements) {
-      if (el.type === "video") return "video elements";
+      if (el.type === "video" && el.src.startsWith("yt:")) return `yt: video "${el.src}"`;
       if (el.type === "html") return "browser HTML elements";
       if (el.type === "image" && el.src.startsWith("yt:")) return `yt: image "${el.src}"`;
     }
@@ -202,6 +208,12 @@ export async function renderFrames(
       console.warn("[kino:frames] composition grade is not applied by the frame engine yet (skipped).");
     }
     const renderer = new FrameDraw(norm, {
+      loadVideoFrame: makeVideoFrameLoader({
+        ffmpegBin,
+        fps,
+        loadImage,
+        resolveSrc: (src) => stagedFile(src) ?? (/^https?:\/\//i.test(src) ? src : resolve(src)),
+      }),
       loadImage: async (src) => {
         const stagedPath = stagedFile(src);
         if (stagedPath) return loadImage(stagedPath);

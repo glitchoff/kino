@@ -15,7 +15,7 @@ export type VideoEncoder =
 export interface RenderOptions {
   output: string;
   /**
-   * Which renderer composes the picture. **Default `"auto"`.** `"auto"` is frames-only: the frame engine, failing loudly on features it cannot draw yet (video elements/backgrounds, scene transitions, `yt:` sources, browser HTML) instead of falling back to ffmpeg. Pass `engine: "ffmpeg"` explicitly for those; an explicit `cache: true` also selects the ffmpeg segmented path unless `engine: "frames"` is set too.
+   * Which renderer composes the picture. **Default `"auto"`.** `"auto"` is frames-only: the frame engine, failing loudly on features it cannot draw yet (video backgrounds, scene transitions, `yt:` sources, browser HTML) instead of falling back to ffmpeg. Pass `engine: "ffmpeg"` explicitly for those; an explicit `cache: true` also selects the ffmpeg segmented path unless `engine: "frames"` is set too.
    *
    * - `"ffmpeg"` — the filtergraph compiler (always the filtergraph compiler).
    * - `"frames"` — the frame engine: `renderFrame(t)` draws each frame on a
@@ -24,7 +24,9 @@ export interface RenderOptions {
    *   frames it is piped, and muxes the audio mix. Frame-exact and seekable,
    *   which is what makes instant scrubbing possible.
    *
-   * v1 limits: no video elements, scene/layer transitions, blends, masks,
+   * v1 limits: video elements are drawn from ffmpeg-decoded stills
+   * (trimStart/speed honoured; cuts/keep remapping and loop are skipped);
+   * no scene/layer transitions, blends, masks,
    * grades or chroma key; remote/`yt:` sources are rejected; `html`
    * elements need their Takumi PNGs (browser HTML is a later slice).
    */

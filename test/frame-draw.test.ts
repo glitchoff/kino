@@ -5,13 +5,15 @@ import { normalizeComposition } from "../src/normalize/index.js";
 
 /** A canvas stand-in that records the transforms and text draws. */
 function mockCtx() {
-  const calls: { scale?: [number, number]; rotate?: number; fillText: [string, number, number][]; ellipse: number[][] } = {
+  const calls: { scale?: [number, number]; rotate?: number; fillText: [string, number, number][]; ellipse: number[][]; drawImage: unknown[][] } = {
     fillText: [],
     ellipse: [],
+    drawImage: [],
   };
   const ctx: any = {
     save() {},
     restore() {},
+    drawImage(...a: unknown[]) { (calls as any).drawImage.push(a); },
     fillRect() {},
     beginPath() {},
     ellipse(...a: number[]) { calls.ellipse.push(a); },
@@ -158,5 +160,55 @@ describe("frame engine animation sampling", () => {
     expect(calls.scale).toEqual([0.5, 0.5]);
     // Transform is around the box centre, so the draw origin is unchanged.
     expect(calls.fillText[0]?.[1]).toBe(100);
+  });
+
+  test("video element draws the still at trimStart + local*speed", async () => {
+    const seen: [string, number][] = [];
+    const comp = composition({ width: 160, height: 90, fps: 30 })
+      .scene({ duration: 4, background: "#000000" }, (s) => {
+        s.video("clip.mp4", { x: 0, y: 0, width: 160, height: 90, startAt: 1, trimStart: 2, speed: 2 });
+      })
+      .build();
+    const draw = new FrameDraw(normalizeComposition(comp), {
+      loadImage: async () => ({}),
+      loadVideoFrame: async (src: string, t: number) => {
+        seen.push([src, t]);
+        return { width: 160, height: 90, videoWidth: 160, videoHeight: 90 };
+      },
+      fontAliasFor: () => "test",
+    });
+    const { ctx, calls } = mockCtx();
+    await draw.draw(ctx, 2); // local=1 -> srcT = 2 + 1*2 = 4
+    expect(seen).toEqual([["clip.mp4", 4]]);
+    expect(calls.drawImage.length).toBe(1);
+  });
+
+  test("video element without a loader throws the platform error", async () => {
+    const comp = composition({ width: 160, height: 90, fps: 30 })
+      .scene({ duration: 1, background: "#000000" }, (s) => {
+        s.video("clip.mp4", { x: 0, y: 0, width: 160, height: 90 });
+      })
+      .build();
+    const draw = new FrameDraw(normalizeComposition(comp), {
+      loadImage: async () => ({}),
+      fontAliasFor: () => "test",
+    });
+    const { ctx } = mockCtx();
+    await expect(draw.draw(ctx, 0)).rejects.toThrow(/no video frame loader/);
+  });
+
+  test("yt: video element throws in the frame engine", async () => {
+    const comp = composition({ width: 160, height: 90, fps: 30 })
+      .scene({ duration: 1, background: "#000000" }, (s) => {
+        s.video("yt:https://example.com/watch?v=x", { x: 0, y: 0, width: 160, height: 90 });
+      })
+      .build();
+    const draw = new FrameDraw(normalizeComposition(comp), {
+      loadImage: async () => ({}),
+      loadVideoFrame: async () => ({}),
+      fontAliasFor: () => "test",
+    });
+    const { ctx } = mockCtx();
+    await expect(draw.draw(ctx, 0)).rejects.toThrow(/yt: video sources are not supported/);
   });
 });
