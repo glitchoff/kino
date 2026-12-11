@@ -174,14 +174,21 @@ describe("frame engine", () => {
     expect(frameCount(out)).toBe(FPS * DUR);
   }, 180_000);
 
-  test("video elements are rejected loudly, not silently dropped", async () => {
+  test("video elements render from ffmpeg-decoded stills", async () => {
+    const clip = join(dir, "clip.mp4");
+    const gen = spawnSync(getFFmpegBinaryPath(), [
+      "-hide_banner", "-loglevel", "error", "-y",
+      "-f", "lavfi", "-i", "testsrc2=duration=1:size=320x180:rate=30",
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", clip,
+    ]);
+    expect(gen.status).toBe(0);
     const comp = composition({ width: W, height: H, fps: FPS })
       .scene({ duration: 1, background: "#000000" }, (s) => {
-        s.video("clip.mp4", { width: 320, height: 180 });
+        s.video(clip, { width: 320, height: 180 });
       })
       .build();
-    await expect(
-      render(comp, { output: join(dir, "v.mp4"), engine: "frames", encoder: "libx264" })
-    ).rejects.toThrow(/video elements are not supported/);
+    const out = join(dir, "v.mp4");
+    await render(comp, { output: out, engine: "frames", encoder: "libx264" });
+    expect(frameCount(out)).toBe(FPS * 1);
   }, 180_000);
 });
