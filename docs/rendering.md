@@ -36,13 +36,13 @@ timestamp. The CLI takes `--engine <frames|ffmpeg|auto>`.
 
 | Feature | Behaviour |
 | --- | --- |
-| Video elements | drawn from ffmpeg-decoded stills (the `/live` browser draws a seeked `HTMLVideoElement`); `trimStart`/`speed` honoured, `cuts`/`keep` remapping and `loop` warn and are skipped. `yt:` video throws |
+| Video elements | drawn from ffmpeg-decoded stills (the `/live` browser draws a seeked `HTMLVideoElement`); `trimStart`/`speed` honoured, `cuts`/`keep` remapping and `loop` warn and are skipped |
 | Video backgrounds | drawn from ffmpeg-decoded stills at scene-local time (cover fit); `loop` warns and is skipped |
 | Scene transitions | throws — use hard cuts or the ffmpeg engine |
 | Layer transitions, blends, masks, grades, chroma key, `blur`, `motionBlur` | warns once and skips the effect |
 | `transitionTo` paired handovers (slides) | supported: resolved per scene in the frame draw, same shared clock/easing as the ffmpeg path |
 | Remote `http(s)://` and `data:` sources — images, backgrounds, audio, fonts | supported: prestaged to disk through the shared downloader/cache before drawing/mixing (the browser preview loads URLs directly) |
-| `yt:` sources | prestaged through yt-dlp when `ytdlp: true` (images, video, backgrounds, audio); without it, throws the same enable-`--ytdlp` error as compile |
+| `yt:` sources | not supported in either engine — use a local file or an `http(s)` URL |
 | Browser `html` elements (non-`tak:`) | throws — use `tak:` markup or the ffmpeg engine |
 | Expression-string positions, e.g. `"(h-text_h)/2+320"` | not evaluated — use numbers, percentages, or named positions such as `"center"` and `"bottom-140"` |
 
@@ -91,8 +91,6 @@ npx kino out.kino -o out.mp4               # a pre-compiled artifact
 | `--cache` | Incremental render — see [Incremental renders](#incremental-renders) |
 | `--no-cache` | Disable the segment cache |
 | `--cache-dir <path>` | Where cached scene segments live |
-| `--ytdlp` | Allow `yt:` sources |
-| `--ytdlp-cookies <file>` | Netscape cookie jar passed to yt-dlp as `--cookies` |
 | `--unsafe-inline-text` | Disable textfile delivery for text (apostrophes may render blank) |
 | `--verbose` | Show the ffmpeg command and its output |
 

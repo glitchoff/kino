@@ -90,11 +90,7 @@ says **when the element appears in its scene**. `trimStart`/`trimEnd` choose
 two-second scene legitimately never appears: that is placement, not a seek.
 To play a clip from its sixth second, write `trimStart: 6`.
 
-`yt:` sources are fetched with `yt-dlp`, which must be on `PATH`:
-
-```typescript
-s.video("yt:https://youtube.com/watch?v=…", { width: 1280 });
-```
+Remote `http(s)` URLs work too and are downloaded at compile time. The `yt:` prefix is **not** supported — use a local file or a direct URL.
 
 Green-screen footage can be keyed:
 

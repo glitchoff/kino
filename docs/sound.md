@@ -167,7 +167,7 @@ target, not a guarantee — the achieved depth depends on how loud the speech is
 
 | Audio track field | Description |
 | --- | --- |
-| `src` | File, URL, `yt:` source, or `tts()` spec |
+| `src` | File, URL, or `tts()` spec |
 | `segments` | Several cuts played back to back as one track |
 | `id` | Names the track so another can duck under it |
 | `startTime` / `offset` / `duration` | Position and trim |

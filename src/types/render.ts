@@ -27,7 +27,7 @@ export interface RenderOptions {
    * v1 limits: video elements and backgrounds are drawn from ffmpeg-decoded stills
    * (trimStart/speed honoured; cuts/keep remapping and loop are skipped);
    * no scene/layer transitions, blends, masks,
-   * grades or chroma key; `yt:` sources are prestaged through yt-dlp when `ytdlp: true`; `html`
+   * grades or chroma key; `yt:` sources are not supported; `html`
    * elements need their Takumi PNGs (browser HTML is a later slice).
    */
   engine?: "ffmpeg" | "frames" | "auto";
@@ -194,15 +194,8 @@ export interface RenderOptions {
    * loudness target.
    */
   passes?: Pass[];
-  /**
-   * Allow `yt:` sources, fetched with the `yt-dlp` binary on PATH. Off by
-   * default; Kino never installs yt-dlp.
-   */
-  ytdlp?: boolean;
   /** Render only this scene by id; its timeline is rebased to zero. */
   scene?: string;
-  /** Netscape cookie jar forwarded to yt-dlp as `--cookies`. */
-  ytdlpCookies?: string;
   /**
    * Render captions through the GPU glyph atlas instead of `drawtext`.
    *

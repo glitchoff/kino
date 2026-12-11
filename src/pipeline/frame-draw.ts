@@ -246,7 +246,7 @@ function resolvePos(
 let warnedExprPos = false;
 
 export function isRemote(src: string): boolean {
-  return /^https?:\/\//i.test(src) || src.startsWith("yt:");
+  return /^https?:\/\//i.test(src);
 }
 
 interface HandoverHalf {
@@ -550,7 +550,7 @@ export class FrameDraw {
     elemIdx: number,
     hOff?: { dx: number; dy: number; sx?: number; sy?: number; hingeX?: "left" | "right"; hingeY?: "top" | "bottom" }
   ) {
-    // http(s)/data:/yt: sources reach the platform loader as-is: the Node
+    // http(s)/data: sources reach the platform loader as-is: the Node
     // exporter prestages them to disk (see render-frames), the browser
     // preview loads the URL directly.
     const img = await this.image(el.src);

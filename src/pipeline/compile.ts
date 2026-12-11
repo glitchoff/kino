@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import { normalizeComposition, selectScene } from "../normalize/index.js";
 import { parseDuration, parsePixels } from "../normalize/unit-parser.js";
 import { prestageRemoteAssets, KINO_VERSION, defaultAssetCacheDir } from "../remote/index.js";
-import { isYtdlpSource, ytdlpUrl, fetchWithYtdlp } from "../remote/ytdlp.js";
 import { isTtsSpec, synthesizeToWav, stageTts } from "../tts/piper.js";
 import { packKino } from "../artifact/index.js";
 import { buildAnimationExpressions } from "../animation/index.js";
@@ -292,21 +291,10 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
   }
 
   const stageAsset = (src: string): string => {
-    if (isYtdlpSource(src)) {
-      if (!options?.ytdlp) {
-        throw new Error(
-          `'${src}' uses the yt: prefix, but yt-dlp support is off. Enable it with --ytdlp (yt-dlp must be installed).`
-        );
-      }
-      const existingYt = assetNames.get(src);
-      if (existingYt) return existingYt;
-      const name = fetchWithYtdlp(ytdlpUrl(src), {
-        stagingDir,
-        cacheDir: options.assetCache === false ? undefined : assetCacheDir,
-        cookies: options.ytdlpCookies,
-      });
-      assetNames.set(src, name);
-      return name;
+    if (src.startsWith("yt:")) {
+      throw new Error(
+        `'${src}' uses the yt: prefix, which kino does not support. Use a local file path or an http(s) URL instead.`
+      );
     }
     if (src.startsWith("http://") || src.startsWith("https://")) {
       const staged = remoteAssets.map.get(src);

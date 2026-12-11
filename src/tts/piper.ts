@@ -9,7 +9,7 @@ import { synthesizeWithServer, type ServerEngineOptions } from "./server.js";
 /**
  * Local text-to-speech via Piper.
  *
- * Piper is **external and optional**, exactly like ffmpeg and yt-dlp: Kino
+ * Piper is **external and optional**, exactly like ffmpeg: Kino
  * spawns the `piper` binary and never imports, bundles or links it. That
  * matters because Piper's engine is GPL-3.0 — a subprocess boundary keeps the
  * licence out of this package.

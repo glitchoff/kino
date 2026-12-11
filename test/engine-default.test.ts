@@ -58,13 +58,13 @@ describe("frameEngineBlocker", () => {
     expect(frameEngineBlocker(normalizeComposition(comp))).toBeUndefined();
   });
 
-  test("yt: video elements do not block (prestaged through yt-dlp when enabled)", () => {
+  test("yt: video elements block (yt: is unsupported in both engines)", () => {
     const comp = composition({ width: 160, height: 90 })
       .scene({ duration: 1 }, (s) => {
         s.video("yt:https://example.com/watch?v=x", {});
       })
       .build();
-    expect(frameEngineBlocker(normalizeComposition(comp))).toBeUndefined();
+    expect(frameEngineBlocker(normalizeComposition(comp))).toContain("yt:");
   });
 
   test("video backgrounds do not block", () => {
@@ -97,13 +97,13 @@ describe("frameEngineBlocker", () => {
     expect(frameEngineBlocker(normalizeComposition(comp))).toBeUndefined();
   });
 
-  test("yt: images do not block (prestaged through yt-dlp when enabled)", () => {
+  test("yt: images block (yt: is unsupported in both engines)", () => {
     const comp = composition({ width: 160, height: 90 })
       .scene({ duration: 1 }, (s) => {
         s.image("yt:https://example.com/watch?v=x", {});
       })
       .build();
-    expect(frameEngineBlocker(normalizeComposition(comp))).toBeUndefined();
+    expect(frameEngineBlocker(normalizeComposition(comp))).toContain("yt:");
   });
 });
 

@@ -506,7 +506,7 @@ they were added after templates and take properties directly.
 
 ```typescript
 interface AudioTrack {
-  src: string | TtsSpec;    // file, URL, `yt:` source, or tts() spec
+  src: string | TtsSpec;    // file, URL, or tts() spec
   segments?: AudioSegment[]; // several cuts joined into one track
   id?: string;              // names the track so another can duck under it
   startTime?: number | string;

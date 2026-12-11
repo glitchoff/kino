@@ -85,9 +85,6 @@ describe("parseRenderArgs", () => {
       "--gpu",
       "--verbose",
       "--dry-run",
-      "--ytdlp",
-      "--ytdlp-cookies",
-      "c.txt",
       "--no-asset-cache",
       "--asset-cache-dir",
       "cache",
@@ -95,8 +92,6 @@ describe("parseRenderArgs", () => {
     expect(parsed.options.encoder).toBe("auto");
     expect(parsed.options.verbose).toBe(true);
     expect(parsed.dryRun).toBe(true);
-    expect(parsed.options.ytdlp).toBe(true);
-    expect(parsed.options.ytdlpCookies).toBe("c.txt");
     expect(parsed.options.assetCache).toBe(false);
     expect(parsed.options.assetCacheDir).toBe("cache");
   });

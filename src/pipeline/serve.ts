@@ -10,10 +10,6 @@ import { livePage } from "./serve-pages.js";
 import { Canvas, FontLibrary, loadImage } from "skia-canvas";
 import { FrameDraw } from "./frame-draw.js";
 import { makeVideoFrameLoader } from "./video-frame.js";
-import { fetchWithYtdlp, isYtdlpSource, ytdlpUrl } from "../remote/ytdlp.js";
-import { defaultAssetCacheDir } from "../remote/downloader.js";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { renderTakumiElements } from "./elements/takumi-elements.js";
 import { renderAudioWav } from "./render-frames.js";
 import { defaultFontPath } from "./compile.js";
@@ -244,22 +240,6 @@ export async function serve(
     resolveSrc: (src) => {
       const assetM = src.match(/^\/api\/asset\/(\d+)$/);
       if (assetM) return assetPaths[Number(assetM[1])] ?? src;
-      if (isYtdlpSource(src)) {
-        // Normally rewritten to /api/asset by ensureLive; this is the
-        // belt-and-braces path for a src that reached the loader raw.
-        if (!options.ytdlp) {
-          throw new Error(
-            `'${src}' uses the yt: prefix, but yt-dlp support is off. Enable it with --ytdlp (yt-dlp must be installed).`
-          );
-        }
-        const dir = mkdtempSync(join(tmpdir(), "kino-serve-yt-"));
-        const name = fetchWithYtdlp(ytdlpUrl(src), {
-          stagingDir: dir,
-          cacheDir: options.assetCache === false ? undefined : (options.assetCacheDir ?? defaultAssetCacheDir()),
-          cookies: options.ytdlpCookies,
-        });
-        return join(dir, name);
-      }
       return /^https?:\/\//i.test(src) ? src : resolve(src);
     },
   });
@@ -315,29 +295,9 @@ export async function serve(
           return u;
         };
         const localFile = (src: string): string | undefined => {
-          if (/^https?:\/\//i.test(src) || src.startsWith("yt:")) return undefined;
+          if (/^https?:\/\//i.test(src)) return undefined;
           const abs = resolve(src);
           return existsSync(abs) ? abs : undefined;
-        };
-
-        // `yt:` sources are downloaded server-side (when ytdlp is on) into a
-        // scratch dir and served like any other asset, so neither the
-        // browser draw nor /api/frame ever sees the yt: marker.
-        const ytFiles = new Map<string, string>();
-        const ytAsset = (src: string): string | undefined => {
-          if (!isYtdlpSource(src) || !options.ytdlp) return undefined;
-          let f = ytFiles.get(src);
-          if (!f) {
-            const dir = mkdtempSync(join(tmpdir(), "kino-serve-yt-"));
-            const name = fetchWithYtdlp(ytdlpUrl(src), {
-              stagingDir: dir,
-              cacheDir: options.assetCache === false ? undefined : (options.assetCacheDir ?? defaultAssetCacheDir()),
-              cookies: options.ytdlpCookies,
-            });
-            f = join(dir, name);
-            ytFiles.set(src, f);
-          }
-          return regAsset(f);
         };
 
         const backgrounds = [norm.background, ...norm.scenes.map((s) => s.background)];
@@ -345,10 +305,6 @@ export async function serve(
           if (bg?.type === "image" || bg?.type === "video") {
             const f = localFile(bg.src);
             if (f) bg.src = regAsset(f);
-            else {
-              const u = ytAsset(bg.src);
-              if (u) bg.src = u;
-            }
           }
         }
         for (const scene of norm.scenes) {
@@ -356,10 +312,6 @@ export async function serve(
             if (el.type === "image" || el.type === "video") {
               const f = localFile(el.src);
               if (f) el.src = regAsset(f);
-              else {
-                const u = ytAsset(el.src);
-                if (u) el.src = u;
-              }
             } else if (el.type === "text" && el.fontFile) {
               const f = localFile(el.fontFile);
               if (f) el.fontFile = regFont(f);

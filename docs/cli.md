@@ -96,8 +96,6 @@ npx kino composition.ts --preview 144     # rough and fast
 | `--browser-path <path>` | Chrome/Chromium executable for HTML elements |
 | `--no-asset-cache` | Re-download remote assets |
 | `--asset-cache-dir <path>` | Remote asset cache location (default `./.kino-cache`) |
-| `--ytdlp` | Allow `yt:` sources via yt-dlp on `PATH` (not bundled) |
-| `--ytdlp-cookies <file>` | Netscape cookie jar passed to yt-dlp |
 | `--unsafe-inline-text` | Disable textfile delivery (apostrophes may render blank) |
 | `--verbose` | Show full FFmpeg logs |
 | `-h, --help` | Show help |

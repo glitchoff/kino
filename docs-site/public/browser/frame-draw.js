@@ -108,7 +108,7 @@ function resolvePos(val, frameDim, elemDim) {
 }
 var warnedExprPos = false;
 function isRemote(src) {
-  return /^https?:\/\//i.test(src) || src.startsWith("yt:");
+  return /^https?:\/\//i.test(src);
 }
 var FrameDraw = class {
   constructor(norm, deps) {

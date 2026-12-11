@@ -58,10 +58,6 @@ export function parseRenderArgs(argv: string[]): ParsedArgs {
       options.assetCache = false;
     } else if (arg === "--asset-cache-dir") {
       options.assetCacheDir = argv[++i];
-    } else if (arg === "--ytdlp") {
-      options.ytdlp = true;
-    } else if (arg === "--ytdlp-cookies") {
-      options.ytdlpCookies = argv[++i];
     } else if (arg === "--cache") {
       options.cache = true;
     } else if (arg === "--no-cache") {
@@ -146,8 +142,6 @@ export const RENDER_FLAGS: ReadonlyArray<readonly [string, string]> = [
   ["--dry-run", "Compile to a .kino artifact and print the FFmpeg command without rendering"],
   ["--no-asset-cache", "Re-download remote assets instead of using the on-disk cache"],
   ["--asset-cache-dir <p>", "Directory for the remote asset cache (default: ./.kino-cache)"],
-  ["--ytdlp", "Allow yt: sources, fetched with the yt-dlp binary on PATH (not bundled)"],
-  ["--ytdlp-cookies <file>", "Netscape cookie jar passed to yt-dlp"],
   ["--unsafe-inline-text", "Disable textfile delivery (apostrophes may render blank)"],
   ["--verbose", "Show full FFmpeg output logs during render"],
   ["-h, --help", "Show help output"],

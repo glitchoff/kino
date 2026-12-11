@@ -10,8 +10,7 @@ import { buildEncoderFlags, resolveEncoderSync } from "./encoder-flags.js";
 import { scratchDir } from "./scratch.js";
 import { FrameDraw, isRemote } from "./frame-draw.js";
 import { makeVideoFrameLoader } from "./video-frame.js";
-import { defaultAssetCacheDir, prestageRemoteAssets } from "../remote/downloader.js";
-import { fetchWithYtdlp, isYtdlpSource, ytdlpUrl } from "../remote/ytdlp.js";
+import { prestageRemoteAssets } from "../remote/downloader.js";
 import type {
   KinoComposition,
   NormalizedComposition,
@@ -40,8 +39,8 @@ import type {
  * are skipped; `transitionTo` paired handovers (slides and page flips)
  * are supported; http(s)/data: remote sources are prestaged to disk
  * (images, backgrounds, audio, fonts) through the same downloader/cache
- * as the ffmpeg path, and `yt:` sources are prestaged through yt-dlp
- * when `ytdlp: true` is set (same gate as compile); expression-string
+ * as the ffmpeg path; `yt:` sources are not supported (same as
+ * compile); expression-string
  * positions are not evaluated (the element is centred, with one warning).
  */
 
@@ -109,7 +108,7 @@ export async function renderAudioWav(
       const stagedName = staged?.map.get(piece.src);
       if (!stagedName && piece.src.startsWith("yt:")) {
         throw new Error(
-          `'${piece.src}' uses the yt: prefix, but yt-dlp support is off. Enable it with --ytdlp (yt-dlp must be installed).`
+          `'${piece.src}' uses the yt: prefix, which kino does not support. Use a local file path or an http(s) URL instead.`
         );
       }
       let file = stagedName ? join(staged!.dir, stagedName) : resolve(piece.src);
@@ -144,71 +143,57 @@ export async function renderAudioWav(
 
 /**
  * Why a composition cannot use the frame engine, or `undefined` when it can.
- * Mirrors the throws in frame-draw.ts (scene transitions, browser HTML).
+ * Mirrors the throws in frame-draw.ts (scene transitions, browser HTML,
+ * `yt:` sources — unsupported by kino in either engine).
  * Video elements and backgrounds are drawn from ffmpeg-decoded stills
- * (see video-frame.ts), and `yt:` sources are prestaged through yt-dlp
- * when `ytdlp: true`, so neither is a blocker here; cuts/keep remapping
+ * (see video-frame.ts), so they are not blockers here; cuts/keep remapping
  * and looping on them warn and are skipped. http(s)/data: remote sources
  * are prestaged by the renderer, so they are not blockers. Warn-only features (layer
  * transitions, blends, masks, grades, chroma key, blur, motion blur) are
  * deliberately not blockers: the draw core warns once and skips them.
  */
 export function frameEngineBlocker(norm: NormalizedComposition): string | undefined {
+  const yt = (src: unknown): boolean => typeof src === "string" && src.startsWith("yt:");
+  for (const bg of [norm.background, ...norm.scenes.map((s) => s.background)]) {
+    if ((bg?.type === "image" || bg?.type === "video") && yt(bg.src)) return `yt: source "${bg.src}"`;
+  }
   for (const scene of norm.scenes) {
     if (scene.transition) return `scene transition in scene "${scene.id}"`;
     for (const el of scene.elements) {
       if (el.type === "html") return "browser HTML elements";
+      if ((el.type === "image" || el.type === "video") && yt(el.src)) return `yt: source "${el.src}"`;
     }
+  }
+  for (const track of norm.audio) {
+    if (yt(track.src)) return `yt: source "${track.src}"`;
   }
   return undefined;
 }
 
 /**
- * Download every `yt:` source in the composition (elements, backgrounds,
- * audio) through yt-dlp into the scratch dir and register `src -> file` in
- * the prestage map, so the shared loaders resolve them exactly like local
- * files. Gated the same way compile() gates `yt:`: without `ytdlp: true`
- * this throws the same actionable error instead of silently fetching.
+ * `yt:` sources are not supported by kino (in either engine): reject them
+ * loudly by name instead of letting a loader treat the marker as a path.
+ * compile() does the same in stageAsset.
  */
-function prestageYtSources(
-  norm: NormalizedComposition,
-  scratch: string,
-  map: Map<string, string>,
-  options: RenderOptions
-): void {
-  const sources = new Set<string>();
-  const add = (src: unknown) => {
-    if (typeof src === "string" && isYtdlpSource(src)) sources.add(src);
+function rejectYtSources(norm: NormalizedComposition): void {
+  const check = (src: unknown) => {
+    if (typeof src === "string" && src.startsWith("yt:")) {
+      throw new Error(
+        `'${src}' uses the yt: prefix, which kino does not support. Use a local file path or an http(s) URL instead.`
+      );
+    }
   };
   for (const bg of [norm.background, ...norm.scenes.map((s) => s.background)]) {
-    if (bg?.type === "image" || bg?.type === "video") add(bg.src);
+    if (bg?.type === "image" || bg?.type === "video") check(bg.src);
   }
   for (const scene of norm.scenes) {
     for (const el of scene.elements) {
-      if (el.type === "image" || el.type === "video") add(el.src);
+      if (el.type === "image" || el.type === "video") check(el.src);
     }
   }
   for (const track of norm.audio) {
-    add(track.src);
-    for (const seg of (track as any).segments ?? []) add(seg?.src);
-  }
-  if (sources.size === 0) return;
-  const cacheDir =
-    options.assetCache === false ? undefined : (options.assetCacheDir ?? defaultAssetCacheDir());
-  for (const src of sources) {
-    if (!options.ytdlp) {
-      throw new Error(
-        `'${src}' uses the yt: prefix, but yt-dlp support is off. Enable it with --ytdlp (yt-dlp must be installed).`
-      );
-    }
-    map.set(
-      src,
-      fetchWithYtdlp(ytdlpUrl(src), {
-        stagingDir: scratch,
-        cacheDir,
-        cookies: options.ytdlpCookies,
-      })
-    );
+    check(track.src);
+    for (const seg of (track as any).segments ?? []) check(seg?.src);
   }
 }
 
@@ -229,7 +214,7 @@ export async function renderFrames(
       cache: options.assetCache !== false,
       cacheDir: options.assetCacheDir,
     });
-    prestageYtSources(norm, scratch, staged.map, options);
+    rejectYtSources(norm);
     const stagedRef = { dir: scratch, map: staged.map };
     const stagedFile = (src: string): string | undefined => {
       const name = staged.map.get(src);

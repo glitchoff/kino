@@ -28,7 +28,6 @@ Nothing below is required. Each one enables a single feature.
 | `s.html()` without a browser | nothing extra | already installed with kino (`takumi-js`) |
 | `s.tak()` | nothing | built in |
 | Narration (`tts()`, `s.say()`) | [Piper](https://github.com/OHF-Voice/piper1-gpl) on `PATH` | see [Sound](#sound) |
-| `yt:` sources | `yt-dlp` on `PATH` | see [Images and video](#images-and-video) |
 | Word-level caption alignment | an aligner | see [Captions](#captions) |
 | GPU caption text (`render: "gpu"`) | the `gpucap` binary | `npx kino setup gpucap` |
 

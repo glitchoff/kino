@@ -199,7 +199,7 @@ describe("frame engine animation sampling", () => {
     await expect(draw.draw(ctx, 0)).rejects.toThrow(/no video frame loader/);
   });
 
-  test("yt: video element reaches the platform loader as-is (Node prestages it)", async () => {
+  test("yt: video element reaches the platform loader as-is (renderers reject yt: before drawing)", async () => {
     const seen: string[] = [];
     const comp = composition({ width: 160, height: 90, fps: 30 })
       .scene({ duration: 1, background: "#000000" }, (s) => {

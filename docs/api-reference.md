@@ -126,7 +126,7 @@ composition()
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `src` | `string \| TtsSpec` | File, URL, `yt:` source, or `tts()` spec |
+| `src` | `string \| TtsSpec` | File, URL, or `tts()` spec |
 | `id` | `string` | Names the track so another can duck under it |
 | `startTime` | `number \| string` | When it begins in the composition |
 | `offset` | `number \| string` | Where to start inside the source |
@@ -726,7 +726,7 @@ async function render(
 
 ### `RenderOptions`
 - `output: string` — Output video file path (e.g., `./out.mp4`).
-- `engine?: "ffmpeg" | "frames" | "auto"` — Which renderer composes the picture. Default `"auto"`: the frame engine (draws each frame on a canvas — skia-canvas in Node — with ffmpeg only decoding, encoding and muxing, so frames are exact and seekable), falling back to the ffmpeg filtergraph compiler for compositions it cannot draw yet (scene transitions, remote sources, browser HTML); an explicit `cache: true` also selects the ffmpeg segmented path unless `engine: "frames"` is set. `"frames"` forces the frame engine (v1 limits: video elements and backgrounds drawn from ffmpeg-decoded stills — `trimStart`/`speed` honoured, `cuts`/`keep` and `loop` skipped; no scene transitions, blends, masks, grades or chroma key; `yt:` prestaged through yt-dlp when `ytdlp: true`). See [Rendering](./rendering.md#render-engines).
+- `engine?: "ffmpeg" | "frames" | "auto"` — Which renderer composes the picture. Default `"auto"`: the frame engine (draws each frame on a canvas — skia-canvas in Node — with ffmpeg only decoding, encoding and muxing, so frames are exact and seekable), falling back to the ffmpeg filtergraph compiler for compositions it cannot draw yet (scene transitions, remote sources, browser HTML); an explicit `cache: true` also selects the ffmpeg segmented path unless `engine: "frames"` is set. `"frames"` forces the frame engine (v1 limits: video elements and backgrounds drawn from ffmpeg-decoded stills — `trimStart`/`speed` honoured, `cuts`/`keep` and `loop` skipped; no scene transitions, blends, masks or grades; `yt:` sources are not supported). See [Rendering](./rendering.md#render-engines).
 - `encoder?: VideoEncoder` — Target video encoder (`"libx264"`, `"h264_nvenc"`, `"hevc_nvenc"`, `"h264_qsv"`, `"h264_amf"`, `"h264_videotoolbox"`, or `"auto"`). Defaults to `"auto"`. With `"auto"`, Kino probes the host's ffmpeg binary and hardware (NVENC → QSV → AMF on Windows, VideoToolbox on macOS, NVENC → QSV → VAAPI on Linux) and picks the first GPU encoder that actually works, falling back to `"libx264"` if none does.
 - `preset?: string` — Encoder speed/quality preset. Presets are validated per encoder: NVENC accepts `p1`–`p7` (defaults to `"p2"` when unset or when given an x264-only name like `"veryfast"`), AMF maps to `"speed"`/`"balanced"`/`"quality"` (default `"speed"`), QSV and `libx264` accept x264-style presets (`"veryfast"`, `"ultrafast"`, `"medium"`, `"slow"`, …; default `"veryfast"`), VideoToolbox ignores it.
 - `crf?: number` — Encoder quality, 0–51 for libx264 where lower is better. Default `20`, which keeps text crisp; hardware encoders map this to their own quality control.
@@ -751,11 +751,9 @@ async function render(
 - `cache?: boolean` — Render as cached scene segments and join them with `-c copy`. **Opt-in**, and ffmpeg-engine only (`engine: "frames"` ignores it). Each segment is keyed by a hash of its scene, so editing one scene re-renders only the segments containing it (a transition couples neighbouring scenes, so at most two). Costs a second pass, so a one-shot render is faster without it; not compatible with `preview`.
 - `cacheDir?: string` — Where cached scene segments live. Default `.kino-cache/` beside the output; the cache never garbage-collects, so delete the directory to reclaim space.
 - `passes?: Pass[]` — Post-render passes applied in order to the finished file (video is stream-copied, so a pass costs seconds; the `speed` pass is the exception and re-encodes). With `cache: true` they run on the joined file, not per segment. See [Rendering](./rendering.md#post-render-passes).
-- `ytdlp?: boolean` — Allow `yt:` sources, fetched with the `yt-dlp` binary on `PATH`. Off by default; kino never installs yt-dlp.
-- `ytdlpCookies?: string` — Netscape cookie jar forwarded to yt-dlp as `--cookies`.
 - `scene?: string` — Render only this scene, by id; its timeline is rebased to zero.
 - `ram?: boolean` — Keep render scratch (staging files, caption PNGs, extracted artifacts) in memory instead of on disk. **Opt-in, default off.** On Windows there is no built-in RAM disk, so `KINO_RAMDISK` must name one or this falls back to disk with a warning.
-- `prescaleStills?: boolean` — Pre-scale still image elements to their drawn size once at staging time instead of resampling the looped source every frame. **Default on**; `false` (or `KINO_PRESCALE_STILLS=0`) disables it, and anything the pre-pass cannot handle (remote/`yt:` sources, videos, `fit: "none"`, failures) falls back to the original source.
+- `prescaleStills?: boolean` — Pre-scale still image elements to their drawn size once at staging time instead of resampling the looped source every frame. **Default on**; `false` (or `KINO_PRESCALE_STILLS=0`) disables it, and anything the pre-pass cannot handle (remote sources, videos, `fit: "none"`, failures) falls back to the original source.
 - `prescaledAssets?: Map<unknown, string>` — Pre-scaled still assets, keyed by element index. Set by `render()`/`exportComposition()`; direct `compile()` callers may pass their own. See `prescaleStills`.
 
 ```typescript

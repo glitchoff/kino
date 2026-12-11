@@ -2,7 +2,7 @@
  * Browserless HTML via [Takumi](https://takumi.kane.tw/).
  *
  * Markup is marked with a `tak:` prefix, mirroring the `yt:` convention used for
- * yt-dlp: the marker travels with the input, so `html("tak:…")` renders without
+ * the marker travels with the input, so `html("tak:…")` renders without
  * a browser wherever it appears, including through `.add()` outside a scene.
  */
 export const TAKUMI_PREFIX = "tak:";
