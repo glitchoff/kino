@@ -92,6 +92,12 @@ function isNarrationFit(value: SceneDuration): value is NarrationFit {
 export function resolveSceneDuration(duration: SceneDuration): number | string {
   if (!isNarrationFit(duration)) return duration;
 
+  if (duration.fit === "narration") {
+    throw new Error(
+      `A declarative narration fit (fit: "narration") needs TTS resolution first. ` +
+      `Run it through render()/serve() (which call resolveTtsTracks), or measure with await voice().`
+    );
+  }
   const seconds = duration.fit.seconds;
   if (!Number.isFinite(seconds) || seconds < 0) {
     throw new Error(`A narration fit needs a measured voice (got ${seconds} seconds). Did you await voice()?`);

@@ -30,13 +30,13 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
     border-bottom:1px solid var(--ink-400); flex:0 0 auto; }
   .title { margin:0; font-size:13px; font-weight:500; color:var(--text-2); }
   nav { display:flex; gap:4px; }
-  nav a { color:var(--text-3); text-decoration:none; padding:6px 12px; border-radius:6px;
+  nav a { color:var(--text-3); text-decoration:none; padding:8px 12px; border-radius:8px;
     transition:color .12s ease, background-color .12s ease; }
   nav a:hover { color:var(--text-2); }
   nav a.on { color:var(--text-1); background:var(--ink-300); }
   .spacer { margin-left:auto; }
   button.act { background:var(--ink-300); color:var(--text-1); border:1px solid var(--ink-500);
-    border-radius:8px; padding:6px 12px; font:inherit; cursor:pointer;
+    border-radius:8px; padding:8px 12px; font:inherit; cursor:pointer;
     transition:background-color .12s ease, border-color .12s ease; }
   button.act:hover:not(:disabled) { border-color:#4a4a54; }
   button.act:disabled { opacity:.4; cursor:default; }
@@ -44,25 +44,25 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   button.primary:hover:not(:disabled) { background:#f4f2ee; border-color:#f4f2ee; }
   .stage { flex:1; min-height:0; display:grid; place-items:center; padding:24px;
     background:var(--ink-000); }
-  video { max-width:100%; max-height:100%; border-radius:6px; background:#000; display:none;
-    box-shadow:0 18px 48px -12px rgba(0,0,0,.8), 0 0 0 1px var(--ink-400); }
-  canvas { max-width:100%; max-height:100%; border-radius:6px; background:#000; display:none;
-    box-shadow:0 18px 48px -12px rgba(0,0,0,.8), 0 0 0 1px var(--ink-400); }
+  video { max-width:100%; max-height:100%; border-radius:8px; background:#000; display:none;
+    box-shadow:0 0 0 1px var(--ink-400); }
+  canvas { max-width:100%; max-height:100%; border-radius:8px; background:#000; display:none;
+    box-shadow:0 0 0 1px var(--ink-400); }
 
   /* Transport: play button, timecode, timeline. Sits under the stage. */
-  .transport { display:none; align-items:center; gap:12px; padding:10px 16px;
+  .transport { display:none; align-items:center; gap:12px; padding:12px 16px;
     border-top:1px solid var(--ink-400); background:var(--ink-200); flex:0 0 auto; }
   .tc { font-family:ui-monospace,"SF Mono",Menlo,monospace; font-variant-numeric:tabular-nums;
     font-size:12px; color:var(--text-1); min-width:64px; }
   .tc.dim { color:var(--text-3); }
-  .track { position:relative; flex:1; height:28px; border-radius:6px;
+  .track { position:relative; flex:1; height:28px; border-radius:8px;
     background:var(--ink-300); border:1px solid var(--ink-400);
     cursor:pointer; touch-action:none; overflow:hidden; }
   .scenes { position:absolute; inset:0; display:flex; }
   .scene { position:absolute; top:0; bottom:0; border-right:1px solid var(--ink-500); }
   .scene:first-child { border-left:0; }
   .playhead { position:absolute; top:0; bottom:0; width:2px; background:var(--amber);
-    margin-left:-1px; pointer-events:none; box-shadow:0 0 6px rgba(217,154,78,.6); }
+    margin-left:-1px; pointer-events:none; }
   .hint { color:var(--text-3); font-size:13px; text-align:center; max-width:38ch; line-height:1.6; }
   .status { padding:12px 16px; border-top:1px solid var(--ink-400); color:var(--text-3);
     min-height:44px; flex:0 0 auto; font-size:12px; display:flex; align-items:center; gap:8px; }
@@ -76,19 +76,19 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .workbench { display:flex; flex:1; min-height:0; }
   .rail { width:300px; flex:0 0 auto; border-right:1px solid var(--ink-400); background:var(--ink-200);
     display:flex; flex-direction:column; overflow:hidden; }
-  .railhead { padding:14px 16px 10px; display:flex; flex-direction:column; gap:10px; }
+  .railhead { padding:16px 16px 12px; display:flex; flex-direction:column; gap:8px; }
   .railhead h3 { margin:0; font-size:13px; font-weight:500; color:var(--text-1); display:flex; align-items:baseline; gap:8px; }
   .railhead h3 .count { color:var(--text-3); font-size:11px; font-family:ui-monospace,monospace; }
   .railhead input { width:100%; height:32px; border-radius:8px; border:1px solid var(--ink-400); background:var(--ink-300);
-    color:var(--text-1); font:inherit; font-size:12px; padding:0 10px; outline:none; }
+    color:var(--text-1); font:inherit; font-size:12px; padding:0 12px; outline:none; }
   .railhead input::placeholder { color:var(--text-3); }
   .railhead input:focus { border-color:var(--ink-500); }
-  .railrows { overflow-y:auto; padding:2px 8px 8px; }
-  .scenerow { display:flex; gap:10px; align-items:center; width:100%; text-align:left; background:none;
-    border:0; border-radius:8px; color:var(--text-2); padding:6px 8px; font:inherit; cursor:pointer; }
+  .railrows { overflow-y:auto; padding:8px; }
+  .scenerow { display:flex; gap:8px; align-items:center; width:100%; text-align:left; background:none;
+    border:0; border-radius:8px; color:var(--text-2); padding:8px; font:inherit; cursor:pointer; }
   .scenerow:hover { background:var(--ink-300); }
   .scenerow.on { background:var(--ink-300); color:var(--text-1); box-shadow:inset 2px 0 0 var(--amber); }
-  .scenerow .thumb { width:64px; height:36px; flex:0 0 auto; border-radius:6px; border:1px solid var(--ink-400);
+  .scenerow .thumb { width:64px; height:36px; flex:0 0 auto; border-radius:4px; border:1px solid var(--ink-400);
     background-size:cover; background-position:center; background-color:var(--ink-300); }
   .scenerow .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
   .scenerow .du { font-family:ui-monospace,monospace; font-size:11px; color:var(--text-3); font-variant-numeric:tabular-nums; }
@@ -98,7 +98,7 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .workbench .stage { display:flex; overflow:auto; place-items:unset; }
   .workbench .stage canvas { margin:auto; max-width:none; max-height:none; flex:0 0 auto; }
   .workbench .hint { margin:auto; }
-  .fitpill { position:absolute; right:16px; bottom:16px; height:28px; padding:0 12px; border-radius:14px;
+  .fitpill { position:absolute; right:16px; bottom:16px; height:32px; padding:0 12px; border-radius:8px;
     background:var(--ink-300); border:1px solid var(--ink-400); color:var(--text-1); font:inherit; font-size:12px;
     display:none; align-items:center; gap:6px; cursor:pointer; z-index:3; }
   .fitpill:hover { background:var(--ink-400); }
@@ -107,7 +107,7 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   @keyframes exportslide { from { transform:translateX(-60%); } to { transform:translateX(260%); } }
   .exportbar.done .fill { animation:none; width:100%; transform:none; transition:width .25s ease; }
   .tlpanel { border-top:1px solid var(--ink-400); background:var(--ink-200); flex:0 0 auto; }
-  .trow { display:flex; align-items:center; gap:8px; padding:10px 16px 0; }
+  .trow { display:flex; align-items:center; gap:8px; padding:12px 16px 0; }
   .trow .tc { font-family:ui-monospace,monospace; font-size:13px; color:var(--text-1); font-variant-numeric:tabular-nums; }
   .trow .tc.dim { color:var(--text-3); font-size:12px; }
   .trow .center { display:flex; align-items:center; gap:4px; margin:0 auto; }
@@ -118,29 +118,33 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .tbtn.on { color:var(--amber); }
   .tbtn svg { display:block; }
   .trow input[type=range] { width:140px; accent-color:var(--amber); }
-  .tlbody { display:flex; padding:10px 16px 12px 0; }
+  .tlbody { display:flex; padding:12px 16px 12px 0; }
   .thead-col { width:104px; flex:0 0 auto; padding-left:16px; }
   .thead { display:flex; align-items:center; gap:6px; color:var(--text-3); font-size:11px; }
   .thead.rulerhead { height:22px; }
   .thead.cap { height:28px; } .thead.gfx { height:28px; }
-  .thead.vid { height:44px; } .thead.mus { height:44px; }
+  .thead.vid { height:44px; } .thead.mus { height:44px; } .thead.tts { height:28px; }
   .thead svg { flex:0 0 auto; }
   .tlscroll { flex:1; min-width:0; overflow-x:auto; overflow-y:hidden; }
   .tlinner { position:relative; }
-  .ruler { position:relative; height:22px; color:var(--text-3); font-family:ui-monospace,monospace; font-size:10px; }
+  .ruler { position:relative; height:22px; color:var(--text-3); font-family:ui-monospace,monospace; font-size:11px; }
   .ruler .tick { position:absolute; top:12px; width:1px; height:6px; background:var(--ink-500); }
   .ruler .ticklab { position:absolute; top:0; transform:translateX(3px); }
   .trackrow { position:relative; }
   .trackrow.cap { height:28px; } .trackrow.gfx { height:28px; }
-  .trackrow.vid { height:44px; } .trackrow.mus { height:44px; background:#122019; border-radius:6px; }
-  .chip { position:absolute; top:4px; height:20px; border-radius:6px; padding:0 7px; font-size:10px; line-height:20px;
-    color:#f2eefc; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-  .chip-cap { background:#6a5bc0; }
-  .chip-gfx { background:#b45a7d; }
-  .chip-pending { background:transparent; border:1px dashed var(--amber); color:var(--amber); cursor:pointer; }
-  .vidblock { position:absolute; top:2px; height:40px; border-radius:6px; border-right:1px solid var(--ink-000);
+  .trackrow.vid { height:44px; } .trackrow.mus { height:44px; background:#122019; border-radius:8px; }
+  .trackrow.tts { height:28px; }
+  .chip { position:absolute; top:4px; height:20px; border-radius:4px; padding:0 8px; font-size:11px; line-height:20px;
+    overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .chip-cap { background:#6a5bc0; color:#f2eefc; }
+  .chip-gfx { background:#b45a7d; color:#f2eefc; }
+  .chip-pending { background:var(--red); border:0; color:#fff; cursor:default; }
+  .chip-pending.is-rendering { background:var(--amber); color:#121214; }
+  .chip-pending.is-error { background:var(--red); color:#fff; }
+  .chip-pending.is-done { background:var(--ink-400); color:var(--text-1); }
+  .vidblock { position:absolute; top:2px; height:40px; border-radius:4px; border-right:1px solid var(--ink-000);
     background-color:#2b4a73; background-size:cover; background-position:center; overflow:hidden; }
-  .vidblock span { position:absolute; left:6px; bottom:4px; font-size:10px; color:#dbe7f5;
+  .vidblock span { position:absolute; left:8px; bottom:4px; font-size:11px; color:#dbe7f5;
     text-shadow:0 1px 3px rgba(0,0,0,.8); white-space:nowrap; }
   .wave { position:absolute; inset:0; width:100%; height:100%; }
   .tlpanel .playhead { top:0; bottom:0; width:2px; margin-left:-1px; background:rgba(255,255,255,.92);
@@ -153,6 +157,7 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   <header>
     <p class="title">Kino</p>
     <nav>${opts.nav}</nav>
+    <button class="act" id="ttsBtn" title="Synthesize missing TTS lines serially in the background" style="display:none">Synthesize TTS</button>
     <span class="spacer"><span class="topmeta" id="topmeta"></span></span>
     ${opts.body.includes("<!--actions-->") ? "" : ""}
   </header>
@@ -255,10 +260,11 @@ export function livePage(reload: boolean): string {
     <div class="tlbody">
       <div class="thead-col">
         <div class="thead rulerhead"></div>
-        <div class="thead cap"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M4 7h5M4 10h8"/></svg>Captions</div>
-        <div class="thead gfx"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 13L8 3l5 10M4.8 9.5h6.4"/></svg>Graphics</div>
+        <div class="thead cap" id="theadCap"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M4 7h5M4 10h8"/></svg>Captions</div>
+        <div class="thead gfx" id="theadGfx"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 13L8 3l5 10M4.8 9.5h6.4"/></svg>Graphics</div>
         <div class="thead vid"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="4" width="8" height="8" rx="1.5"/><path d="M9.5 6.5l5-2.5v8l-5-2.5"/></svg>Video</div>
         <div class="thead mus"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6 12.5V4l7-1.5v8"/><circle cx="4" cy="12.5" r="2"/><circle cx="11" cy="10.5" r="2"/></svg>Music</div>
+        <div class="thead tts" id="theadTts"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="4" width="13" height="8" rx="2"/><path d="M4 8h8"/></svg>TTS</div>
       </div>
       <div class="tlscroll" id="tlscroll">
         <div class="tlinner" id="tlinner">
@@ -267,6 +273,7 @@ export function livePage(reload: boolean): string {
           <div class="trackrow gfx" id="rowGfx"></div>
           <div class="trackrow vid" id="rowVid"></div>
           <div class="trackrow mus" id="rowMus"><canvas class="wave" id="wave"></canvas></div>
+          <div class="trackrow tts" id="rowTts"></div>
           <div class="playhead" id="head"></div>
         </div>
       </div>
@@ -476,10 +483,104 @@ tlinner.addEventListener("pointerup", (e) => {
   try { tlinner.releasePointerCapture(e.pointerId); } catch {}
 });
 
+const WARN_ICON = '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="vertical-align:-1px;margin-right:4px"><path d="M8 1.5L15 13H1L8 1.5z"/><path d="M8 6v3.5"/><circle cx="8" cy="11.4" r="0.6" fill="currentColor"/></svg>';
+
+// Poll the TTS job registry while any line is pending/rendering. Chips update
+// in place (queued → rendering → done); when the background queue finishes
+// the last line, reload once so the mix picks the new audio up.
+let ttsPollTimer = null, ttsSawPending = false, ttsReloaded = false;
+async function pollTtsStatus() {
+  try {
+    const d = await (await fetch("/api/tts-status")).json();
+    if (!d.success || !d.total) return;
+    const byKey = Object.fromEntries((d.jobs || []).map((j) => [j.key, j]));
+    const ttsBtn = document.getElementById("ttsBtn");
+    if (ttsBtn) {
+      const remaining = d.total - d.done;
+      ttsBtn.style.display = remaining > 0 ? "" : "none";
+      ttsBtn.textContent = d.running ? "Stop TTS" : (d.done > 0 ? "Resume TTS" : "Synthesize TTS");
+      ttsBtn.disabled = false;
+    }
+    let anyPending = false;
+    document.querySelectorAll(".chip-pending").forEach((el) => {
+      const job = byKey[el.dataset.ttsKey];
+      if (!job) return;
+      const span = el.querySelector("span");
+      el.classList.toggle("is-rendering", job.state === "rendering");
+      el.classList.toggle("is-error", job.state === "error");
+      el.classList.toggle("is-done", job.state === "done");
+      if (job.state === "rendering") {
+        if (span) span.textContent = "synthesizing";
+        el.title = "Synthesizing in background";
+        anyPending = true;
+      } else if (job.state === "error") {
+        if (span) span.textContent = "failed";
+        el.title = (job.error || "TTS failed") + " — click chip to retry";
+        el.dataset.busy = "";
+      } else if (job.state === "done") {
+        if (span) span.textContent = el.dataset.label || span.textContent;
+        el.title = el.dataset.label || "";
+      } else {
+        if (span) span.textContent = "not synthesized";
+        el.title = "Not synthesized yet — renders serially in background";
+        anyPending = true;
+      }
+    });
+    if (d.queued || d.rendering) {
+      ttsSawPending = true;
+      setStatus(d.running
+        ? '<span class="live">TTS</span> synthesizing · ' + d.done + "/" + d.total + " lines ready"
+        : '<span class="live">TTS</span> ' + d.done + "/" + d.total + " lines ready · press Synthesize TTS");
+      // While the first build is still in flight the canvas is hidden behind
+      // the hint — make the wait legible instead of a frozen "Loading…".
+      const hintEl = document.getElementById("hint");
+      if (hintEl && hintEl.style.display !== "none") {
+        hintEl.textContent = "Loading the live composition. TTS rendering in background · " + d.done + "/" + d.total + " lines ready — preview opens with placeholders, audio joins when ready.";
+      }
+    } else if (ttsSawPending && !ttsReloaded && d.error === 0) {
+      ttsReloaded = true;
+      setStatus("TTS finished — reloading preview");
+      setTimeout(() => location.reload(), 350);
+      return;
+    }
+    if (!anyPending && !d.queued && !d.rendering) { clearInterval(ttsPollTimer); ttsPollTimer = null; }
+    // A rendered line joins the mix on reload — but never yank the
+    // page mid-playback; defer until paused (renderPending click path
+    // reloads immediately, by explicit user action).
+    const doneNow = (d.jobs || []).filter((j) => j.state === "done").map((j) => j.key).join(",");
+    if (ttsSawPending && doneNow !== pollTtsStatus._seenDone && doneNow) {
+      const firstDone = !pollTtsStatus._seenDone;
+      pollTtsStatus._seenDone = doneNow;
+      if (!firstDone && !(audio && !audio.paused)) {
+        // playback paused (or no audio element): safe to reload for audio
+      }
+      if (!firstDone && (!audio || audio.paused)) {
+        setStatus("TTS line ready — reloading preview with audio");
+        setTimeout(() => location.reload(), 300);
+      }
+    }
+  } catch {}
+}
+document.getElementById("ttsBtn")?.addEventListener("click", async () => {
+  const btn = document.getElementById("ttsBtn");
+  const stop = btn && btn.textContent.startsWith("Stop");
+  btn.disabled = true;
+  try {
+    await fetch(stop ? "/api/tts-stop" : "/api/tts-start", { method: "POST" });
+  } catch {}
+  pollTtsStatus();
+});
+
+function startTtsPoll() {
+  if (ttsPollTimer) return;
+  pollTtsStatus();
+  ttsPollTimer = setInterval(pollTtsStatus, 1500);
+}
+
 async function renderPending(pend, el) {
   if (el.dataset.busy) return;
   el.dataset.busy = "1";
-  el.textContent = "rendering…";
+  { const span = el.querySelector("span"); if (span) span.textContent = "rendering…"; else el.textContent = "rendering…"; }
   setStatus('<span class="live">Rendering TTS line</span>');
   try {
     const d = await (await fetch("/api/tts-render", {
@@ -500,6 +601,29 @@ async function renderPending(pend, el) {
   }
 }
 
+// Real-editor lane packing: items that overlap in time stack onto
+// additional sub-lanes below instead of covering each other. Returns a
+// lane index per item plus the lane count (row grows to fit).
+function packLanes(items) {
+  const laneEnds = [];
+  const laneOf = new Map();
+  const sorted = [...items].sort((a, b) => a.start - b.start || a.end - b.end);
+  for (const it of sorted) {
+    let lane = laneEnds.findIndex((end) => end <= it.start + 0.001);
+    if (lane === -1) { lane = laneEnds.length; laneEnds.push(it.end); }
+    else laneEnds[lane] = it.end;
+    laneOf.set(it, lane);
+  }
+  return { laneOf, lanes: Math.max(1, laneEnds.length) };
+}
+const LANE_PITCH = 24;
+function laneHeight(lanes) { return Math.max(28, lanes * LANE_PITCH + 8); }
+function syncLaneHeights(rowEl, headEl, lanes) {
+  const h = laneHeight(lanes) + "px";
+  if (rowEl) rowEl.style.height = h;
+  if (headEl) headEl.style.height = h;
+}
+
 function layoutTimeline() {
   const innerW = Math.max(320, Math.ceil(DURATION * pxPerSec));
   tlinner.style.width = innerW + "px";
@@ -518,37 +642,60 @@ function layoutTimeline() {
     lab.textContent = fmtSec(t);
     ruler.appendChild(lab);
   }
-  const rowCap = $("rowCap"), rowGfx = $("rowGfx"), rowVid = $("rowVid");
+  const rowCap = $("rowCap"), rowGfx = $("rowGfx"), rowVid = $("rowVid"), rowTts = $("rowTts");
   rowCap.innerHTML = ""; rowGfx.innerHTML = ""; rowVid.innerHTML = "";
+  if (rowTts) rowTts.innerHTML = "";
+  const capPack = packLanes(CAPS);
   for (const w of CAPS) {
     const d = document.createElement("div");
     d.className = "chip chip-cap";
     d.style.left = (w.start * pxPerSec) + "px";
+    d.style.top = (4 + capPack.laneOf.get(w) * LANE_PITCH) + "px";
     d.style.width = Math.max(18, (w.end - w.start) * pxPerSec) + "px";
     d.textContent = w.label;
     d.title = w.label;
-    const pend = PENDING.find((p) => w.start >= p.start && w.start < p.end);
-    if (pend) {
-      d.classList.add("chip-pending");
-      d.textContent = "TTS not rendered";
-      d.title = "TTS not rendered — click to render this line";
-      d.addEventListener("pointerdown", (e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        renderPending(pend, d);
-      });
-    }
     rowCap.appendChild(d);
   }
+  syncLaneHeights(rowCap, $("theadCap"), capPack.lanes);
+  // TTS lane: one block per pending/rendering TTS line, from the pending
+  // registry only — caption words are never marked (not every caption is
+  // a TTS line, and TTS state is line-level, not word-level).
+  if (rowTts) {
+    const ttsPack = packLanes(PENDING);
+    for (const p of PENDING) {
+      const d = document.createElement("div");
+      d.className = "chip chip-pending";
+      d.style.left = (p.start * pxPerSec) + "px";
+      d.style.top = (4 + ttsPack.laneOf.get(p) * LANE_PITCH) + "px";
+      d.style.width = Math.max(18, (p.end - p.start) * pxPerSec) + "px";
+      d.dataset.ttsKey = p.key;
+      const words = CAPS.filter((w) => w.start >= p.start && w.start < p.end).map((w) => w.label);
+      d.dataset.label = words.join(" ") || "TTS line";
+      if (p.rendered) {
+        d.classList.add("is-done");
+        d.innerHTML = '<span></span>';
+        d.querySelector("span").textContent = d.dataset.label;
+        d.title = d.dataset.label;
+      } else {
+        d.innerHTML = WARN_ICON + '<span>not synthesized</span>';
+        d.title = "Not synthesized yet — renders serially in background";
+      }
+      rowTts.appendChild(d);
+    }
+    syncLaneHeights(rowTts, $("theadTts"), ttsPack.lanes);
+  }
+  const gfxPack = packLanes(GFX);
   for (const g of GFX) {
     const d = document.createElement("div");
     d.className = "chip chip-gfx";
     d.style.left = (g.start * pxPerSec) + "px";
+    d.style.top = (4 + gfxPack.laneOf.get(g) * LANE_PITCH) + "px";
     d.style.width = Math.max(18, (g.end - g.start) * pxPerSec) + "px";
     d.textContent = g.label;
     d.title = g.label;
     rowGfx.appendChild(d);
   }
+  syncLaneHeights(rowGfx, $("theadGfx"), gfxPack.lanes);
   for (const s of SCENES) {
     const d = document.createElement("div");
     d.className = "vidblock";
@@ -635,7 +782,11 @@ async function init() {
       await f.load();
       document.fonts.add(f);
     })());
-    await Promise.all(loads);
+    // Fonts must never gate the first frame: draw immediately with the
+    // fallback face, redraw once the real faces land. (A slow font URL
+    // used to leave the page on "Loading the live composition." while
+    // TTS synthesized in the background — preview looked broken.)
+    Promise.all(loads).then(() => { try { drawAt(at); } catch {} });
 
     drawer = new FrameDraw(norm, {
       loadImage,
@@ -710,6 +861,7 @@ async function init() {
     pxPerSec = fitScale;
     $("zoom").value = String(fitScale);
     layoutTimeline();
+    startTtsPoll();
 
     seek(0);
     // HMR reloads land back where you were scrubbing, not at zero.
@@ -738,6 +890,8 @@ exportBtn.textContent = "Export";
 exportBtn.style.marginLeft = "12px";
 exportBtn.title = "Render the full-size MP4 (cached segments are reused)";
 document.querySelector("header").appendChild(exportBtn);
+// TTS button sits immediately left of Export in the top bar.
+document.querySelector("header").insertBefore(document.getElementById("ttsBtn"), exportBtn);
 const exportBar = $("exportbar");
 let exportTimer = 0, exportStartedAt = 0;
 function exportStop(resetLabel) {
@@ -785,6 +939,7 @@ addEventListener("beforeunload", () => {
   try { sessionStorage.setItem("kino-live-at", String(at)); } catch {}
 });
 
+startTtsPoll();
 init();`,
     reload,
   });

@@ -12,8 +12,13 @@ export interface KinoTransition {
 
 /** A scene sized to a measured line of speech. */
 export interface NarrationFit {
-  /** The `Voice` returned by `await voice(...)`. */
-  fit: { readonly __kinoVoice: true; readonly seconds: number };
+  /**
+   * The `Voice` returned by `await voice(...)`, or `"narration"` for the
+   * declarative form: `resolveTtsTracks` (run by render()/serve()) sizes
+   * the scene from the scene's own `s.say()` lines — measured WAV
+   * duration when rendered, a speaking-rate estimate while pending.
+   */
+  fit: { readonly __kinoVoice: true; readonly seconds: number } | "narration";
   /** Seconds added after the speech so the last word is not clipped. Default 0.6. */
   pad?: number;
   /** Seconds added before the speech. Default 0. */

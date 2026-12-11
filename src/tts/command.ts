@@ -1,5 +1,18 @@
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
+
+/** The command-engine child currently synthesizing, if any. serve()'s
+ *  Stop button kills it; the line re-queues instead of erroring. */
+let activeChild: ChildProcess | undefined;
+let activeCancelled = false;
+export class TtsCancelledError extends Error {
+  override readonly name = "TtsCancelledError";
+  constructor() { super("TTS synthesis cancelled"); }
+}
+export function cancelActiveCommandSynth(): void {
+  activeCancelled = true;
+  activeChild?.kill("SIGKILL");
+}
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -162,12 +175,12 @@ export function scriptStamp(command: string): string {
  * `{out}` needs no knowledge of the cache. A program that prints a path
  * instead is not supported on purpose: two conventions is one too many.
  */
-export function synthesizeWithCommand(
+export async function synthesizeWithCommand(
   text: string,
   options: CommandEngineOptions,
   cacheDir: string,
   rate = 1
-): CommandEngineResult {
+): Promise<CommandEngineResult> {
   const key = commandCacheKey(text, options, rate);
   const out = join(cacheDir, `${key}.wav`);
   const argv = buildCommandArgs(options.command, {
@@ -188,14 +201,26 @@ export function synthesizeWithCommand(
   const withPart = argv.map((arg) => (arg === out ? part : arg));
 
   const program = withPart[0]!;
-  const res = spawnSync(program, withPart.slice(1), {
-    encoding: "utf-8",
-    timeout: options.timeoutMs ?? 600_000,
-    maxBuffer: 16 * 1024 * 1024,
+  // Async spawn, never spawnSync: synthesis takes seconds-to-minutes
+  // (Chatterbox) and a synchronous spawn freezes the whole process —
+  // in serve() that meant /live, /api/live-comp and /api/tts-status all
+  // hung for the full generation while a line rendered in "background".
+  activeCancelled = false;
+  const res = await new Promise<{ status: number | null; stdout: string; stderr: string; error?: NodeJS.ErrnoException }>((resolvePromise) => {
+    const child = spawn(program, withPart.slice(1), { stdio: ["ignore", "pipe", "pipe"] });
+    activeChild = child;
+    let stdout = "";
+    let stderr = "";
+    const timer = setTimeout(() => child.kill("SIGKILL"), options.timeoutMs ?? 600_000);
+    child.stdout?.on("data", (d) => { stdout += String(d); });
+    child.stderr?.on("data", (d) => { stderr += String(d); });
+    child.on("error", (error) => { clearTimeout(timer); activeChild = undefined; resolvePromise({ status: null, stdout, stderr, error: error as NodeJS.ErrnoException }); });
+    child.on("close", (status) => { clearTimeout(timer); activeChild = undefined; resolvePromise({ status, stdout, stderr }); });
   });
+  if (activeCancelled) throw new TtsCancelledError();
 
   if (res.error) {
-    if ((res.error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (res.error.code === "ENOENT") {
       throw new Error(
         `TTS command not found: '${program}'.\n` +
           `  The 'command' engine runs whatever program the template names.\n` +

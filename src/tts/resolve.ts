@@ -10,6 +10,7 @@ import {
   customCacheKey,
   synthesizeToWav,
   ttsCacheKey,
+  wavDuration,
   type TtsSpec,
 } from "./piper.js";
 import { commandCacheKey, type CommandEngineOptions } from "./command.js";
@@ -143,9 +144,43 @@ export async function resolveTtsTracks(
     };
   });
 
+  // Declarative narration fits: size scenes whose duration is
+  // { fit: "narration" } from their own say() lines — measured WAV
+  // duration when rendered, speaking-rate estimate while pending
+  // (the estimate is replaced by the real duration once synthesized
+  // and the build re-resolves).
+  const estimateSeconds = (text: string) => {
+    const words = text.trim().split(/\s+/).filter(Boolean).length;
+    return Math.max(1.2, words * 0.38);
+  };
+  const fittedScenes = resolvedScenes.map((scene, si) => {
+    const dur = (scene as { duration?: unknown }).duration as
+      | { fit?: unknown; pad?: number; lead?: number; min?: number }
+      | undefined;
+    if (!dur || typeof dur !== "object" || dur.fit !== "narration") return scene;
+    const origNarration = ((comp.scenes[si] as { narration?: unknown[] }).narration ?? []) as unknown[];
+    const resolvedNarration = ((scene as { narration?: unknown[] }).narration ?? []) as unknown[];
+    let seconds = 0;
+    for (let ni = 0; ni < origNarration.length; ni++) {
+      const entry = origNarration[ni];
+      const resolved = resolvedNarration[ni];
+      const text = isTtsSpec(entry) ? entry.text : isVoice(entry) ? entry.spec.text : "";
+      if (typeof resolved === "string" && resolved !== "tts-pending.wav") {
+        seconds += wavDuration(resolved) ?? estimateSeconds(text);
+      } else if (isVoice(entry)) {
+        seconds += entry.seconds;
+      } else {
+        seconds += estimateSeconds(text);
+      }
+    }
+    if (seconds <= 0) seconds = estimateSeconds("");
+    const total = (dur.lead ?? 0) + seconds + (dur.pad ?? 0.6);
+    return { ...scene, duration: dur.min !== undefined ? Math.max(dur.min, total) : total };
+  });
+
   return {
     ...comp,
-    scenes: resolvedScenes,
+    scenes: fittedScenes,
     ...(audio ? { audio: Array.isArray(audio) ? resolvedTracks : resolvedTracks[0] } : {}),
   };
 }

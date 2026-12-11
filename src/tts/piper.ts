@@ -1,6 +1,6 @@
 import { cacheRoot } from "../pipeline/scratch.js";
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { synthesizeWithCommand, type CommandEngineOptions } from "./command.js";
@@ -310,10 +310,10 @@ export async function synthesizeToWav(text: string, options: TtsOptions = {}): P
     if (options.cacheDir === false) {
       // A command engine has no other place to write; give it a scratch dir.
       const dir = join(defaultTtsCacheDir(), "uncached");
-      return synthesizeWithCommand(text, options as CommandEngineOptions, dir, options.rate ?? 1).path;
+      return (await synthesizeWithCommand(text, options as CommandEngineOptions, dir, options.rate ?? 1)).path;
     }
     const dir = options.cacheDir ?? defaultTtsCacheDir();
-    return synthesizeWithCommand(text, options as CommandEngineOptions, dir, options.rate ?? 1).path;
+    return (await synthesizeWithCommand(text, options as CommandEngineOptions, dir, options.rate ?? 1)).path;
   }
 
   const spec = resolveVoice(options.voice);
@@ -347,14 +347,20 @@ export async function synthesizeToWav(text: string, options: TtsOptions = {}): P
   writeFileSync(inputFile, `${text}\n`, "utf-8");
   args.push("-i", inputFile);
 
-  const res = spawnSync("piper", args, {
-    encoding: "utf-8",
-    timeout: 300_000,
-    maxBuffer: 16 * 1024 * 1024,
+  // Async for the same reason as command.ts: a synchronous piper spawn
+  // freezes serve()'s event loop for the whole line.
+  const res = await new Promise<{ status: number | null; stderr: string; error?: NodeJS.ErrnoException }>((resolvePromise) => {
+    const child = spawn("piper", args, { stdio: ["ignore", "pipe", "pipe"] });
+    let stderr = "";
+    const timer = setTimeout(() => child.kill("SIGKILL"), 300_000);
+    child.stderr?.on("data", (d) => { stderr += String(d); });
+    child.stdout?.on("data", () => undefined);
+    child.on("error", (error) => { clearTimeout(timer); resolvePromise({ status: null, stderr, error: error as NodeJS.ErrnoException }); });
+    child.on("close", (status) => { clearTimeout(timer); resolvePromise({ status, stderr }); });
   });
 
   if (res.error) {
-    if ((res.error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(INSTALL_HINT);
+    if (res.error.code === "ENOENT") throw new Error(INSTALL_HINT);
     throw res.error;
   }
   if (res.status !== 0 || !existsSync(out) || statSync(out).size === 0) {

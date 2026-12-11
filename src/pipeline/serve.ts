@@ -1,14 +1,13 @@
 ﻿import { Hono } from "hono";
 import { serve as honoServe } from "@hono/node-server";
 import { createReadStream, existsSync, mkdirSync, statSync } from "node:fs";
+import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { render } from "./render.js";
 import { livePage } from "./serve-pages.js";
-import { Canvas, FontLibrary, loadImage } from "skia-canvas";
-import { FrameDraw } from "./frame-draw.js";
 import { makeVideoFrameLoader } from "./video-frame.js";
 import { renderTakumiElements } from "./elements/takumi-elements.js";
 import { renderAudioWav } from "./render-frames.js";
@@ -23,9 +22,45 @@ import {
   ttsSpecRendered,
 } from "../tts/resolve.js";
 import { synthesizeToWav } from "../tts/piper.js";
+import { cancelActiveCommandSynth, TtsCancelledError } from "../tts/command.js";
 import { resolveIsolateTracks, compositionHasIsolate } from "./resolve-isolate.js";
 import type { KinoComposition } from "../types/index.js";
 import type { RenderOptions } from "../types/render.js";
+
+// Lazy native preview modules: skia-canvas + FrameDraw are only needed by
+// /api/frame (server-side stills). Loading them at module scope made every
+// `tsx watch` restart pay native-module + font-registration boot cost
+// before the port even listened — the /live page sat on its loading hint
+// while the composition itself builds in ~20ms. Dynamic-import on first
+// frame request; /live, /api/live-comp and /api/tts-status never wait.
+let skiaMod: typeof import("skia-canvas") | undefined;
+let frameMod: typeof import("./frame-draw.js") | undefined;
+let skiaPromise: Promise<void> | undefined;
+async function loadSkia(): Promise<void> {
+  skiaPromise ??= (async () => {
+    skiaMod = await import("skia-canvas");
+    frameMod = await import("./frame-draw.js");
+  })();
+  await skiaPromise;
+}
+
+/** fs file → web ReadableStream that survives client disconnects.
+ *  Casting a node fs.ReadStream directly (as unknown as ReadableStream)
+ *  throws ERR_INVALID_STATE ("ReadableStream is already closed") from
+ *  undici when the browser reloads mid-download — e.g. the /live page
+ *  reloading itself the moment background TTS finishes. That unhandled
+ *  throw killed the whole preview server ("Loading the live
+ *  composition." forever). toWeb() + an error swallow fixes the class. */
+function fileResponse(file: string): ReadableStream {
+const nodeStream = createReadStream(file);
+nodeStream.on("error", () => undefined);
+return Readable.toWeb(nodeStream) as unknown as ReadableStream;
+}
+function rangedFileResponse(file: string, start: number, end: number): ReadableStream {
+const nodeStream = createReadStream(file, { start, end });
+nodeStream.on("error", () => undefined);
+return Readable.toWeb(nodeStream) as unknown as ReadableStream;
+}
 
 /**
  * A live preview server for a composition.
@@ -73,35 +108,10 @@ export interface ServeOptions extends Omit<RenderOptions, "output" | "cache" | "
   reload?: boolean;
   /** Directory for the render cache and live mix. Default `.kino-serve` beside cwd. */
   dir?: string;
-  /**
-   * How `/live` treats TTS lines whose audio is not in the cache yet.
-   * - `"skip"` (default): unrendered lines stay dashed placeholders
-   *   (click-to-render per line); the preview never blocks on synthesis.
-   * - `"background"`: like `"skip"`, plus a background queue synthesises
-   *   the missing lines one by one; each arrival invalidates the cached
-   *   live build, so the mix picks the line up on the next request.
-   * - `"preview"`: synthesize unrendered lines with `previewTts`
-   *   (default: the built-in Piper voice) — a cheap local stand-in so
-   *   every line is audible in preview without touching the real,
-   *   possibly remote, engines. Preview audio is cached under the
-   *   preview options only; it never marks a real line rendered.
-   * - `"await"`: synthesise everything before the first `/live` response
-   *   (the old render-equivalent behaviour; slow on a cold cache).
-   * The Export button (`/api/render`) always renders the full mix.
-   *
-   * Note: this governs specs the composition still carries at serve
-   * time. A script that `await`s `voice()` handles while building
-   * synthesises eagerly at import, before `serve()` is reached —
-   * for preview-first scripts use declarative `say(text, spec)`.
-   */
-  ttsMode?: "await" | "skip" | "background" | "preview";
-  /**
-   * Stand-in TTS options for `ttsMode: "preview"` — e.g. a local
-   * KittenTTS command engine:
-   * `{ engine: "command", command: "kitten --text {text} --out {out}" }`.
-   * Default: built-in Piper (`{}`). Ignored in other modes.
-   */
-  previewTts?: import("../tts/piper.js").TtsOptions;
+  // No TTS mode: the preview build never synthesizes. Missing lines show
+  // as pending chips; the Synthesize TTS button (POST /api/tts-start)
+  // runs the serial queue in parallel with the preview. The Export
+  // button (`/api/render`) always renders the full mix.
 }
 
 export interface ServeHandle {
@@ -167,7 +177,7 @@ export async function serve(
     try {
       // Only render options reach `render()`; the serve-only keys are dropped so
       // a stray `port` never lands in a render.
-      const { port, height: _h, reload, dir: _d, ttsMode: _tm, previewTts: _pt, ...renderOptions } = options;
+      const { port, height: _h, reload, dir: _d, ...renderOptions } = options;
       // `?full=1` (the /live Export button) renders at the composition's own
       // size; without it the render runs at the proxy height (the
       // `height` option) for a quick small file.
@@ -236,43 +246,80 @@ export async function serve(
   // video itself; ffmpeg extracts the still per timestamp).
   const loadVideoFrame = makeVideoFrameLoader({
     ffmpegBin: getFFmpegBinaryPath(options.ffmpegPath),
-    loadImage: (p) => loadImage(p),
+    loadImage: async (p) => { await loadSkia(); return skiaMod!.loadImage(p); },
     resolveSrc: (src) => {
       const assetM = src.match(/^\/api\/asset\/(\d+)$/);
       if (assetM) return assetPaths[Number(assetM[1])] ?? src;
       return /^https?:\/\//i.test(src) ? src : resolve(src);
     },
   });
+  // Per-line TTS job state for the timeline: queued → rendering → done/error.
+  // The page polls GET /api/tts-status; the Synthesize button drives the queue.
+  const ttsJobs = new Map<string, { state: "queued" | "rendering" | "done" | "error"; error?: string }>();
+  let ttsQueueRunning = false;
+  let ttsStopRequested = false;
+  /** Serial synthesis queue: one line at a time, in parallel with the
+   *  preview (async spawn — never blocks the event loop). Stop is
+   *  cooperative: the current line finishes, the rest stay queued. */
+  function startTtsQueue(): void {
+    if (ttsQueueRunning) return;
+    ttsQueueRunning = true;
+    ttsStopRequested = false;
+    void enqueue(async () => {
+      let renderedAny = false;
+      try {
+        for (const spec of collectTtsSpecs(composition)) {
+          if (ttsStopRequested) break;
+          const key = ttsSpecCacheKey(spec);
+          if (ttsSpecRendered(spec)) { ttsJobs.set(key, { state: "done" }); continue; }
+          ttsJobs.set(key, { state: "rendering" });
+          try {
+            await synthesizeToWav(spec.text, spec.options);
+            ttsJobs.set(key, { state: "done" });
+            renderedAny = true;
+          } catch (err) {
+            if (err instanceof TtsCancelledError) {
+              ttsJobs.set(key, { state: "queued" });
+              break;
+            }
+            ttsJobs.set(key, { state: "error", error: err instanceof Error ? err.message : String(err) });
+          }
+        }
+      } finally {
+        ttsQueueRunning = false;
+        if (renderedAny) livePromise = undefined;
+      }
+    }).catch(() => { ttsQueueRunning = false; });
+  }
   // The mix filename is content-keyed (see /api/mix.wav below).
   let livePromise: Promise<{
     norm: ReturnType<typeof normalizeComposition>;
     takumi: Record<string, string>;
     hasAudio: boolean;
-    pendingTts: { index: number; key: string; start: number; end: number }[];
+    pendingTts: { index: number; key: string; start: number; end: number; rendered?: boolean }[];
   }> | undefined;
 
   function ensureLive() {
     if (!livePromise) {
       livePromise = (async () => {
+        const t0 = Date.now();
+        const lap = (label: string) => { if (options.verbose) console.log(`[kino:live] ${label} ${Date.now() - t0}ms`); };
         const ffmpegBin = getFFmpegBinaryPath(options.ffmpegPath);
-        // Cold TTS lines stay placeholders instead of blocking the preview
-        // on synthesis; the timeline offers click-to-render for each.
-        // `ttsMode: "await"` opts out of skipping (full synth up front);
-        // `"background"` skips here and backfills via the queue below.
-        const ttsMode = options.ttsMode ?? "skip";
+        // Cold TTS lines stay placeholders — the build NEVER synthesizes.
+        // Synthesis is button-driven (startTtsQueue) or Export-driven.
         const step0 = compositionHasTts(composition)
-          ? await resolveTtsTracks(composition, {
-              skipUnrendered: ttsMode !== "await",
-              ...(ttsMode === "preview" ? { previewOptions: options.previewTts ?? {} } : {}),
-            })
+          ? await resolveTtsTracks(composition, { skipUnrendered: true })
           : composition;
         const resolved = compositionHasIsolate(step0)
           ? await resolveIsolateTracks(step0, { ffmpegBin, verbose: options.verbose })
           : step0;
         // Takumi temp files intentionally stay alive for the process: the
         // live page keeps referencing them. A dev server's lifetime bounds it.
+        lap("tts-resolved");
         const takumi = await renderTakumiElements(resolved);
+        lap("takumi");
         const norm = normalizeComposition(resolved);
+        lap("normalized");
 
         const assetUrl = new Map<string, string>();
         const fontUrl = new Map<string, string>();
@@ -322,24 +369,46 @@ export async function serve(
         for (const [flat, path] of takumi.paths) {
           takumiJson[String(flat)] = regAsset(resolve(path));
         }
-        // Placeholder tracks ↔ pending specs, both in collect order (audio
-        // tracks, then scene narration); zip by position among the pending.
-        const pendingSpecs = collectTtsSpecs(composition).filter((s) => !ttsSpecRendered(s));
-        const pendingTts: { index: number; key: string; start: number; end: number }[] = [];
+        // Every TTS line gets a lane entry (rendered or not) so the page
+        // can draw the full audio lane, not just the missing lines.
+        // Rendered tracks match by cache filename (<key>.wav); pending
+        // placeholders zip by position among the unrendered specs.
+        const allSpecs = collectTtsSpecs(composition);
+        const pendingSpecs = allSpecs.filter((s) => !ttsSpecRendered(s));
+        const pendingTts: { index: number; key: string; start: number; end: number; rendered: boolean }[] = [];
+        const trackEnd = (t: (typeof norm.audio)[number]) => {
+          const later = norm.audio.slice(norm.audio.indexOf(t) + 1).find((x) => x.startTime > t.startTime);
+          return later
+            ? later.startTime
+            : t.duration !== undefined
+              ? t.startTime + t.duration
+              : norm.duration;
+        };
+        let pendingCursor = 0;
         norm.audio.forEach((t, i) => {
-          if (t.src !== "tts-pending.wav") return;
-          const spec = pendingSpecs[pendingTts.length];
-          const later = norm.audio.slice(i + 1).find((x) => x.startTime > t.startTime);
-          pendingTts.push({
-            index: i,
-            key: spec ? ttsSpecCacheKey(spec) : "",
-            start: t.startTime,
-            end: later
-              ? later.startTime
-              : t.duration !== undefined
-                ? t.startTime + t.duration
-                : norm.duration,
-          });
+          const srcStr = typeof t.src === "string" ? t.src : "";
+          const base = srcStr.split(/[\\/]/).pop() ?? "";
+          if (srcStr === "tts-pending.wav") {
+            const spec = pendingSpecs[pendingCursor++];
+            pendingTts.push({
+              index: i,
+              key: spec ? ttsSpecCacheKey(spec) : "",
+              start: t.startTime,
+              end: trackEnd(t),
+              rendered: false,
+            });
+            return;
+          }
+          const spec = allSpecs.find((s) => base === `${ttsSpecCacheKey(s)}.wav`);
+          if (spec) {
+            pendingTts.push({
+              index: i,
+              key: ttsSpecCacheKey(spec),
+              start: t.startTime,
+              end: trackEnd(t),
+              rendered: true,
+            });
+          }
         });
         return {
           norm,
@@ -349,26 +418,13 @@ export async function serve(
         };
       })();
     }
-    // Background TTS: once the first (skipped) build is live, synthesise
-    // the missing specs through the same serial queue as renders, then
-    // drop the cached build so the next mix request re-resolves with
-    // the newly rendered lines included. One queue run per serve() —
-    // incremental in that every line lands in the shared on-disk cache
-    // and survives restarts; a restart re-queues only what's missing.
-    if ((options.ttsMode ?? "skip") === "background" && !backgroundTtsStarted) {
-      backgroundTtsStarted = true;
-      void livePromise
-        .then(() =>
-          enqueue(async () => {
-            await resolveTtsTracks(composition);
-            livePromise = undefined;
-          }),
-        )
-        .catch(() => undefined);
-    }
+    // Synthesis is user-started only (Synthesize TTS button →
+    // POST /api/tts-start): never on preview load. The first build
+    // returns with pending placeholders and the page paints
+    // immediately; the queue then runs serially in parallel with the
+    // preview, each finished line flips its chip and joins on reload.
     return livePromise;
   }
-  let backgroundTtsStarted = false;
 
   /**
    * One composited frame as PNG: `GET /api/frame?t=<seconds>`.
@@ -386,12 +442,15 @@ export async function serve(
     let alias = fontAliases.get(path);
     if (!alias) {
       alias = `kino-frame-${fontAliases.size}`;
-      FontLibrary.use({ [alias]: [path] });
+      skiaMod!.FontLibrary.use({ [alias]: [path] });
       fontAliases.set(path, alias);
     }
     return alias;
   }
   app.get("/api/frame", async (c) => {
+    await loadSkia();
+    const { Canvas, loadImage } = skiaMod!;
+    const { FrameDraw } = frameMod!;
     const raw = Number(c.req.query("t") ?? c.req.query("time") ?? 0);
     const { norm, takumi } = await ensureLive();
     const t = Math.min(Math.max(Number.isFinite(raw) ? raw : 0, 0), norm.duration);
@@ -420,6 +479,7 @@ export async function serve(
     });
   });
 
+
   const MIME: Record<string, string> = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
@@ -438,7 +498,7 @@ export async function serve(
     if (!file || !existsSync(file)) {
       return new Response(JSON.stringify({ success: false, error: "not found" }), { status: 404 });
     }
-    return new Response(createReadStream(file) as unknown as ReadableStream, {
+    return new Response(fileResponse(file), {
       headers: {
         "Content-Type": MIME[extname(file).toLowerCase()] ?? "application/octet-stream",
         "Cache-Control": "no-store",
@@ -470,7 +530,7 @@ export async function serve(
     if (n === "default") {
       const font = defaultFontPath();
       if (!font) return c.json({ success: false, error: "no bundled default font" }, 404);
-      return new Response(createReadStream(font) as unknown as ReadableStream, {
+      return new Response(fileResponse(font), {
         headers: { "Content-Type": "font/ttf", "Cache-Control": "no-store" },
       });
     }
@@ -508,7 +568,7 @@ export async function serve(
           renderAudioWav(mixNorm, getFFmpegBinaryPath(options.ffmpegPath), file)
         );
       }
-      return new Response(createReadStream(file) as unknown as ReadableStream, {
+      return new Response(fileResponse(file), {
         headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" },
       });
     } catch (err: unknown) {
@@ -530,7 +590,14 @@ export async function serve(
       if (!key) return c.json({ success: false, error: "missing TTS key" }, 400);
       const spec = collectTtsSpecs(composition).find((s) => ttsSpecCacheKey(s) === key);
       if (!spec) return c.json({ success: false, error: "no such TTS line" }, 404);
-      await enqueue(() => synthesizeToWav(spec.text, spec.options));
+      ttsJobs.set(key, { state: "rendering" });
+      try {
+        await enqueue(() => synthesizeToWav(spec.text, spec.options));
+        ttsJobs.set(key, { state: "done" });
+      } catch (err) {
+        ttsJobs.set(key, { state: "error", error: err instanceof Error ? err.message : String(err) });
+        throw err;
+      }
       livePromise = undefined;
       return c.json({ success: true, key });
     } catch (err: unknown) {
@@ -539,13 +606,50 @@ export async function serve(
     }
   });
 
+  /**
+   * TTS job registry snapshot for the timeline poll: every spec in the
+   * composition with its state (rendered lines report "done" even if the
+   * job map never saw them — e.g. cached before serve() started).
+   */
+  app.get("/api/tts-status", (c) => {
+    const specs = collectTtsSpecs(composition);
+    const jobs = specs.map((s) => {
+      const key = ttsSpecCacheKey(s);
+      const job = ttsJobs.get(key);
+      return { key, state: job?.state ?? (ttsSpecRendered(s) ? "done" : "queued"), error: job?.error };
+    });
+    return c.json({
+      success: true,
+      running: ttsQueueRunning,
+      total: jobs.length,
+      done: jobs.filter((j) => j.state === "done").length,
+      rendering: jobs.filter((j) => j.state === "rendering").length,
+      queued: jobs.filter((j) => j.state === "queued").length,
+      error: jobs.filter((j) => j.state === "error").length,
+      jobs,
+    });
+  });
+
+  /** Synthesize TTS button: start (or resume) the serial queue. */
+  app.post("/api/tts-start", (c) => {
+    startTtsQueue();
+    return c.json({ success: true, running: ttsQueueRunning });
+  });
+
+  /** Stop button: kills the in-flight synthesis; its line re-queues. */
+  app.post("/api/tts-stop", (c) => {
+    ttsStopRequested = true;
+    cancelActiveCommandSynth();
+    return c.json({ success: true, running: ttsQueueRunning });
+  });
+
   /** The browser draw bundle (tsup's second entry). Walk up like the fonts. */
   app.get("/api/frame-draw.js", (c) => {
     let dirWalk = resolve(dirname(fileURLToPath(import.meta.url)));
     for (let i = 0; i < 5; i++) {
       const p = join(dirWalk, "dist", "browser", "frame-draw.js");
       if (existsSync(p)) {
-        return new Response(createReadStream(p) as unknown as ReadableStream, {
+        return new Response(fileResponse(p), {
           headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" },
         });
       }
@@ -564,6 +668,8 @@ export async function serve(
     const s = honoServe({ fetch: app.fetch, port }, () => resolve(s));
     s.on("error", reject);
   });
+  // A stream/client error after listen must not take the preview down.
+  server.on("error", (err) => console.error("[kino] serve error (non-fatal):", err instanceof Error ? err.message : err));
 
   console.log(`[kino] preview at http://localhost:${port}`);
 
@@ -586,7 +692,7 @@ function rangeServe(file: string, range: string | undefined, type: string): Resp
   const { size } = statSync(file);
 
   if (!range) {
-    return new Response(createReadStream(file) as unknown as ReadableStream, {
+    return new Response(fileResponse(file), {
       headers: {
         "Content-Type": type,
         "Content-Length": String(size),
@@ -606,7 +712,7 @@ function rangeServe(file: string, range: string | undefined, type: string): Resp
     });
   }
 
-  return new Response(createReadStream(file, { start, end }) as unknown as ReadableStream, {
+  return new Response(rangedFileResponse(file, start, end), {
     status: 206,
     headers: {
       "Content-Type": type,
