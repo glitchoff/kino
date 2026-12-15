@@ -96,21 +96,24 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
     font-size:12px; line-height:1.7; }
   .rail .meta b { color:var(--text-2); font-weight:500; }
   .workbench .stage { display:flex; overflow:hidden; place-items:unset; position:relative; }
-  .ccpill { right:76px; }
+  .ccpill { right:68px; }
   .ccpill.on { color:var(--amber); border-color:var(--amber); }
-  /* SRT overlay, YouTube-like by default: bold white word-box captions. */
-  #srtcap { position:absolute; left:50%; transform:translateX(-50%); bottom:64px; max-width:82%;
-    text-align:center; font-family:Roboto, Arial, sans-serif; font-weight:700; font-size:19px;
-    line-height:1.5; color:#fff; pointer-events:none; display:none; z-index:4; }
-  #srtcap span { background:rgba(0,0,0,.65); padding:2px 8px; border-radius:4px;
+  .fitpill { background:rgba(18,18,20,.55); backdrop-filter:blur(6px); height:28px; }
+  /* SRT overlay, YouTube-like by default: medium white text, tight black
+     word-box per line (box-decoration-break), bottom-centre. */
+  #srtcap { position:absolute; left:50%; transform:translateX(-50%); bottom:11%; max-width:80%;
+    text-align:center; font-family:Roboto, Arial, sans-serif; font-weight:500; font-size:17px;
+    line-height:1.35; letter-spacing:.2px; color:#fff; pointer-events:none; display:none; z-index:4; }
+  #srtcap span { background:rgba(0,0,0,.65); padding:1px 6px; border-radius:3px;
     -webkit-box-decoration-break:clone; box-decoration-break:clone; }
   #srtcap.cc-bg-shadow span { background:transparent; text-shadow:2px 0 0 #000,-2px 0 0 #000,0 2px 0 #000,0 -2px 0 #000,1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000; }
   #srtcap.cc-bg-none span { background:transparent; text-shadow:none; }
-  #srtcap.cc-pos-top { bottom:auto; top:64px; }
-  .ccgear { right:124px; }
-  #ccsettings { position:absolute; right:124px; bottom:56px; z-index:5; display:none;
-    background:var(--ink-300); border:1px solid var(--ink-500); border-radius:8px; padding:10px 12px;
-    font-size:12px; color:var(--text-1); min-width:190px; box-shadow:0 8px 24px rgba(0,0,0,.5); }
+  #srtcap.cc-pos-top { bottom:auto; top:11%; }
+  .ccgear { right:116px; }
+  #ccsettings { position:absolute; right:16px; bottom:52px; z-index:5; display:none;
+    background:rgba(18,18,20,.88); backdrop-filter:blur(8px);
+    border:1px solid var(--ink-500); border-radius:10px; padding:10px 12px;
+    font-size:12px; color:var(--text-1); min-width:200px; box-shadow:0 8px 24px rgba(0,0,0,.5); }
   #ccsettings label { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:6px 0; }
   #ccsettings select, #ccsettings input { background:var(--ink-200); color:var(--text-1);
     border:1px solid var(--ink-500); border-radius:6px; padding:3px 6px; font:inherit; }
@@ -283,7 +286,7 @@ export function livePage(reload: boolean, opts?: { srt?: boolean }): string {
       <span class="hint" id="hint">Loading the live composition.</span>
       <canvas id="c"></canvas>
       <button class="fitpill" id="fitpill" title="Cycle zoom: fit, 100%, 200%">Fit</button>
-      ${opts?.srt ? '<button class="fitpill ccpill on" id="ccpill" title="Toggle SRT captions (C)">CC</button>\n      <button class="fitpill ccgear" id="ccgear" title="Caption settings">\\u2699</button>\n      <div id="ccsettings"><label>Size <input type="range" id="ccsize" min="12" max="40" step="1" value="19"></label><label>Position <select id="ccpos"><option value="bottom">Bottom</option><option value="top">Top</option></select></label><label>Background <select id="ccbg"><option value="box">Box</option><option value="shadow">Shadow</option><option value="none">None</option></select></label></div>\n      <div id="srtcap"></div>' : ""}
+      ${opts?.srt ? '<button class="fitpill ccpill on" id="ccpill" title="Toggle SRT captions (C)">CC</button>\n      <button class="fitpill ccgear" id="ccgear" title="Caption settings">&#9881;</button>\n      <div id="ccsettings"><label>Size <input type="range" id="ccsize" min="12" max="40" step="1" value="17"></label><label>Position <select id="ccpos"><option value="bottom">Bottom</option><option value="top">Top</option></select></label><label>Background <select id="ccbg"><option value="box">Box</option><option value="shadow">Shadow</option><option value="none">None</option></select></label></div>\n      <div id="srtcap"></div>' : ""}
     </div>
   </div>
   <div class="tlpanel">
@@ -465,7 +468,7 @@ function applyCcSettings(s) {
   try { localStorage.setItem("kino-cc", JSON.stringify(s)); } catch {}
 }
 function readCcSettings() {
-  const s = { size: 19, pos: "bottom", bg: "box" };
+  const s = { size: 17, pos: "bottom", bg: "box" };
   try { Object.assign(s, JSON.parse(localStorage.getItem("kino-cc") || "{}")); } catch {}
   const sizeEl = $("ccsize"), posEl = $("ccpos"), bgEl = $("ccbg");
   if (sizeEl) sizeEl.value = s.size;
