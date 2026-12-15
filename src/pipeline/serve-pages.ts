@@ -106,17 +106,7 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
     line-height:1.35; letter-spacing:.2px; color:#fff; pointer-events:none; display:none; z-index:4; }
   #srtcap span { background:rgba(0,0,0,.65); padding:1px 6px; border-radius:3px;
     -webkit-box-decoration-break:clone; box-decoration-break:clone; }
-  #srtcap.cc-bg-shadow span { background:transparent; text-shadow:2px 0 0 #000,-2px 0 0 #000,0 2px 0 #000,0 -2px 0 #000,1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000; }
-  #srtcap.cc-bg-none span { background:transparent; text-shadow:none; }
-  #srtcap.cc-pos-top { bottom:auto; top:11%; }
-  .ccgear { right:116px; }
-  #ccsettings { position:absolute; right:16px; bottom:52px; z-index:5; display:none;
-    background:rgba(18,18,20,.88); backdrop-filter:blur(8px);
-    border:1px solid var(--ink-500); border-radius:10px; padding:10px 12px;
-    font-size:12px; color:var(--text-1); min-width:200px; box-shadow:0 8px 24px rgba(0,0,0,.5); }
-  #ccsettings label { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:6px 0; }
-  #ccsettings select, #ccsettings input { background:var(--ink-200); color:var(--text-1);
-    border:1px solid var(--ink-500); border-radius:6px; padding:3px 6px; font:inherit; }
+
   /* Desktop default is 16:9 fit-to-stage, never scroll: the canvas must not
      exceed the stage on either axis (JS equal-scale sizing sets the exact
      fit; these caps only guard the pre-JS / re-layout race). */
@@ -286,7 +276,7 @@ export function livePage(reload: boolean, opts?: { srt?: boolean }): string {
       <span class="hint" id="hint">Loading the live composition.</span>
       <canvas id="c"></canvas>
       <button class="fitpill" id="fitpill" title="Cycle zoom: fit, 100%, 200%">Fit</button>
-      ${opts?.srt ? '<button class="fitpill ccpill on" id="ccpill" title="Toggle SRT captions (C)">CC</button>\n      <button class="fitpill ccgear" id="ccgear" title="Caption settings">&#9881;</button>\n      <div id="ccsettings"><label>Size <input type="range" id="ccsize" min="12" max="40" step="1" value="17"></label><label>Position <select id="ccpos"><option value="bottom">Bottom</option><option value="top">Top</option></select></label><label>Background <select id="ccbg"><option value="box">Box</option><option value="shadow">Shadow</option><option value="none">None</option></select></label></div>\n      <div id="srtcap"></div>' : ""}
+      ${opts?.srt ? '<button class="fitpill ccpill on" id="ccpill" title="Toggle SRT captions (C)">CC</button>\n      <div id="srtcap"></div>' : ""}
     </div>
   </div>
   <div class="tlpanel">
@@ -456,39 +446,7 @@ function setSrtOn(on) {
   if (ccpillEl) ccpillEl.classList.toggle("on", on);
   updateSrt(at);
 }
-/* CC settings: size / position / background, YouTube-like defaults ([19px,
-   bottom, box]), persisted in localStorage. */
-const ccgearEl = $("ccgear"), ccsettingsEl = $("ccsettings");
-function applyCcSettings(s) {
-  if (!srtcapEl) return;
-  srtcapEl.style.fontSize = (s.size || 19) + "px";
-  srtcapEl.classList.toggle("cc-pos-top", s.pos === "top");
-  srtcapEl.classList.toggle("cc-bg-shadow", s.bg === "shadow");
-  srtcapEl.classList.toggle("cc-bg-none", s.bg === "none");
-  try { localStorage.setItem("kino-cc", JSON.stringify(s)); } catch {}
-}
-function readCcSettings() {
-  const s = { size: 17, pos: "bottom", bg: "box" };
-  try { Object.assign(s, JSON.parse(localStorage.getItem("kino-cc") || "{}")); } catch {}
-  const sizeEl = $("ccsize"), posEl = $("ccpos"), bgEl = $("ccbg");
-  if (sizeEl) sizeEl.value = s.size;
-  if (posEl) posEl.value = s.pos;
-  if (bgEl) bgEl.value = s.bg;
-  applyCcSettings(s);
-  return s;
-}
 if (ccpillEl) {
-  const cc = readCcSettings();
-  if (ccgearEl) {
-    ccgearEl.style.display = "inline-flex";
-    ccgearEl.addEventListener("click", () => {
-      ccsettingsEl.style.display = ccsettingsEl.style.display === "block" ? "none" : "block";
-    });
-    const onCcInput = () => applyCcSettings({
-      size: +$("ccsize").value, pos: $("ccpos").value, bg: $("ccbg").value,
-    });
-    ["ccsize", "ccpos", "ccbg"].forEach((id) => $(id).addEventListener("input", onCcInput));
-  }
   ccpillEl.style.display = "inline-flex";
   ccpillEl.addEventListener("click", () => setSrtOn(!srtOn));
   addEventListener("keydown", (e) => {
