@@ -277,6 +277,9 @@ export async function serve(
             await synthesizeToWav(spec.text, spec.options);
             ttsJobs.set(key, { state: "done" });
             renderedAny = true;
+            // Invalidate per line: the next /api/live-comp rebuild sees this
+            // line as rendered (cache hit) instead of serving stale pending.
+            livePromise = undefined;
           } catch (err) {
             if (err instanceof TtsCancelledError) {
               ttsJobs.set(key, { state: "queued" });

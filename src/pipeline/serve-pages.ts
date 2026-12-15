@@ -151,6 +151,27 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
     box-shadow:none; z-index:4; }
   .tlpanel .playhead::before { content:""; position:absolute; top:14px; left:-5px; width:12px; height:12px; border-radius:50%;
     background:var(--amber); border:2px solid #121214; }
+
+  /* Phone widths: stack the rail over the stage, fit the frame to width,
+     let header/timeline rows wrap instead of overflowing. */
+  @media (max-width: 760px) {
+    header { height:auto; min-height:48px; flex-wrap:wrap; gap:8px; padding:8px 12px; }
+    /* CapCut-style: preview first and dominant, never stretched. The JS
+       fit sizing sets equal-scale width/height; CSS must not clamp one
+       axis (max-width alone distorts aspect). Letterbox via stage bg. */
+    .workbench { flex-direction:column; }
+    .workbench .stage { order:1; padding:8px; overflow:hidden; }
+    .workbench .stage canvas { max-width:none; max-height:none; }
+    .rail { order:2; width:100%; max-height:18vh; border-right:0; border-top:1px solid var(--ink-400); }
+    .railhead { padding:10px 12px 6px; }
+    .trow { padding:10px 12px 0; flex-wrap:wrap; gap:8px; }
+    .trow input[type=range] { width:84px; }
+    .tbtn { width:36px; height:36px; }
+    .tlbody { padding:10px 12px 10px 0; }
+    .thead-col { width:72px; padding-left:12px; }
+    .fitpill { right:12px; bottom:12px; }
+    .status { padding:10px 12px; }
+  }
 </style>
 </head>
 <body>
@@ -320,7 +341,8 @@ function applyCanvasSize() {
   if (!W) return;
   if (zoomMode === 0) {
     const r = stage.getBoundingClientRect();
-    const aw = Math.max(160, r.width - 48), ah = Math.max(160, r.height - 48);
+    const pad = r.width < 760 ? 16 : 48;
+    const aw = Math.max(160, r.width - pad), ah = Math.max(160, r.height - pad);
     const s = Math.min(aw / W, ah / H);
     c.style.width = Math.floor(W * s) + "px";
     c.style.height = Math.floor(H * s) + "px";
@@ -518,7 +540,11 @@ async function pollTtsStatus() {
         el.title = (job.error || "TTS failed") + " — click chip to retry";
         el.dataset.busy = "";
       } else if (job.state === "done") {
-        if (span) span.textContent = el.dataset.label || span.textContent;
+        // Drop the warning icon entirely once rendered — it only marks
+        // not-yet-synthesized lines.
+        if (el.querySelector("svg")) el.innerHTML = "<span></span>";
+        const s2 = el.querySelector("span");
+        if (s2) s2.textContent = el.dataset.label || s2.textContent;
         el.title = el.dataset.label || "";
       } else {
         if (span) span.textContent = "not synthesized";
@@ -550,13 +576,15 @@ async function pollTtsStatus() {
     const doneNow = (d.jobs || []).filter((j) => j.state === "done").map((j) => j.key).join(",");
     if (ttsSawPending && doneNow !== pollTtsStatus._seenDone && doneNow) {
       const firstDone = !pollTtsStatus._seenDone;
-      pollTtsStatus._seenDone = doneNow;
-      if (!firstDone && !(audio && !audio.paused)) {
-        // playback paused (or no audio element): safe to reload for audio
-      }
+      // While playing, don't mark seen: the next poll after pause reloads,
+      // so newly rendered lines actually join the mix instead of being
+      // silently swallowed.
       if (!firstDone && (!audio || audio.paused)) {
+        pollTtsStatus._seenDone = doneNow;
         setStatus("TTS line ready — reloading preview with audio");
         setTimeout(() => location.reload(), 300);
+      } else if (firstDone) {
+        pollTtsStatus._seenDone = doneNow;
       }
     }
   } catch {}
