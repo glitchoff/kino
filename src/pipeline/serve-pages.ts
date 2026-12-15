@@ -95,7 +95,13 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .rail .meta { margin-top:auto; padding:12px 16px; border-top:1px solid var(--ink-400); color:var(--text-3);
     font-size:12px; line-height:1.7; }
   .rail .meta b { color:var(--text-2); font-weight:500; }
-  .workbench .stage { display:flex; overflow:hidden; place-items:unset; }
+  .workbench .stage { display:flex; overflow:hidden; place-items:unset; position:relative; }
+  .ccpill { right:76px; }
+  .ccpill.on { color:var(--amber); border-color:var(--amber); }
+  #srtcap { position:absolute; left:50%; transform:translateX(-50%); bottom:56px; max-width:82%;
+    text-align:center; font-size:20px; line-height:1.45; color:#fff; pointer-events:none;
+    text-shadow:0 2px 8px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.9);
+    background:rgba(0,0,0,.45); border-radius:6px; padding:4px 14px; display:none; z-index:4; }
   /* Desktop default is 16:9 fit-to-stage, never scroll: the canvas must not
      exceed the stage on either axis (JS equal-scale sizing sets the exact
      fit; these caps only guard the pre-JS / re-layout race). */
@@ -245,7 +251,7 @@ pollBoot();`;
  * composition: caption words, plain text elements, scenes, and the mix
  * waveform decoded in-page.
  */
-export function livePage(reload: boolean): string {
+export function livePage(reload: boolean, opts?: { srt?: boolean }): string {
   return shell({
     title: "Kino live",
     nav: "",
@@ -265,6 +271,7 @@ export function livePage(reload: boolean): string {
       <span class="hint" id="hint">Loading the live composition.</span>
       <canvas id="c"></canvas>
       <button class="fitpill" id="fitpill" title="Cycle zoom: fit, 100%, 200%">Fit</button>
+      ${opts?.srt ? '<button class="fitpill ccpill on" id="ccpill" title="Toggle SRT captions (C)">CC</button>\n      <div id="srtcap"></div>' : ""}
     </div>
   </div>
   <div class="tlpanel">
@@ -406,7 +413,49 @@ function markActive() {
   sceneRows.forEach((el, j) => el.classList.toggle("on", i === j));
 }
 
+/* SRT overlay: cues parsed from /api/captions.srt (kino exportSrt output),
+   synced in drawAt; CC pill / C key toggles. Default on when served. */
+const srtcapEl = $("srtcap"), ccpillEl = $("ccpill");
+let SRT_CUES = [], srtOn = Boolean(ccpillEl), srtShown = "";
+function parseSrt(text) {
+  const cues = [];
+  for (const block of String(text).replace(/\\r/g, "").split(/\\n{2,}/)) {
+    const lines = block.split("\\n").filter(Boolean);
+    const ti = lines.findIndex((l) => l.includes("-->"));
+    if (ti < 0) continue;
+    const m = lines[ti].match(/(\\d+):(\\d+):(\\d+)[,.](\\d+)\\s-->\\s(\\d+):(\\d+):(\\d+)[,.](\\d+)/);
+    if (!m) continue;
+    const ts = (a) => (+a[0]) * 3600 + (+a[1]) * 60 + (+a[2]) + (+a[3]) / 1000;
+    cues.push({ start: ts(m.slice(1, 5)), end: ts(m.slice(5, 9)), text: lines.slice(ti + 1).join("<br>") });
+  }
+  return cues.sort((a, b) => a.start - b.start);
+}
+function updateSrt(t) {
+  if (!srtcapEl) return;
+  const cue = srtOn ? SRT_CUES.find((c) => t >= c.start && t < c.end) : null;
+  const txt = cue ? cue.text : "";
+  if (txt !== srtShown) { srtShown = txt; srtcapEl.innerHTML = txt; srtcapEl.style.display = txt ? "block" : "none"; }
+}
+function setSrtOn(on) {
+  srtOn = on;
+  if (ccpillEl) ccpillEl.classList.toggle("on", on);
+  updateSrt(at);
+}
+if (ccpillEl) {
+  ccpillEl.style.display = "inline-flex";
+  ccpillEl.addEventListener("click", () => setSrtOn(!srtOn));
+  addEventListener("keydown", (e) => {
+    const tag = (e.target && e.target.tagName) || "";
+    if ((e.key === "c" || e.key === "C") && !/INPUT|TEXTAREA|SELECT/.test(tag)) setSrtOn(!srtOn);
+  });
+  fetch("/api/captions.srt").then((r) => (r.ok ? r.text() : "")).then((txt) => {
+    SRT_CUES = parseSrt(txt);
+    if (SRT_CUES.length && srtOn) updateSrt(at);
+  }).catch(() => {});
+}
+
 async function drawAt(t) {
+  updateSrt(t);
   if (!drawer || failed) return;
   if (drawing) { queuedDraw = true; return; }
   drawing = true;

@@ -1,6 +1,6 @@
 ﻿import { Hono } from "hono";
 import { serve as honoServe } from "@hono/node-server";
-import { createReadStream, existsSync, mkdirSync, statSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
 import { createServer } from "node:net";
@@ -108,6 +108,13 @@ export interface ServeOptions extends Omit<RenderOptions, "output" | "cache" | "
   reload?: boolean;
   /** Directory for the render cache and live mix. Default `.kino-serve` beside cwd. */
   dir?: string;
+  /**
+   * Path to an SRT caption file (see {@link exportSrt}) shown as a synced
+   * overlay in the live studio, with an on/off CC toggle (button or `C` key).
+   * The file is re-read on every request, so edits to it apply on reload.
+   * Omit for no SRT captions (composition-drawn captions still render).
+   */
+  srt?: string;
   // No TTS mode: the preview build never synthesizes. Missing lines show
   // as pending chips; the Synthesize TTS button (POST /api/tts-start)
   // runs the serial queue in parallel with the preview. The Export
@@ -664,8 +671,17 @@ export async function serve(
     );
   });
 
+  /** SRT captions for the live studio overlay (fresh read per request). */
+  app.get("/api/captions.srt", (c) => {
+    if (!options.srt || !existsSync(options.srt))
+      return c.json({ success: false, error: "no srt file configured or missing" }, 404);
+    return new Response(readFileSync(options.srt), {
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  });
+
   /** The live canvas player. Draws frames in the browser; no proxy build. */
-  app.get("/live", (c) => html(livePage(options.reload !== false)));
+  app.get("/live", (c) => html(livePage(options.reload !== false, { srt: Boolean(options.srt) })));
   const port = await freePort(options.port ?? 3333);
   const server = await new Promise<ReturnType<typeof honoServe>>((resolve, reject) => {
     const s = honoServe({ fetch: app.fetch, port }, () => resolve(s));
