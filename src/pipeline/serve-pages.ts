@@ -98,10 +98,22 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .workbench .stage { display:flex; overflow:hidden; place-items:unset; position:relative; }
   .ccpill { right:76px; }
   .ccpill.on { color:var(--amber); border-color:var(--amber); }
-  #srtcap { position:absolute; left:50%; transform:translateX(-50%); bottom:56px; max-width:82%;
-    text-align:center; font-size:20px; line-height:1.45; color:#fff; pointer-events:none;
-    text-shadow:0 2px 8px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.9);
-    background:rgba(0,0,0,.45); border-radius:6px; padding:4px 14px; display:none; z-index:4; }
+  /* SRT overlay, YouTube-like by default: bold white word-box captions. */
+  #srtcap { position:absolute; left:50%; transform:translateX(-50%); bottom:64px; max-width:82%;
+    text-align:center; font-family:Roboto, Arial, sans-serif; font-weight:700; font-size:19px;
+    line-height:1.5; color:#fff; pointer-events:none; display:none; z-index:4; }
+  #srtcap span { background:rgba(0,0,0,.65); padding:2px 8px; border-radius:4px;
+    -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+  #srtcap.cc-bg-shadow span { background:transparent; text-shadow:2px 0 0 #000,-2px 0 0 #000,0 2px 0 #000,0 -2px 0 #000,1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000; }
+  #srtcap.cc-bg-none span { background:transparent; text-shadow:none; }
+  #srtcap.cc-pos-top { bottom:auto; top:64px; }
+  .ccgear { right:124px; }
+  #ccsettings { position:absolute; right:124px; bottom:56px; z-index:5; display:none;
+    background:var(--ink-300); border:1px solid var(--ink-500); border-radius:8px; padding:10px 12px;
+    font-size:12px; color:var(--text-1); min-width:190px; box-shadow:0 8px 24px rgba(0,0,0,.5); }
+  #ccsettings label { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:6px 0; }
+  #ccsettings select, #ccsettings input { background:var(--ink-200); color:var(--text-1);
+    border:1px solid var(--ink-500); border-radius:6px; padding:3px 6px; font:inherit; }
   /* Desktop default is 16:9 fit-to-stage, never scroll: the canvas must not
      exceed the stage on either axis (JS equal-scale sizing sets the exact
      fit; these caps only guard the pre-JS / re-layout race). */
@@ -271,7 +283,7 @@ export function livePage(reload: boolean, opts?: { srt?: boolean }): string {
       <span class="hint" id="hint">Loading the live composition.</span>
       <canvas id="c"></canvas>
       <button class="fitpill" id="fitpill" title="Cycle zoom: fit, 100%, 200%">Fit</button>
-      ${opts?.srt ? '<button class="fitpill ccpill on" id="ccpill" title="Toggle SRT captions (C)">CC</button>\n      <div id="srtcap"></div>' : ""}
+      ${opts?.srt ? '<button class="fitpill ccpill on" id="ccpill" title="Toggle SRT captions (C)">CC</button>\n      <button class="fitpill ccgear" id="ccgear" title="Caption settings">\\u2699</button>\n      <div id="ccsettings"><label>Size <input type="range" id="ccsize" min="12" max="40" step="1" value="19"></label><label>Position <select id="ccpos"><option value="bottom">Bottom</option><option value="top">Top</option></select></label><label>Background <select id="ccbg"><option value="box">Box</option><option value="shadow">Shadow</option><option value="none">None</option></select></label></div>\n      <div id="srtcap"></div>' : ""}
     </div>
   </div>
   <div class="tlpanel">
@@ -434,14 +446,46 @@ function updateSrt(t) {
   if (!srtcapEl) return;
   const cue = srtOn ? SRT_CUES.find((c) => t >= c.start && t < c.end) : null;
   const txt = cue ? cue.text : "";
-  if (txt !== srtShown) { srtShown = txt; srtcapEl.innerHTML = txt; srtcapEl.style.display = txt ? "block" : "none"; }
+  if (txt !== srtShown) { srtShown = txt; srtcapEl.innerHTML = txt ? "<span>" + txt + "</span>" : ""; srtcapEl.style.display = txt ? "block" : "none"; }
 }
 function setSrtOn(on) {
   srtOn = on;
   if (ccpillEl) ccpillEl.classList.toggle("on", on);
   updateSrt(at);
 }
+/* CC settings: size / position / background, YouTube-like defaults ([19px,
+   bottom, box]), persisted in localStorage. */
+const ccgearEl = $("ccgear"), ccsettingsEl = $("ccsettings");
+function applyCcSettings(s) {
+  if (!srtcapEl) return;
+  srtcapEl.style.fontSize = (s.size || 19) + "px";
+  srtcapEl.classList.toggle("cc-pos-top", s.pos === "top");
+  srtcapEl.classList.toggle("cc-bg-shadow", s.bg === "shadow");
+  srtcapEl.classList.toggle("cc-bg-none", s.bg === "none");
+  try { localStorage.setItem("kino-cc", JSON.stringify(s)); } catch {}
+}
+function readCcSettings() {
+  const s = { size: 19, pos: "bottom", bg: "box" };
+  try { Object.assign(s, JSON.parse(localStorage.getItem("kino-cc") || "{}")); } catch {}
+  const sizeEl = $("ccsize"), posEl = $("ccpos"), bgEl = $("ccbg");
+  if (sizeEl) sizeEl.value = s.size;
+  if (posEl) posEl.value = s.pos;
+  if (bgEl) bgEl.value = s.bg;
+  applyCcSettings(s);
+  return s;
+}
 if (ccpillEl) {
+  const cc = readCcSettings();
+  if (ccgearEl) {
+    ccgearEl.style.display = "inline-flex";
+    ccgearEl.addEventListener("click", () => {
+      ccsettingsEl.style.display = ccsettingsEl.style.display === "block" ? "none" : "block";
+    });
+    const onCcInput = () => applyCcSettings({
+      size: +$("ccsize").value, pos: $("ccpos").value, bg: $("ccbg").value,
+    });
+    ["ccsize", "ccpos", "ccbg"].forEach((id) => $(id).addEventListener("input", onCcInput));
+  }
   ccpillEl.style.display = "inline-flex";
   ccpillEl.addEventListener("click", () => setSrtOn(!srtOn));
   addEventListener("keydown", (e) => {
