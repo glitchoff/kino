@@ -95,8 +95,11 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .rail .meta { margin-top:auto; padding:12px 16px; border-top:1px solid var(--ink-400); color:var(--text-3);
     font-size:12px; line-height:1.7; }
   .rail .meta b { color:var(--text-2); font-weight:500; }
-  .workbench .stage { display:flex; overflow:auto; place-items:unset; }
-  .workbench .stage canvas { margin:auto; max-width:none; max-height:none; flex:0 0 auto; }
+  .workbench .stage { display:flex; overflow:hidden; place-items:unset; }
+  /* Desktop default is 16:9 fit-to-stage, never scroll: the canvas must not
+     exceed the stage on either axis (JS equal-scale sizing sets the exact
+     fit; these caps only guard the pre-JS / re-layout race). */
+  .workbench .stage canvas { margin:auto; max-width:100%; max-height:100%; flex:0 1 auto; }
   .workbench .hint { margin:auto; }
   .fitpill { position:absolute; right:16px; bottom:16px; height:32px; padding:0 12px; border-radius:8px;
     background:var(--ink-300); border:1px solid var(--ink-400); color:var(--text-1); font:inherit; font-size:12px;
@@ -854,6 +857,7 @@ async function init() {
     c.style.display = "block";
     fitpill.style.display = "inline-flex";
     applyCanvasSize();
+    requestAnimationFrame(() => applyCanvasSize());
     dur.textContent = "/ " + fmtTC(DURATION);
     topmeta.textContent = W + "\\u00d7" + H + " \\u00b7 " + FPS + " fps";
     meta.innerHTML = "<b>" + W + "\\u00d7" + H + "</b> \\u00b7 " + FPS + " fps<br><b>" + fmtSec(DURATION) + "</b> \\u00b7 engine frames";
