@@ -115,6 +115,12 @@ export interface ServeOptions extends Omit<RenderOptions, "output" | "cache" | "
    * Omit for no SRT captions (composition-drawn captions still render).
    */
   srt?: string;
+  /**
+   * Named sections/chapters for the preview timeline. Each marker points at a
+   * scene id (resolved to that scene's start time) or an explicit time in
+   * seconds. Rendered as chapter markers in the studio rail.
+   */
+  sections?: Array<{ name: string; at?: number; scene?: string }>;
   // No TTS mode: the preview build never synthesizes. Missing lines show
   // as pending chips; the Synthesize TTS button (POST /api/tts-start)
   // runs the serial queue in parallel with the preview. The Export
@@ -171,6 +177,13 @@ export async function serve(
     }
     return out;
   })();
+
+  /** Chapter/section markers for the preview (resolved to seconds). */
+  const sectionMarkers = (options.sections ?? []).map((s) => {
+    const byScene = s.scene ? sceneMarkers.find((m) => m.id === s.scene) : undefined;
+    const at = typeof s.at === "number" ? s.at : byScene?.start ?? 0;
+    return { name: s.name, at, scene: s.scene };
+  });
 
   /**
    * Renders the final mp4, reusing cached segments.
@@ -526,6 +539,7 @@ export async function serve(
         hasAudio: live.hasAudio,
         pendingTts: live.pendingTts,
         scenes: sceneMarkers,
+        sections: sectionMarkers,
       });
     } catch (err: unknown) {
       const e = err as { message?: string };

@@ -95,6 +95,9 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .rail .meta { margin-top:auto; padding:12px 16px; border-top:1px solid var(--ink-400); color:var(--text-3);
     font-size:12px; line-height:1.7; }
   .rail .meta b { color:var(--text-2); font-weight:500; }
+  .sectionmark { padding:10px 10px 6px; font-size:10px; font-weight:700; letter-spacing:.08em;
+    text-transform:uppercase; color:var(--yellow-100); border-top:1px solid var(--ink-400); margin-top:6px; }
+  .sectionmark:first-child { border-top:0; margin-top:0; }
   .workbench .stage { display:flex; overflow:hidden; place-items:unset; position:relative; }
   .ccpill { right:68px; }
   .ccpill.on { color:var(--amber); border-color:var(--amber); }
@@ -331,7 +334,7 @@ let drawer = null, audio = null, peaks = null;
 let playing = false, looping = false, raf = 0, at = 0, lastTick = 0;
 let drawing = false, queuedDraw = false, failed = false;
 let drawMs = 0, lastStatus = 0;
-let SCENES = [], sceneRows = [], CAPS = [], GFX = [], PENDING = [], zoomMode = 0, pxPerSec = 24;
+let SCENES = [], sceneRows = [], SECTIONS = [], CAPS = [], GFX = [], PENDING = [], zoomMode = 0, pxPerSec = 24;
 const ZOOM_LABELS = ["Fit", "100%", "200%"];
 
 function fail(msg) {
@@ -847,6 +850,7 @@ async function init() {
     const norm = d.norm;
     W = norm.width; H = norm.height; DURATION = norm.duration; FPS = norm.fps || 30;
     SCENES = norm.scenes.map((s) => ({ id: s.id, start: s.startTime, duration: s.duration, thumb: null }));
+    SECTIONS = (d.sections || []).map((s) => ({ name: s.name, at: +s.at || 0, scene: s.scene || null }));
 
     const fontAlias = new Map();
     const fontUrls = new Set();
@@ -917,9 +921,18 @@ async function init() {
     meta.innerHTML = "<b>" + W + "\\u00d7" + H + "</b> \\u00b7 " + FPS + " fps<br><b>" + fmtSec(DURATION) + "</b> \\u00b7 engine frames";
     $("sceneCount").textContent = SCENES.length + "";
 
-    // Scene rail with thumbnails + search filter.
+    // Scene rail with thumbnails + search filter (+ section markers).
     railScenes.innerHTML = "";
+    const sectionHeaders = [];
     sceneRows = SCENES.map((s) => {
+      const sec = SECTIONS.find((x) => Math.abs(x.at - s.start) < 0.05 || x.scene === s.id);
+      if (sec) {
+        const h = document.createElement("div");
+        h.className = "sectionmark";
+        h.textContent = sec.name;
+        railScenes.appendChild(h);
+        sectionHeaders.push(h);
+      }
       const b = document.createElement("button");
       b.className = "scenerow";
       const thumb = document.createElement("span");
@@ -941,6 +954,7 @@ async function init() {
       SCENES.forEach((s, i) => {
         sceneRows[i].style.display = s.id.toLowerCase().includes(q) ? "" : "none";
       });
+      sectionHeaders.forEach((h) => { h.style.display = q ? "none" : ""; });
     });
 
     const fitScale = Math.min(160, Math.max(6, Math.floor(tlscroll.clientWidth / Math.max(1, DURATION))));
