@@ -1,6 +1,6 @@
 ﻿import { Hono } from "hono";
 import { serve as honoServe } from "@hono/node-server";
-import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
 import { createServer } from "node:net";
@@ -158,6 +158,13 @@ export async function serve(
   app.get("/api/boot", (c) => c.json({ bootId }));
 
   let queue: Promise<unknown> = Promise.resolve();
+
+  /** In-flight /api/mix.wav builds by cache key. Concurrent requests (preview
+   * player + a second tab/probe) must await the SAME build: previously both
+   * saw the cache miss and rendered twice — the second ffmpeg overwrote the
+   * file while the first response was streaming it, truncating preview audio
+   * to silence until someone re-requested the mix after the build settled. */
+  const mixBuilds = new Map<string, Promise<void>>();
 
   /** Serialises renders: two would fight over the same cache directory. */
   function enqueue<T>(job: () => Promise<T>): Promise<T> {
@@ -588,9 +595,27 @@ export async function serve(
       const file = `${dir}/live-mix-${key}.wav`;
       if (!existsSync(file)) {
         mkdirSync(dir, { recursive: true });
-        await enqueue(() =>
-          renderAudioWav(mixNorm, getFFmpegBinaryPath(options.ffmpegPath), file)
-        );
+        let build = mixBuilds.get(key);
+        if (!build) {
+          // Render beside the cache file and rename into place atomically,
+          // so a response never streams a half-written mix.
+          const tmpFile = `${file}.tmp-${process.pid}.wav`;
+          build = enqueue(async () => {
+            try {
+              await renderAudioWav(mixNorm, getFFmpegBinaryPath(options.ffmpegPath), tmpFile);
+              renameSync(tmpFile, file);
+            } catch (err) {
+              rmSync(tmpFile, { force: true });
+              throw err;
+            }
+          }).then(() => undefined);
+          mixBuilds.set(key, build);
+          build.then(
+            () => mixBuilds.delete(key),
+            () => mixBuilds.delete(key)
+          );
+        }
+        await build;
       }
       return new Response(fileResponse(file), {
         headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" },

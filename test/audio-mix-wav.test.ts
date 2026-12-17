@@ -62,4 +62,28 @@ describe("renderAudioWav", () => {
     // has to prove the mix is not silence (the bug rejected before any file).
     expect(Number(m![1])).toBeGreaterThan(-30);
   });
+
+  // Regression (Windows ENAMETOOLONG): hundreds of `-i` inputs plus one inline
+  // `-filter_complex` exceed the OS command-line limit, so ffmpeg never
+  // spawned and the live preview was silent. Large unducked mixes must go
+  // through a filter script file in chunks and still produce a mix.
+  test("mixes many tracks (chunked path, >16 inputs)", async () => {
+    const a = tone(440, 0.25);
+    const dir = mkdtempSync(join(tmpdir(), "kino-mixwav-many-"));
+    made.push(dir);
+    const out = join(dir, "mix.wav");
+    const audio = Array.from({ length: 40 }, (_, i) => ({ src: a, startTime: i * 0.25 }));
+    const norm = { audio, duration: 11 } as never;
+    await expect(renderAudioWav(norm, getFFmpegBinaryPath(), out)).resolves.toBe(true);
+    expect(existsSync(out) && statSync(out).size).toBeGreaterThan(10000);
+
+    const r = spawnSync(
+      getFFmpegBinaryPath(),
+      ["-hide_banner", "-nostats", "-i", out, "-af", "volumedetect", "-f", "null", "-"],
+      { encoding: "utf8" }
+    );
+    const m = /max_volume:\s*(-?[\d.]+|-inf)/.exec(`${r.stdout}${r.stderr}`);
+    expect(m, `volumedetect found no max_volume: ${r.stderr}`).toBeTruthy();
+    expect(Number(m![1])).toBeGreaterThan(-30);
+  });
 });
