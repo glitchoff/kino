@@ -1,6 +1,6 @@
 ﻿# Kino
 
-TypeScript video engine. Write compositions in code, render them to MP4.
+TypeScript video engine. Write compositions in code, render frames with skia-canvas, and encode video with FFmpeg.
 
 [![npm](https://img.shields.io/npm/v/@glitchoff/kino)](https://www.npmjs.com/package/@glitchoff/kino)
 [![CI](https://github.com/glitchoff/kino/actions/workflows/ci.yml/badge.svg)](https://github.com/glitchoff/kino/actions/workflows/ci.yml)
@@ -115,3 +115,4 @@ pnpm test
 ## License
 
 [MIT](./LICENSE)
+
