@@ -13,6 +13,7 @@ import { makeVideoFrameLoader } from "./video-frame.js";
 import { prestageRemoteAssets } from "../remote/downloader.js";
 import type {
   KinoComposition,
+  NormalizedAudioTrack,
   NormalizedComposition,
   RenderOptions,
 } from "../types/index.js";
@@ -92,53 +93,109 @@ export async function renderAudioWav(
   staged?: { dir: string; map: Map<string, string> }
 ): Promise<boolean> {
   if (norm.audio.length === 0) return false;
-  const inputs: string[] = [];
-  const indices: number[] = [];
-  // Input ordinals, not argv entries: each `-i` is one input whatever options
-  // precede it, and buildAudioMix pads are `[<ordinal>:a]`. Pushing
-  // inputs.length here doubled every index from the second track on, so a
-  // 16-track mix referenced [22:a], [24:a]… pads that do not exist and ffmpeg
-  // died at graph init (EINVAL) — silent in the preview, which just got no
-  // audio file.
-  let inputCount = 0;
-  for (const track of norm.audio) {
-    indices.push(inputCount);
-    const pieces = track.segments && track.segments.length > 1 ? track.segments : [{ src: track.src }];
-    for (const piece of pieces) {
-      const stagedName = staged?.map.get(piece.src);
-      if (!stagedName && piece.src.startsWith("yt:")) {
-        throw new Error(
-          `'${piece.src}' uses the yt: prefix, which kino does not support. Use a local file path or an http(s) URL instead.`
-        );
+
+  // Windows caps the command line (~32k chars): a few hundred `-i` inputs
+  // plus a giant inline `-filter_complex` fail at spawn with ENAMETOOLONG,
+  // which silenced the whole preview on a 612-track composition. Two guards:
+  // the graph always goes through a script file (never argv), and large
+  // unducked mixes render in chunks of at most CHUNK_INPUTS input files,
+  // then mix the chunk wavs. Ducking needs cross-track sidechains, so ducked
+  // compositions keep the single-pass graph (script file only).
+  const CHUNK_INPUTS = 16;
+
+  const mixSubset = async (parts: NormalizedAudioTrack[], outPath: string): Promise<boolean> => {
+    const inputs: string[] = [];
+    const indices: number[] = [];
+    // Input ordinals, not argv entries: each `-i` is one input whatever options
+    // precede it, and buildAudioMix pads are `[<ordinal>:a]`. Pushing
+    // inputs.length here doubled every index from the second track on, so a
+    // 16-track mix referenced [22:a], [24:a]… pads that do not exist and ffmpeg
+    // died at graph init (EINVAL) — silent in the preview, which just got no
+    // audio file.
+    let inputCount = 0;
+    for (const track of parts) {
+      indices.push(inputCount);
+      const pieces = track.segments && track.segments.length > 1 ? track.segments : [{ src: track.src }];
+      for (const piece of pieces) {
+        const stagedName = staged?.map.get(piece.src);
+        if (!stagedName && piece.src.startsWith("yt:")) {
+          throw new Error(
+            `'${piece.src}' uses the yt: prefix, which kino does not support. Use a local file path or an http(s) URL instead.`
+          );
+        }
+        let file = stagedName ? join(staged!.dir, stagedName) : resolve(piece.src!);
+        if (!stagedName && piece.src!.startsWith("data:")) {
+          // data: audio has no prestage entry; materialise it beside the mix.
+          file = join(dirname(outPath), `data-audio-${inputCount}.bin`);
+          const comma = piece.src!.indexOf(",");
+          const b64 = piece.src!.indexOf(";base64") < comma;
+          writeFileSync(file, b64 ? Buffer.from(piece.src!.slice(comma + 1), "base64") : decodeURIComponent(piece.src!.slice(comma + 1)));
+        }
+        if (!existsSync(file)) throw new Error(`[kino:frames] audio file not found: ${file}`);
+        if (track.loop) inputs.push("-stream_loop", "-1");
+        inputs.push("-i", file);
+        inputCount++;
       }
-      let file = stagedName ? join(staged!.dir, stagedName) : resolve(piece.src);
-      if (!stagedName && piece.src.startsWith("data:")) {
-        // data: audio has no prestage entry; materialise it beside the mix.
-        file = join(dirname(outWav), `data-audio-${inputCount}.bin`);
-        const comma = piece.src.indexOf(",");
-        const b64 = piece.src.indexOf(";base64") < comma;
-        writeFileSync(file, b64 ? Buffer.from(piece.src.slice(comma + 1), "base64") : decodeURIComponent(piece.src.slice(comma + 1)));
-      }
-      if (!existsSync(file)) throw new Error(`[kino:frames] audio file not found: ${file}`);
-      if (track.loop) inputs.push("-stream_loop", "-1");
-      inputs.push("-i", file);
-      inputCount++;
     }
+    const fc: string[] = [];
+    const pad = buildAudioMix(fc, parts, indices, [], norm.duration);
+    if (!pad) return false;
+    const scriptFile = `${outPath}.filter.txt`;
+    writeFileSync(scriptFile, fc.join(";"), "utf8");
+    try {
+      const args = ["-hide_banner", "-loglevel", "error", "-y", ...inputs, "-filter_complex_script", scriptFile, "-map", pad, "-c:a", "pcm_s16le", "-ar", "48000", outPath];
+      await new Promise<void>((resolveP, rejectP) => {
+        const proc = spawn(ffmpegBin, args, { stdio: ["ignore", "ignore", "pipe"] });
+        let err = "";
+        proc.stderr.on("data", (d) => (err += d.toString()));
+        proc.on("error", rejectP);
+        proc.on("close", (code) =>
+          code === 0 ? resolveP() : rejectP(new Error(`[kino:frames] audio mix failed (${code}): ${err.slice(-500)}`))
+        );
+      });
+    } finally {
+      rmSync(scriptFile, { force: true });
+    }
+    return true;
+  };
+
+  const hasDuck = norm.audio.some((t) => t.duck);
+  const inputFilesOf = (t: NormalizedAudioTrack) =>
+    t.segments && t.segments.length > 1 ? t.segments.length : 1;
+  const totalInputs = norm.audio.reduce((n, t) => n + inputFilesOf(t), 0);
+  if (hasDuck || totalInputs <= CHUNK_INPUTS) return mixSubset(norm.audio, outWav);
+
+  // Chunked path: group whole tracks (segments stay together) under the
+  // per-call input budget, mix each group to a temp wav, then mix the wavs.
+  const groups: NormalizedAudioTrack[][] = [];
+  let group: NormalizedAudioTrack[] = [];
+  let groupInputs = 0;
+  for (const track of norm.audio) {
+    const n = inputFilesOf(track);
+    if (group.length > 0 && groupInputs + n > CHUNK_INPUTS) {
+      groups.push(group);
+      group = [];
+      groupInputs = 0;
+    }
+    group.push(track);
+    groupInputs += n;
   }
-  const fc: string[] = [];
-  const pad = buildAudioMix(fc, norm.audio, indices, [], norm.duration);
-  if (!pad) return false;
-  const args = ["-hide_banner", "-loglevel", "error", "-y", ...inputs, "-filter_complex", fc.join(";"), "-map", pad, "-c:a", "pcm_s16le", "-ar", "48000", outWav];
-  await new Promise<void>((resolveP, rejectP) => {
-    const proc = spawn(ffmpegBin, args, { stdio: ["ignore", "ignore", "pipe"] });
-    let err = "";
-    proc.stderr.on("data", (d) => (err += d.toString()));
-    proc.on("error", rejectP);
-    proc.on("close", (code) =>
-      code === 0 ? resolveP() : rejectP(new Error(`[kino:frames] audio mix failed (${code}): ${err.slice(-500)}`))
+  if (group.length > 0) groups.push(group);
+
+  const chunkFiles: string[] = [];
+  try {
+    for (let i = 0; i < groups.length; i++) {
+      const chunkPath = join(dirname(outWav), `.mix-chunk-${i}.wav`);
+      if (!(await mixSubset(groups[i], chunkPath))) return false;
+      chunkFiles.push(chunkPath);
+    }
+    const fakeTracks = chunkFiles.map(
+      (f) => ({ src: f, startTime: 0 }) as unknown as NormalizedAudioTrack
     );
-  });
-  return true;
+    return await mixSubset(fakeTracks, outWav);
+  } finally {
+    for (const f of chunkFiles) rmSync(f, { force: true });
+  }
 }
 
 /**

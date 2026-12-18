@@ -286,8 +286,9 @@ export async function installAligner(): Promise<void> {
   const dir = alignerPrefixDir();
   mkdirSync(dir, { recursive: true });
 
+  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
   const res = spawnSync(
-    "npm",
+    npm,
     ["install", "--prefix", dir, "--no-audit", "--no-fund", "--loglevel", "error", "mms-forced-align"],
     { stdio: "inherit", timeout: 900_000 }
   );
