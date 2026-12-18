@@ -1,22 +1,25 @@
-# Kino
+﻿# Kino
 
-A TypeScript library that compiles video compositions to MP4 through FFmpeg.
+TypeScript library for building videos in code and rendering them to MP4 with FFmpeg.
 
-Compositions are written in TypeScript, with types, loops and computed values, rather than edited as JSON. Scenes hold elements (text / image / video / shape / html) and audio, with 11 built-in transitions, per-element animations, reusable templates, and z-index layering. GPU hardware encoding is the default, with automatic CPU fallback. A composition can also be compiled to a self-contained `.kino` artifact and rendered offline anywhere.
+[![npm](https://img.shields.io/npm/v/@glitchoff/kino)](https://www.npmjs.com/package/@glitchoff/kino)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-> JSON is not an input format. Compositions are authored in TypeScript so
-> options are typed, defaults resolve, and helpers like `voice()` can be awaited.
-> See [Code Compositions](./docs/getting-started.md#-code-compositions).
+Kino lets you write video compositions as TypeScript. Scenes can contain text, images, video, shapes, HTML, and audio. You get typed options, loops, computed values, transitions, animations, templates, and z-index layering.
 
-## Installation
+GPU hardware encoding is used by default, with CPU fallback. A composition can also be compiled to a self-contained `.kino` artifact and rendered later.
+
+## Install
 
 ```bash
-pnpm add @glitchoff/kino   # or: npm install @glitchoff/kino
+pnpm add @glitchoff/kino
+# or
+npm install @glitchoff/kino
 ```
 
-Nothing is downloaded at install time. FFmpeg is bundled with the package (drawtext-enabled on Linux). A browser is only needed for `html` elements — Kino downloads Chrome lazily on first use, or you can pre-install it with `npx kino setup`. Use `--browser-path` to point at an existing Chrome instead.
+FFmpeg is bundled with the package. A browser is only needed for `html` elements. Kino downloads Chrome lazily on first use, or you can install it ahead of time with `npx kino setup`. Use `--browser-path` to point at an existing Chrome.
 
-## Usage
+## Quick example
 
 ```typescript
 import { composition, fadeIn, render } from "@glitchoff/kino";
@@ -36,40 +39,45 @@ const video = composition({ width: 1080, height: 1920, fps: 30 })
 await render(video, { output: "./out.mp4" });
 ```
 
-CLI:
+## CLI
 
 ```bash
-npx kino scene.ts -o out.mp4      # render a code composition
-npx kino scene.json -o out.mp4    # JSON still works
-npx kino scene.ts --dry-run       # compile to a .kino artifact, print the ffmpeg command
-npx kino preview scene.ts         # /live browser preview, watched by default (--no-watch disables)
+npx kino scene.ts -o out.mp4      # render a composition
+npx kino scene.ts --dry-run       # compile to a .kino artifact and print the ffmpeg command
+npx kino preview scene.ts         # live browser preview (watched by default; --no-watch disables)
 npx kino studio                   # open the visual editor
-npx kino setup                     # pre-download Chrome for html elements
+npx kino setup                    # pre-download Chrome for html elements
 ```
 
-## Documentation
+`.kino` artifacts can also be rendered directly:
 
-- [Getting Started](./docs/getting-started.md)
-- [Schema Reference](./docs/schema-reference.md)
-- [API Reference](./docs/api-reference.md)
-- [Kino Studio Guide](./docs/studio.md)
+```bash
+npx kino scene.kino -o out.mp4
+```
+
+## Docs
+
+- [Getting started](./docs/getting-started.md)
+- [Schema reference](./docs/schema-reference.md)
+- [API reference](./docs/api-reference.md)
+- [Kino Studio guide](./docs/studio.md)
 
 ## Docs site
 
-The documentation is also published as a static site (Astro) from `docs-site/`, deployed to Cloudflare Pages via Git integration — no CI workflow needed. `docs-site/` is an isolated workspace with its own `pnpm-lock.yaml`, so it never pulls the library's dependencies.
+The docs in `docs/` are also published as an Astro site from `docs-site/`.
 
 ```bash
 cd docs-site
-pnpm install     # one-time setup
-pnpm dev         # local preview
-pnpm build       # produce ./dist
+pnpm install
+pnpm dev
+pnpm build
 ```
 
-Cloudflare Pages build settings (connect this repo in the dashboard):
+Cloudflare Pages settings:
 
-- **Root directory:** `docs-site`
-- **Build command:** `pnpm build`
-- **Deploy command:** leave default (`npx wrangler deploy`)
+- Root directory: `docs-site`
+- Build command: `pnpm build`
+- Deploy command: leave the default (`npx wrangler deploy`)
 
 ## License
 
