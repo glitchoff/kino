@@ -1,13 +1,61 @@
 ﻿# Kino
 
-TypeScript library for building videos in code and rendering them to MP4 with FFmpeg.
+TypeScript video engine. Write compositions in code, render them to MP4.
 
 [![npm](https://img.shields.io/npm/v/@glitchoff/kino)](https://www.npmjs.com/package/@glitchoff/kino)
+[![CI](https://github.com/glitchoff/kino/actions/workflows/ci.yml/badge.svg)](https://github.com/glitchoff/kino/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-Kino lets you write video compositions as TypeScript. Scenes can contain text, images, video, shapes, HTML, and audio. You get typed options, loops, computed values, transitions, animations, templates, and z-index layering.
+<p align="center">
+  <img src="./assets/readme-demo.gif" alt="Kino demo render" width="640" />
+</p>
 
-GPU hardware encoding is used by default, with CPU fallback. A composition can also be compiled to a self-contained `.kino` artifact and rendered later.
+Kino lets you define video scenes in TypeScript instead of editing a timeline by hand. A composition can include text, images, video, shapes, HTML, audio, captions, transitions, and animations. You can render it from code or from the CLI.
+
+```typescript
+import { composition, fadeIn, render } from "@glitchoff/kino";
+
+const video = composition({ width: 1280, height: 720, fps: 30 })
+  .scene({ duration: 2.5, background: { type: "gradient", from: "#0f172a", to: "#1e293b" } }, (s) =>
+    s.text("Kino", {
+      fontSize: 120,
+      color: "#38bdf8",
+      x: "center",
+      y: "(h-text_h)/2-40",
+      animation: { opacity: fadeIn(0.5) },
+    }).text("Video compositions in TypeScript", {
+      fontSize: 42,
+      color: "#cbd5e1",
+      x: "center",
+      y: "(h-text_h)/2+70",
+      startAt: 0.4,
+      animation: { opacity: fadeIn(0.5) },
+    })
+  )
+  .scene({ duration: 2, background: "#0f172a", transition: { type: "fade", duration: 0.5 } }, (s) =>
+    s.text("Scenes. Text. Audio. Captions.", {
+      fontSize: 52,
+      color: "#f8fafc",
+      x: "center",
+      y: "center",
+      animation: { opacity: fadeIn(0.4) },
+    })
+  )
+  .build();
+
+await render(video, { output: "./out.mp4" });
+```
+
+## What it includes
+
+- Composition API with typed scenes and elements
+- Text, image, video, shape, and HTML elements
+- Audio, captions, TTS, and voice helpers
+- Transitions, animations, templates, and z-index layering
+- Two render paths: the frame engine (`skia-canvas`) and the FFmpeg filtergraph engine
+- CLI for rendering, preview, dry runs, and Studio
+- `.kino` artifacts for compiled compositions
+- Docs site and a large automated test suite
 
 ## Install
 
@@ -17,26 +65,10 @@ pnpm add @glitchoff/kino
 npm install @glitchoff/kino
 ```
 
-FFmpeg is bundled with the package. A browser is only needed for `html` elements. Kino downloads Chrome lazily on first use, or you can install it ahead of time with `npx kino setup`. Use `--browser-path` to point at an existing Chrome.
+FFmpeg is bundled. A browser is only needed for `html` elements. Kino can download Chrome on first use, or you can install it ahead of time:
 
-## Quick example
-
-```typescript
-import { composition, fadeIn, render } from "@glitchoff/kino";
-
-const video = composition({ width: 1080, height: 1920, fps: 30 })
-  .scene({ duration: 5, background: "#0f172a" }, (s) =>
-    s.text("Hello Kino", {
-      fontSize: 72,
-      color: "white",
-      x: "center",
-      y: "center",
-      animation: { opacity: fadeIn(0.6) },
-    })
-  )
-  .build();
-
-await render(video, { output: "./out.mp4" });
+```bash
+npx kino setup
 ```
 
 ## CLI
@@ -44,41 +76,42 @@ await render(video, { output: "./out.mp4" });
 ```bash
 npx kino scene.ts -o out.mp4      # render a composition
 npx kino scene.ts --dry-run       # compile to a .kino artifact and print the ffmpeg command
-npx kino preview scene.ts         # live browser preview (watched by default; --no-watch disables)
+npx kino preview scene.ts         # live browser preview
 npx kino studio                   # open the visual editor
-npx kino setup                    # pre-download Chrome for html elements
 ```
 
-`.kino` artifacts can also be rendered directly:
+Render a compiled artifact:
 
 ```bash
 npx kino scene.kino -o out.mp4
 ```
 
+## Rendering
+
+`render()` defaults to `auto`. The frame engine draws frames with `skia-canvas` when the composition uses supported features. If a composition needs FFmpeg-only features (for example scene transitions or browser HTML), use `engine: "ffmpeg"`.
+
+For encoder selection, use `encoder` in code or `--encoder` / `--gpu` in the CLI. See [Rendering](./docs/rendering.md).
+
 ## Docs
 
 - [Getting started](./docs/getting-started.md)
-- [Schema reference](./docs/schema-reference.md)
+- [Compositions](./docs/compositions.md)
+- [Content](./docs/content.md)
+- [Rendering](./docs/rendering.md)
 - [API reference](./docs/api-reference.md)
-- [Kino Studio guide](./docs/studio.md)
+- [Schema reference](./docs/schema-reference.md)
 
-## Docs site
+Full docs site source lives in [`docs-site/`](./docs-site/).
 
-The docs in `docs/` are also published as an Astro site from `docs-site/`.
+## Development
 
 ```bash
-cd docs-site
 pnpm install
-pnpm dev
 pnpm build
+pnpm typecheck
+pnpm test
 ```
-
-Cloudflare Pages settings:
-
-- Root directory: `docs-site`
-- Build command: `pnpm build`
-- Deploy command: leave the default (`npx wrangler deploy`)
 
 ## License
 
-MIT
+[MIT](./LICENSE)
