@@ -11,6 +11,9 @@ so they are reviewed quickly and have the best chance of being merged.
   avoid duplicates.
 - For a bug: describe what happened, what you expected, and steps to
   reproduce. Include your OS, Node version, and Kino version.
+- **Bugs must include a reproduction method.** A bug report without steps to
+  reproduce (or a minimal example project/code snippet that triggers it) will
+  be closed as not reproducible. "It doesn't work" is not a bug report.
 - For a feature or refactor: describe the problem it solves and the proposed
   change. Wait for a maintainer response before investing significant time.
 - Comment on the issue you want to work on so it can be assigned to you.
@@ -63,6 +66,10 @@ Run both locally before opening a PR.
   - how you tested it (commands you ran and their results).
 - Keep the description in your own words. Be honest about anything you did
   not test.
+- **PR descriptions must not be long AI-generated text.** Write a short,
+  honest summary yourself: what changed, why, and how you tested it (a few
+  lines is enough). Pasting a long generated description (or generated code
+  comments) will be treated as low effort and may be closed without review.
 - Sign your commits (SSH signing is supported and preferred).
 
 ## 5. Review process
