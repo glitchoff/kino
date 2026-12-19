@@ -95,7 +95,7 @@ describe("command engine: cache key", () => {
 });
 
 describe("command engine: synthesis", () => {
-  test("runs the program and returns the file it wrote", () => {
+  test("runs the program and returns the file it wrote", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kino-cmd-"));
     // A stand-in for any TTS: copies a fixture to the path it is given.
     const script = join(dir, "fake-tts.mjs");
@@ -107,7 +107,7 @@ describe("command engine: synthesis", () => {
     `);
 
     const cache = join(dir, "cache");
-    const res = synthesizeWithCommand("hello", {
+    const res = await synthesizeWithCommand("hello", {
       command: `"${process.execPath}" "${script}" --text {text} --out {out}`,
     }, cache);
 
@@ -115,7 +115,7 @@ describe("command engine: synthesis", () => {
     expect(readFileSync(res.path, "utf-8")).toBe("WAV:hello");
   });
 
-  test("a second call is a cache hit, not a second spawn", () => {
+  test("a second call is a cache hit, not a second spawn", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kino-cmd-"));
     const marker = join(dir, "runs.txt");
     const script = join(dir, "fake-tts.mjs");
@@ -128,37 +128,37 @@ describe("command engine: synthesis", () => {
 
     const opts = { command: `"${process.execPath}" "${script}" --text {text} --out {out}` };
     const cache = join(dir, "cache");
-    synthesizeWithCommand("hi", opts, cache);
-    synthesizeWithCommand("hi", opts, cache);
+    await synthesizeWithCommand("hi", opts, cache);
+    await synthesizeWithCommand("hi", opts, cache);
 
     expect(readFileSync(marker, "utf-8")).toBe("x");
   });
 
-  test("a clean exit that writes nothing is an error, not a silent miss", () => {
+  test("a clean exit that writes nothing is an error, not a silent miss", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kino-cmd-"));
     const script = join(dir, "lazy.mjs");
     writeFileSync(script, `process.exit(0);`);
 
-    expect(() =>
+    await expect(
       synthesizeWithCommand("hi", { command: `"${process.execPath}" "${script}" --out {out}` }, join(dir, "c"))
-    ).toThrow(/wrote no file/);
+    ).rejects.toThrow(/wrote no file/);
   });
 
-  test("a missing program names the program in the error", () => {
+  test("a missing program names the program in the error", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kino-cmd-"));
-    expect(() =>
+    await expect(
       synthesizeWithCommand("hi", { command: `definitely-not-a-program-xyz --out {out}` }, join(dir, "c"))
-    ).toThrow(/command not found/);
+    ).rejects.toThrow(/command not found/);
   });
 
-  test("a non-zero exit surfaces the code and the argv", () => {
+  test("a non-zero exit surfaces the code and the argv", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kino-cmd-"));
     const script = join(dir, "fail.mjs");
     writeFileSync(script, `console.error("boom"); process.exit(3);`);
 
-    expect(() =>
+    await expect(
       synthesizeWithCommand("hi", { command: `"${process.execPath}" "${script}" --out {out}` }, join(dir, "c"))
-    ).toThrow(/exited with code 3/);
+    ).rejects.toThrow(/exited with code 3/);
   });
 });
 
