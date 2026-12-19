@@ -52,11 +52,13 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Test
-        run: pnpm test
-
+      # Build before tests: some tests/examples import "@glitchoff/kino",
+      # which resolves through dist/. Without a build that import fails.
       - name: Build
         run: pnpm build
+
+      - name: Test
+        run: pnpm test
 
       - name: Publish to npm (Trusted Publishing)
         run: npm publish --access public --provenance
