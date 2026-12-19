@@ -1,0 +1,62 @@
+name: Publish to npm
+
+# Publishes @glitchoff/kino on version tags (v*.*.*) via npm Trusted
+# Publishing (OIDC). No npm token secret is needed in CI.
+#
+# One-time setup on npmjs.com (package settings -> Trusted Publisher):
+#   organization: glitchoff
+#   repository:   kino
+#   workflow:     publish.yml
+#   environment:  (leave empty)
+#
+# Also: npm package settings -> "Require 2FA / disable tokens" can stay
+# on; Trusted Publishing bypasses the token restriction.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.30.3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: Publish to npm (Trusted Publishing)
+        run: npm publish --access public --provenance

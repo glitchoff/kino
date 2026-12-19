@@ -1,6 +1,6 @@
 {
   "name": "@glitchoff/kino",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Code-first TypeScript video engine: author compositions in TS, render to MP4 via FFmpeg or the frame engine",
   "type": "module",
   "main": "./dist/index.cjs",
