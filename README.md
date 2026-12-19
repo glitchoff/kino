@@ -53,7 +53,7 @@ await render(video, { output: "./out.mp4" });
 - Audio, captions, TTS, and voice helpers
 - Transitions, animations, templates, and z-index layering
 - Two render paths: the frame engine (`skia-canvas`) and the FFmpeg filtergraph engine
-- CLI for rendering, preview, dry runs, and Studio
+- CLI for rendering, live preview/serve, docs, setup, and doctor
 - `.kino` artifacts for compiled compositions
 - Docs site and a large automated test suite
 
@@ -77,7 +77,7 @@ npx kino setup
 npx kino scene.ts -o out.mp4      # render a composition
 npx kino scene.ts --dry-run       # compile to a .kino artifact and print the ffmpeg command
 npx kino preview scene.ts         # live browser preview
-npx kino studio                   # open the visual editor
+npx kino preview my-video.ts      # open the live preview
 ```
 
 Render a compiled artifact:
@@ -115,4 +115,5 @@ pnpm test
 ## License
 
 [MIT](./LICENSE)
+
 
