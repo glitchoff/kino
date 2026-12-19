@@ -121,12 +121,17 @@ waiting for the whole chapter.
 Some features need something installed once.
 
 ```bash
-npx kino setup            # everything
+npx kino setup            # core setup: browser + ffmpeg + gpucap
 npx kino setup browser    # Chrome, for HTML elements
 npx kino setup ffmpeg     # the drawtext-enabled ffmpeg build
-npx kino setup tts        # check for Piper
+npx kino setup gpucap     # optional GPU text renderer for captions
+npx kino setup tts        # check for Piper and download voices
 npx kino setup captions   # the optional aligner + its model (~317 MB)
 ```
+
+Bare `kino setup` runs the core downloadable pieces (browser, ffmpeg, gpucap).
+TTS and captions are optional and run separately because they need Piper or a
+large model download.
 
 `setup captions` installs `mms-forced-align`, which times captions against real
 audio instead of spreading words evenly across the line. Captions work without
