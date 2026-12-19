@@ -290,21 +290,35 @@ async function main() {
   }
 
   if (args[0] === "setup") {
-    const target = args[1] ?? "browser";
-    if (target === "browser") {
+    const target = args[1] ?? "all";
+    const runAll = target === "all";
+    if (runAll || target === "browser") {
       await setupBrowser();
-    } else if (target === "obscura") {
-      await setupObscura();
-    } else if (target === "ffmpeg") {
+    }
+    if (runAll || target === "ffmpeg") {
       await setupFFmpeg();
-    } else if (target === "tts") {
-      await setupTts();
-    } else if (target === "captions") {
-      await setupCaptions();
-    } else if (target === "gpucap") {
+    }
+    if (runAll || target === "gpucap") {
       await setupGpuCap();
-    } else {
-      console.error(`Error: Unknown setup target '${target}'. Usage: npx kino setup [browser|obscura|ffmpeg|tts|captions|gpucap]`);
+    }
+    if (target === "obscura") {
+      await setupObscura();
+    }
+    if (target === "tts") {
+      await setupTts();
+    }
+    if (target === "captions") {
+      await setupCaptions();
+    }
+    if (runAll) {
+      console.log("\n[kino] Core setup complete.");
+      console.log("  Optional: npx kino setup tts        (requires Piper; checks/downloads voices)");
+      console.log("  Optional: npx kino setup captions   (downloads ~317 MB alignment model)");
+      console.log("  Optional: npx kino setup obscura    (alternative browser engine)");
+      return;
+    }
+    if (!["browser", "ffmpeg", "tts", "captions", "gpucap", "obscura", "all"].includes(target)) {
+      console.error(`Error: Unknown setup target '${target}'. Usage: npx kino setup [all|browser|obscura|ffmpeg|tts|captions|gpucap]`);
       process.exit(1);
     }
     return;
@@ -357,7 +371,7 @@ async function main() {
     npx kino preview <file> [--port <number>] [--height <px>] [--no-watch]
     npx kino docs [topic] [--section <name>]
     npx kino doctor
-    npx kino setup [browser|ffmpeg|tts|captions|gpucap]
+    npx kino setup [all|browser|ffmpeg|tts|captions|gpucap|obscura]
 
   Commands:
     docs [topic]           Print a documentation page; no topic lists them all
