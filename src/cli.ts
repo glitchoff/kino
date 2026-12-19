@@ -284,6 +284,11 @@ async function runPreviewWatching(fullPath: string, port: number, height: number
 async function main() {
   const args = process.argv.slice(2);
 
+  if (args[0] === "doctor") {
+    const { runDoctor } = await import("./doctor.js");
+    process.exit(await runDoctor());
+  }
+
   if (args[0] === "setup") {
     const target = args[1] ?? "browser";
     if (target === "browser") {
@@ -296,6 +301,8 @@ async function main() {
       await setupTts();
     } else if (target === "captions") {
       await setupCaptions();
+    } else if (target === "gpucap") {
+      await setupGpuCap();
     } else {
       console.error(`Error: Unknown setup target '${target}'. Usage: npx kino setup [browser|obscura|ffmpeg|tts|captions|gpucap]`);
       process.exit(1);
@@ -349,11 +356,13 @@ async function main() {
     npx kino render <file> [options]
     npx kino preview <file> [--port <number>] [--height <px>] [--no-watch]
     npx kino docs [topic] [--section <name>]
+    npx kino doctor
     npx kino setup [browser|ffmpeg|tts|captions|gpucap]
 
   Commands:
     docs [topic]           Print a documentation page; no topic lists them all
     preview <file>         Serve the live preview at /live (browser-drawn frames, watched by default; Export renders the full-size MP4)
+    doctor                 Check Kino, FFmpeg, browser, and optional tools; print pass/warn/fail with fixes
     setup [browser]        Download Chrome for HTML elements (no-op if already installed; also happens automatically on first HTML render)
     setup ffmpeg           Install/verify the bundled ffmpeg (downloads the drawtext-enabled Linux build; verifies ffmpeg-static elsewhere)
     setup tts [voice]      Check for Piper and download a voice (pip install piper-tts first)
