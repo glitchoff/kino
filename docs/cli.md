@@ -19,6 +19,19 @@ The input can be:
 The CLI does not support JSON compositions. Author in code so options are typed,
 defaults resolve, and helpers such as `voice()` can be awaited.
 
+## Doctor
+
+`doctor` checks the local Kino setup and reports what is ready:
+
+```bash
+npx kino doctor
+```
+
+It prints `PASS`/`WARN`/`FAIL` for the Kino version, FFmpeg, Chrome/Chromium,
+and optional Piper/caption/GPU-caption tools. Each warning or failure includes
+the exact fix command. The command exits non-zero only when a required check
+fails (for example, FFmpeg is missing or cannot run).
+
 ## Preview while you work
 
 `preview` serves a live view of a composition in the browser. There is one
