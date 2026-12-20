@@ -218,6 +218,20 @@ s.image("./photo.jpg", { removeBg: { engine: "birefnet-lite" } });
 
 Engines: `u2net` (default, fast), `silueta` (smaller), `birefnet-lite` (best edge on busy backgrounds). Standalone: `import { removeBackground } from "@glitchoff/kino/bg-remove"`.
 
+For the "cutout slides in, then full image reveals" pattern, `s.popOver()` builds the layers for you:
+
+```typescript
+s.popOver({
+  base: "./a.jpg",
+  over: "./b.jpg",
+  x: 0, y: 0, width: 720, height: 1280, fit: "cover",
+  direction: "left", // left | right | up | down
+  duration: 0.25,
+  at: 0.4,
+  removeBg: "u2net",
+});
+```
+
 ### Blending and masks
 
 Every element accepts `blend` and `mask` (see `BaseElement`).

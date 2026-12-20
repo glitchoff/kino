@@ -327,6 +327,25 @@ export interface VideoOptions extends MediaOptions {
   volume?: number | string;
 }
 
+export interface PopInOptions extends Omit<MediaOptions, "removeBg"> {
+  /** The image shown underneath (outgoing/background shot). */
+  base: string;
+  /** The image that slides in as a cutout, then reveals fully. */
+  over: string;
+  /** Slide direction for the cutout. Default "left" (enters from left). */
+  direction?: "left" | "right" | "up" | "down";
+  /** Slide duration in seconds. Default 0.25. */
+  duration?: number | string;
+  /** When the slide starts (scene-local seconds). Default 0. */
+  at?: number | string;
+  /** When the full `over` image replaces the cutout. Default: at + duration. */
+  revealAt?: number | string;
+  /** Background removal for the cutout layer. Default "u2net". */
+  removeBg?: boolean | "u2net" | "silueta" | "birefnet-lite" | { engine?: "u2net" | "silueta" | "birefnet-lite" };
+  /** Easing for the slide. Default "easeOut". */
+  easing?: "linear" | "easeIn" | "easeOut" | "easeInOut" | "easeInCubic" | "easeOutCubic" | "easeInOutCubic";
+}
+
 export interface HtmlOptions extends ElementOptions {
   width: number | string;
   height: number | string;
@@ -711,6 +730,42 @@ export class SceneBuilder {
 
   image(src: string, options?: MediaOptions): this {
     return this.add(image(src, options));
+  }
+
+  /**
+   * Pop-in cutout: show `base`, slide a background-removed `over` cutout in over it,
+   * then reveal the full `over` image. The subject settles at its native position.
+   */
+  popOver(options: PopInOptions): this {
+    const {
+      base, over, direction = "left", duration = 0.25, at = 0, revealAt,
+      removeBg = "u2net", easing = "easeOut", ...rest
+    } = options;
+    const x = typeof rest.x === "number" ? rest.x : 0;
+    const y = typeof rest.y === "number" ? rest.y : 0;
+    const w = typeof rest.width === "number" ? rest.width : undefined;
+    const h = typeof rest.height === "number" ? rest.height : undefined;
+    const atSec = parseDuration(at) ?? 0;
+    const durSec = parseDuration(duration) ?? 0.25;
+    const revealSec = parseDuration(revealAt) ?? (atSec + durSec);
+    const placement = { ...rest, x, y } as MediaOptions;
+
+    // Base (outgoing) stays visible until the full image is revealed.
+    this.add(image(base, { ...placement, duration: revealSec }));
+
+    // Cutout slides in over the base.
+    const anim = direction === "left"
+      ? { x: { from: x - (w ?? 0), to: x, duration: durSec, easing } }
+      : direction === "right"
+      ? { x: { from: x + (w ?? 0), to: x, duration: durSec, easing } }
+      : direction === "up"
+      ? { y: { from: y - (h ?? 0), to: y, duration: durSec, easing } }
+      : { y: { from: y + (h ?? 0), to: y, duration: durSec, easing } };
+    this.add(image(over, { ...placement, removeBg, startAt: atSec, duration: Math.max(0, revealSec - atSec), animation: anim as any }));
+
+    // Full incoming image appears at the reveal point.
+    this.add(image(over, { ...placement, startAt: revealSec }));
+    return this;
   }
 
   video(src: string, options?: VideoOptions): this {
