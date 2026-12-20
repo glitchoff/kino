@@ -250,6 +250,105 @@ export const CAPTION_PRESETS = {
       textAlign: "center",
     },
   },
+
+  /**
+   * Standard subtitle with a dark box: white Inter on a translucent bar.
+   * The box keeps long lines readable over bright or busy footage where a
+   * thin outline alone can disappear.
+   */
+  subtitle: {
+    style: "reveal",
+    fontFile: "Inter-Regular.ttf",
+    fontSize: 42,
+    wordsPerLine: 8,
+    y: "bottom-120",
+    x: "center",
+    color: "#ffffff",
+    highlight: "#ffffff",
+    text: {
+      box: true,
+      boxColor: "#000000@0.65",
+      boxPadding: 14,
+      textAlign: "center",
+    },
+  },
+
+  /**
+   * Clean modern caption: Inter Bold, white with a soft shadow, bottom band.
+   * Less aggressive than the black-stroke styles but still readable on video.
+   */
+  clean: {
+    style: "reveal",
+    fontFile: "Inter-Bold.ttf",
+    fontSize: 46,
+    wordsPerLine: 7,
+    y: "bottom-140",
+    x: "center",
+    color: "#ffffff",
+    highlight: "#ffffff",
+    text: {
+      shadow: { color: "#000000", x: 0, y: 2 },
+      textAlign: "center",
+    },
+  },
+
+  /**
+   * Comic / manga punch word: Bangers, one word at a time, thick outline.
+   * Built for short dramatic callouts over panels or fast cuts.
+   */
+  comic: {
+    style: "word",
+    fontFile: "fonts/Bangers-Regular.ttf",
+    fontSize: 104,
+    y: "center-120",
+    x: "center",
+    color: "#ffffff",
+    highlight: "#ffffff",
+    text: {
+      stroke: { color: "#000000", width: 8 },
+      textAlign: "center",
+      uppercase: true,
+    },
+  },
+
+  /**
+   * Short-form pop caption: Bebas Neue with a hot-pink karaoke sweep.
+   * A social-caption variant with a different face and colour from karaoke-pop.
+   */
+  "pop-pink": {
+    style: "karaoke",
+    fontFile: "fonts/BebasNeue-Regular.ttf",
+    fontSize: 76,
+    wordsPerLine: 3,
+    y: "60%",
+    x: "center",
+    color: "#ffffff",
+    highlight: "#ff4fa3",
+    fade: 0.08,
+    text: {
+      stroke: { color: "#000000", width: 6 },
+      shadow: { color: "#000000", x: 0, y: 4 },
+      textAlign: "center",
+    },
+  },
+
+  /**
+   * Warning / impact shout: Anton word pop in red for alarms and callouts.
+   */
+  "shout-red": {
+    style: "word",
+    fontFile: "Anton-Regular.ttf",
+    fontSize: 96,
+    y: "center",
+    x: "center",
+    color: "#ff3b3b",
+    highlight: "#ff3b3b",
+    text: {
+      stroke: { color: "#000000", width: 7 },
+      textAlign: "center",
+      uppercase: true,
+    },
+  },
 } as const satisfies Record<string, CaptionPreset>;
 
 /**
