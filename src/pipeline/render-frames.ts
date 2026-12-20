@@ -295,9 +295,7 @@ export async function renderFrames(
     if (hasAudio) args.push("-c:a", "aac", "-b:a", "192k");
     args.push("-shortest", resolve(options.output));
 
-    if (norm.grade) {
-      console.warn("[kino:frames] composition grade is not applied by the frame engine yet (skipped).");
-    }
+
     const renderer = new FrameDraw(norm, {
       loadVideoFrame: makeVideoFrameLoader({
         ffmpegBin,

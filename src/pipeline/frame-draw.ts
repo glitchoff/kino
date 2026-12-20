@@ -1,18 +1,21 @@
-import type {
+﻿import type {
   NormalizedComposition,
   NormalizedElement,
   NormalizedScene,
   NormalizedTextElement,
 } from "../types/index.js";
 import type { Easing } from "../types/animation.js";
+import type { ColorAdjust } from "../types/elements.js";
+import { applyGradeToImageData, hasUnsupportedGrade } from "./grade-frame.js";
+import { isNeutralColor } from "./elements/color.js";
 
 /**
  * The frame engine's draw core: draw(ctx, t) on a 2D canvas context.
  *
  * This module is deliberately free of Node imports so the exact same code
  * runs in the Node exporter (skia-canvas context) and in the browser live
- * preview (CanvasRenderingContext2D). Everything platform-specific —
- * loading images, registering fonts — is injected through {@link FrameDrawDeps}.
+ * preview (CanvasRenderingContext2D). Everything platform-specific â€”
+ * loading images, registering fonts â€” is injected through {@link FrameDrawDeps}.
  * draw is a pure function of time: same (norm, t) in, same pixels out,
  * which is what makes instant scrubbing possible.
  */
@@ -25,7 +28,7 @@ export interface FrameDrawDeps {
    * (skia Image in Node, seeked HTMLVideoElement in the browser). Optional:
    * when omitted, a browser platform falls back to seeking an
    * HTMLVideoElement built in; Node platform code must inject the
-   * ffmpeg-still loader (see pipeline/video-frame.ts) — skia itself has no
+   * ffmpeg-still loader (see pipeline/video-frame.ts) â€” skia itself has no
    * video decoder. `render()`/`serve()` always inject one.
    */
   loadVideoFrame?(src: string, timeSec: number): Promise<any>;
@@ -192,7 +195,7 @@ function sampleKeyframes(
  * Numeric twin of `formatPosition`/`formatTextPosition`.
  *
  * Percentages measure the element's **travel**: `0%` is the top/left edge,
- * `50%` dead centre, `100%` the bottom/right edge — i.e. `(frame - element)`
+ * `50%` dead centre, `100%` the bottom/right edge â€” i.e. `(frame - element)`
  * scaled, the same expression the compiler emits for text
  * (`(h-text_h)*(pct/100)`). They used to scale *half* the travel, so `"60%"`
  * landed near 30% of the frame and `"100%"` could never reach the bottom,
@@ -233,7 +236,7 @@ function resolvePos(
   if (Number.isFinite(n)) return n;
   // Unrecognised strings (ffmpeg expressions like "(h-text_h)/2+320") are not
   // evaluated. Centring silently would misplace the element with no signal, so
-  // warn once — the docs list this under frame-engine v1 limits.
+  // warn once â€” the docs list this under frame-engine v1 limits.
   if (!warnedExprPos) {
     warnedExprPos = true;
     console.warn(
@@ -271,6 +274,34 @@ export class FrameDraw {
     console.warn(`[kino:frames] ${what} is not drawn by the frame engine yet (skipped).`);
   }
 
+  private makeScratch(ctx: Ctx, w: number, h: number): any | undefined {
+    const c = ctx?.canvas;
+    if (c?.ownerDocument?.createElement) {
+      const n = c.ownerDocument.createElement("canvas");
+      n.width = w; n.height = h;
+      return n;
+    }
+    if (c?.constructor) {
+      try { const n = new c.constructor(w, h); if (n) { n.width = w; n.height = h; } return n; } catch { /* fall through */ }
+    }
+    const OC = (globalThis as any).OffscreenCanvas;
+    if (OC) return new OC(w, h);
+    return undefined;
+  }
+
+  private applyGradeToContext(ctx: Ctx, W: number, H: number, grade: ColorAdjust | undefined, label: string) {
+    if (!grade || isNeutralColor(grade)) return;
+    const unsupported = hasUnsupportedGrade(grade);
+    if (unsupported === "lut") this.warnOnce(`grade.lut on ${label} (LUT not applied in frame engine; export matches via ffmpeg)`);
+    // If LUT is the only thing set, nothing numeric to do.
+    const numeric = { ...grade } as ColorAdjust;
+    delete (numeric as any).lut;
+    if (isNeutralColor(numeric)) return;
+    const img = ctx.getImageData(0, 0, W, H);
+    applyGradeToImageData(img.data, numeric);
+    ctx.putImageData(img, 0, 0);
+  }
+
   private image(src: string): Promise<any> {
     let p = this.images.get(src);
     if (!p) {
@@ -288,7 +319,7 @@ export class FrameDraw {
   }
 
   /**
-   * Resolve `transitionTo` links for one scene — the numeric twin of
+   * Resolve `transitionTo` links for one scene â€” the numeric twin of
    * compile.ts's resolveSceneHandovers, plus the frame-only flip pair
    * (pageFlip/pageFlipUp); both halves share one clock measured from the
    * outgoing layer's window. An element can hold two halves (arriving on
@@ -456,6 +487,7 @@ export class FrameDraw {
         await this.drawScene(ctx, i - 1, prevLocal, {});
         await this.drawScene(ctx, i, inLocal, { alpha: p });
       }
+      this.applyGradeToContext(ctx, W, H, (this.norm as any).grade, "composition");
       return;
     }
     const sceneIdx = this.norm.scenes.reduce(
@@ -463,6 +495,7 @@ export class FrameDraw {
       0
     );
     await this.drawScene(ctx, sceneIdx, t - this.norm.scenes[sceneIdx].startTime, {});
+    this.applyGradeToContext(ctx, W, H, (this.norm as any).grade, "composition");
   }
 
   private async drawScene(
@@ -501,27 +534,47 @@ export class FrameDraw {
       if (half?.out && localT >= half.out.to) continue;
       const hOff = this.handoverOffset(half, localT, W, H);
       const extra = el as unknown as Record<string, unknown>;
-      for (const feature of ["grade", "chromaKey", "transition", "motionBlur", "blur", "blend", "mask"] as const) {
+      for (const feature of ["chromaKey", "transition", "motionBlur", "blur", "blend", "mask"] as const) {
         if (extra[feature] !== undefined) this.warnOnce(`${feature} on ${el.type} elements`);
       }
       const anim = el.animation;
       const opacity = animValue(anim?.opacity, localT, el.startAt);
+      const grade = (el as { grade?: ColorAdjust }).grade;
+      const hasGrade = !!(grade && !isNeutralColor(grade));
+      const drawOne = async (target: Ctx) => {
+        if (el.type === "image") {
+          await this.drawImageElement(target, el, localT, sceneIdx, i, hOff);
+        } else if (el.type === "shape") {
+          this.drawShape(target, el, localT, hOff);
+        } else if (el.type === "text") {
+          this.drawText(target, el, localT, hOff);
+        } else if (el.type === "html") {
+          await this.drawHtml(target, el, localT, sceneIdx, i, hOff);
+        } else if (el.type === "video") {
+          await this.drawVideoElement(target, el, localT, sceneIdx, i, hOff);
+        }
+      };
+      if (hasGrade) {
+        const scratch = this.makeScratch(ctx, W, H);
+        if (scratch) {
+          const sctx = scratch.getContext("2d");
+          await drawOne(sctx);
+          this.applyGradeToContext(sctx, W, H, grade, `${el.type} element`);
+          ctx.save();
+          const a = clamp01(opacity ?? 1) * (opts.alpha !== undefined ? clamp01(opts.alpha) : 1);
+          if (a !== 1) ctx.globalAlpha = a;
+          ctx.drawImage(scratch, 0, 0);
+          ctx.restore();
+          continue;
+        }
+        this.warnOnce(`grade on ${el.type} elements (no offscreen canvas; drawing ungraded)`);
+      }
       ctx.save();
       if (opacity !== undefined || opts.alpha !== undefined) {
         ctx.globalAlpha = clamp01(opacity ?? 1) * (opts.alpha !== undefined ? clamp01(opts.alpha) : 1);
       }
       try {
-        if (el.type === "image") {
-          await this.drawImageElement(ctx, el, localT, sceneIdx, i, hOff);
-        } else if (el.type === "shape") {
-          this.drawShape(ctx, el, localT, hOff);
-        } else if (el.type === "text") {
-          this.drawText(ctx, el, localT, hOff);
-        } else if (el.type === "html") {
-          await this.drawHtml(ctx, el, localT, sceneIdx, i, hOff);
-        } else if (el.type === "video") {
-          await this.drawVideoElement(ctx, el, localT, sceneIdx, i, hOff);
-        }
+        await drawOne(ctx);
       } finally {
         ctx.restore();
       }
@@ -651,8 +704,8 @@ export class FrameDraw {
   }
 
   /**
-   * The frame at `src`/`timeSec` through the injected loader, or — in a
-   * browser with no loader injected — a seeked HTMLVideoElement built here.
+   * The frame at `src`/`timeSec` through the injected loader, or â€” in a
+   * browser with no loader injected â€” a seeked HTMLVideoElement built here.
    * Node has no decoder without the injected ffmpeg-still loader, so there
    * the missing dep stays a loud error.
    */
@@ -774,7 +827,7 @@ export class FrameDraw {
     let spaceW = ctx.measureText(" ").width;
     const measureWord = (w: string) => ctx.measureText(w).width;
     // Only one word is ever the hot one, so the line does not need room for
-    // every word to grow — just a gap wide enough for the *widest* word to
+    // every word to grow â€” just a gap wide enough for the *widest* word to
     // grow into. Reserving the scaled width for every word cost ~14% of the
     // line and shrank the whole caption for nothing.
     const hotScale = (() => {
@@ -852,7 +905,7 @@ export class FrameDraw {
     const align = el.textAlign ?? "left";
 
     // Scale animation grows the glyphs themselves, around the centre of the
-    // unscaled layout box — the same anchoring the ffmpeg path uses (it
+    // unscaled layout box â€” the same anchoring the ffmpeg path uses (it
     // scales `fontsize` and recentres by the scaled text size). `boxFor`
     // scales the box here, which is only right when the position depends on
     // the element size (centred/right/percentage); for a numeric top-left the
@@ -872,7 +925,7 @@ export class FrameDraw {
     const cy = boxY + boxH / 2;
 
     // Rotation (degrees) around the text box centre, plus the scale above.
-    // Frame engine only for rotation — the ffmpeg compiler has no text
+    // Frame engine only for rotation â€” the ffmpeg compiler has no text
     // rotation and ignores that channel.
     const rotateDeg = animValue(el.animation?.rotate, localT, el.startAt) ?? 0;
     if (rotateDeg || (scaleAnim !== undefined && scaleAnim !== 1)) {
