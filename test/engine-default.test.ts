@@ -76,7 +76,7 @@ describe("frameEngineBlocker", () => {
     expect(frameEngineBlocker(normalizeComposition(comp))).toBeUndefined();
   });
 
-  test("scene transitions block", () => {
+  test("scene transitions do not block (drawn by the frame engine)", () => {
     const comp = composition({ width: 160, height: 90 })
       .scene({ duration: 1 }, (s) => {
         s.text("a", {});
@@ -85,7 +85,7 @@ describe("frameEngineBlocker", () => {
         s.text("b", {});
       })
       .build();
-    expect(frameEngineBlocker(normalizeComposition(comp))).toContain("scene transition");
+    expect(frameEngineBlocker(normalizeComposition(comp))).toBeUndefined();
   });
 
   test("http(s) remote images do not block (prestaged by the renderer)", () => {
@@ -118,12 +118,10 @@ describe("default engine (auto)", () => {
 
   test("auto refuses compositions the frame engine cannot draw (no silent ffmpeg fallback)", async () => {
     const dir = tempDir();
+    // Browser HTML is a remaining frame-engine blocker (scene transitions are drawn).
     const comp = composition({ width: 160, height: 90, fps: 10 })
       .scene({ duration: 1, background: "#101018" }, (s) => {
-        s.text("a", { x: "center", y: "center", fontSize: 24, color: "#ffffff" });
-      })
-      .scene({ duration: 1, transition: { type: "fade", duration: 0.2 } }, (s) => {
-        s.text("b", { x: "center", y: "center", fontSize: 24, color: "#ffffff" });
+        s.html("<p>hi</p>", { x: 10, y: 10, width: 100, height: 50 });
       })
       .build();
     await expect(

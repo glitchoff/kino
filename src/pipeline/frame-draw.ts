@@ -394,21 +394,97 @@ export class FrameDraw {
     return any ? { dx, dy, sx, sy, hingeX, hingeY } : undefined;
   }
 
+  /**
+   * Scene-transition window for scene `i` (i > 0), or undefined when the
+   * scene arrives by hard cut. Mirrors the ffmpeg compiler: under
+   * `align: "overlap"` the incoming scene overlaps the outgoing one's tail
+   * (window `[startTime, startTime+d]`); under `align: "after"` the outgoing
+   * scene's final frame is held and the blend runs *into* the incoming
+   * scene (window `[startTime-d, startTime]`), exactly the xfade offsets in
+   * `transitions.ts`/`compile.ts`.
+   */
+  private transitionWindow(i: number): { type: string; dur: number; from: number; to: number } | undefined {
+    const scene = this.norm.scenes[i];
+    const spec = scene?.transition;
+    if (!spec || i === 0) return undefined;
+    const dur = Number(spec.duration) || 0;
+    if (!(dur > 0)) return undefined;
+    const from = scene.align === "after" ? scene.startTime - dur : scene.startTime;
+    return { type: String(spec.type), dur, from, to: from + dur };
+  }
+
   async draw(ctx: Ctx, t: number): Promise<void> {
     const { width: W, height: H } = this.norm;
+    if (!this.norm.scenes.length) throw new Error("[kino:frames] composition has no scenes");
+    // Inside a scene transition, composite the outgoing and incoming scenes
+    // so the preview shows the same blend the ffmpeg `xfade` export produces.
+    for (let i = 1; i < this.norm.scenes.length; i++) {
+      const win = this.transitionWindow(i);
+      if (!win || t < win.from || t >= win.to) continue;
+      const prev = this.norm.scenes[i - 1];
+      const incoming = this.norm.scenes[i];
+      const p = clamp01((t - win.from) / win.dur);
+      const fps = Number((this.norm as { fps?: number }).fps) || 30;
+      // Outgoing: live until its end, then held on its final frame ("after").
+      const prevLocal = Math.min(Math.max(0, t - prev.startTime), Math.max(0, prev.duration - 1 / fps));
+      // Incoming: its first frame during an "after" blend (local clamps to 0).
+      const inLocal = Math.max(0, t - incoming.startTime);
+      const fadeLike = ["fade", "pushLeft", "pushRight", "pushUp", "pushDown", "pageFlip", "pageFlipUp"].includes(win.type);
+      if (fadeLike) {
+        if (win.type !== "fade") this.warnOnce(`scene transition "${win.type}" drawn as fade in preview (ffmpeg maps it to fade)`);
+        await this.drawScene(ctx, i - 1, prevLocal, {});
+        await this.drawScene(ctx, i, inLocal, { alpha: p });
+      } else if (win.type.startsWith("slide")) {
+        const axis = win.type.endsWith("Left") || win.type.endsWith("Right") ? W : H;
+        const sign = win.type.endsWith("Left") || win.type.endsWith("Up") ? -1 : 1;
+        const horizontal = win.type.endsWith("Left") || win.type.endsWith("Right");
+        await this.drawScene(ctx, i - 1, prevLocal, { dx: horizontal ? sign * p * axis : 0, dy: horizontal ? 0 : sign * p * axis });
+        await this.drawScene(ctx, i, inLocal, { dx: horizontal ? -sign * (1 - p) * axis : 0, dy: horizontal ? 0 : -sign * (1 - p) * axis });
+      } else if (win.type.startsWith("wipe")) {
+        await this.drawScene(ctx, i - 1, prevLocal, {});
+        const e = p;
+        // Same edge convention as the ffmpeg wipe mask (`wipeMask`): Left/Up
+        // reveal from the far edge (`coord > size*(1-p)`), Right/Down grow
+        // from the near edge (`coord < size*p`).
+        const clip = win.type.endsWith("Left") ? { x: W * (1 - e), y: 0, w: W * e, h: H }
+          : win.type.endsWith("Right") ? { x: 0, y: 0, w: W * e, h: H }
+          : win.type.endsWith("Up") ? { x: 0, y: H * (1 - e), w: W, h: H * e }
+          : { x: 0, y: 0, w: W, h: H * e };
+        await this.drawScene(ctx, i, inLocal, { clip });
+      } else {
+        this.warnOnce(`scene transition "${win.type}" drawn as fade in preview; use the ffmpeg engine for an exact match`);
+        await this.drawScene(ctx, i - 1, prevLocal, {});
+        await this.drawScene(ctx, i, inLocal, { alpha: p });
+      }
+      return;
+    }
     const sceneIdx = this.norm.scenes.reduce(
       (acc, s, i) => (t >= s.startTime ? i : acc),
       0
     );
+    await this.drawScene(ctx, sceneIdx, t - this.norm.scenes[sceneIdx].startTime, {});
+  }
+
+  private async drawScene(
+    ctx: Ctx,
+    sceneIdx: number,
+    localTRaw: number,
+    opts: { alpha?: number; dx?: number; dy?: number; clip?: { x: number; y: number; w: number; h: number } }
+  ): Promise<void> {
+    const { width: W, height: H } = this.norm;
     const scene: NormalizedScene = this.norm.scenes[sceneIdx];
     if (!scene) throw new Error("[kino:frames] composition has no scenes");
-    if (scene.transition) {
-      throw new Error(
-        `[kino:frames] scene transitions are not supported yet (scene "${scene.id}"). Use hard cuts or the ffmpeg engine.`
-      );
+    const localT = opts.alpha !== undefined || opts.dx || opts.dy || opts.clip ? Math.max(0, localTRaw) : localTRaw;
+    ctx.save();
+    if (opts.clip) {
+      ctx.beginPath();
+      ctx.rect(opts.clip.x, opts.clip.y, opts.clip.w, opts.clip.h);
+      ctx.clip();
     }
-    const localT = t - scene.startTime;
-    await this.drawBackground(ctx, scene, W, H, localT);
+    if (opts.dx || opts.dy) ctx.translate(opts.dx ?? 0, opts.dy ?? 0);
+    if (opts.alpha !== undefined) ctx.globalAlpha = clamp01(opts.alpha);
+    try {
+      await this.drawBackground(ctx, scene, W, H, Math.max(0, localT));
 
     const ordered = scene.elements
       .map((el, i) => ({ el, i }))
@@ -431,7 +507,9 @@ export class FrameDraw {
       const anim = el.animation;
       const opacity = animValue(anim?.opacity, localT, el.startAt);
       ctx.save();
-      if (opacity !== undefined) ctx.globalAlpha = clamp01(opacity);
+      if (opacity !== undefined || opts.alpha !== undefined) {
+        ctx.globalAlpha = clamp01(opacity ?? 1) * (opts.alpha !== undefined ? clamp01(opts.alpha) : 1);
+      }
       try {
         if (el.type === "image") {
           await this.drawImageElement(ctx, el, localT, sceneIdx, i, hOff);
@@ -447,6 +525,9 @@ export class FrameDraw {
       } finally {
         ctx.restore();
       }
+    }
+    } finally {
+      ctx.restore();
     }
   }
 
