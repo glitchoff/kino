@@ -5,7 +5,7 @@
   NormalizedTextElement,
 } from "../types/index.js";
 import type { Easing } from "../types/animation.js";
-import type { ColorAdjust } from "../types/elements.js";
+import type { ColorAdjust, ElementMask } from "../types/elements.js";
 import { applyGradeToImageData, hasUnsupportedGrade } from "./grade-frame.js";
 import { isNeutralColor } from "./elements/color.js";
 
@@ -302,6 +302,174 @@ export class FrameDraw {
     ctx.putImageData(img, 0, 0);
   }
 
+  private async maskElementBox(
+    el: NormalizedElement,
+    localT: number,
+    hOff?: { dx: number; dy: number; sx?: number; sy?: number; hingeX?: "left" | "right"; hingeY?: "top" | "bottom" }
+  ): Promise<{ x: number; y: number; w: number; h: number }> {
+    if (el.type === "shape") {
+      return this.boxFor(el as any, localT, { w: (el as any).width, h: (el as any).height }, hOff);
+    }
+    if (el.type === "text" || el.type === "html") {
+      return this.boxFor(el as any, localT, { w: (el as any).width ?? this.norm.width, h: (el as any).height ?? 0 }, hOff);
+    }
+    // image/video: prefer declared size; fall back to loaded media dimensions.
+    let naturalW = (el as any).width ?? 0;
+    let naturalH = (el as any).height ?? 0;
+    if ((el as any).width === undefined || (el as any).height === undefined) {
+      try {
+        if (el.type === "image") {
+          const img = await this.image((el as any).src);
+          naturalW = img.width || naturalW;
+          naturalH = img.height || naturalH;
+        } else if (el.type === "video") {
+          const frame = await this.videoFrame((el as any).src, Math.max(0, ((el as any).trimStart ?? 0) + Math.max(0, localT - (el as any).startAt) * ((el as any).speed ?? 1)));
+          naturalW = frame.videoWidth || frame.width || naturalW;
+          naturalH = frame.videoHeight || frame.height || naturalH;
+        }
+      } catch {
+        /* use declared size */
+      }
+    }
+    const natural = { w: naturalW, h: naturalH };
+    if ((el as any).width === undefined && (el as any).height === undefined) {
+      const s = Math.min(1, this.norm.width / Math.max(1, natural.w), this.norm.height / Math.max(1, natural.h));
+      natural.w *= s;
+      natural.h *= s;
+    } else if ((el as any).width !== undefined && (el as any).height === undefined) {
+      natural.h = ((el as any).width * natural.h) / Math.max(1, natural.w);
+      natural.w = (el as any).width;
+    }
+    return this.boxFor(el as any, localT, natural, hOff);
+  }
+
+  private async applyMaskToContext(
+    ctx: Ctx,
+    W: number,
+    H: number,
+    mask: ElementMask,
+    el: NormalizedElement,
+    localT: number,
+    hOff?: { dx: number; dy: number; sx?: number; sy?: number; hingeX?: "left" | "right"; hingeY?: "top" | "bottom" }
+  ): Promise<void> {
+    const maskCanvas = this.makeScratch(ctx, W, H);
+    if (!maskCanvas) {
+      this.warnOnce(`mask on ${el.type} elements (no offscreen canvas)`);
+      return;
+    }
+    const mctx = maskCanvas.getContext("2d") as Ctx;
+    mctx.clearRect(0, 0, W, H);
+
+    const feather = typeof mask.feather === "number" && mask.feather > 0 ? mask.feather : 0;
+    const invert = !!mask.invert;
+
+    const drawWhiteShape = (draw: () => void) => {
+      mctx.save();
+      if (feather > 0) mctx.filter = `blur(${feather}px)`;
+      mctx.fillStyle = "#fff";
+      mctx.beginPath();
+      draw();
+      mctx.fill();
+      mctx.restore();
+    };
+
+    if (mask.shape === "rect") {
+      // Full-frame rect mask (same as ffmpeg path): keeps whole frame.
+      mctx.fillStyle = "#fff";
+      mctx.fillRect(0, 0, W, H);
+    } else if (mask.shape === "ellipse") {
+      drawWhiteShape(() => {
+        mctx.ellipse(W / 2, H / 2, W / 2, H / 2, 0, 0, Math.PI * 2);
+      });
+    } else if (mask.shape === "linear") {
+      const dir = mask.direction ?? "down";
+      let g: any;
+      if (dir === "up") g = mctx.createLinearGradient(0, H, 0, 0);
+      else if (dir === "left") g = mctx.createLinearGradient(W, 0, 0, 0);
+      else if (dir === "right") g = mctx.createLinearGradient(0, 0, W, 0);
+      else g = mctx.createLinearGradient(0, 0, 0, H); // down
+      // Use alpha gradient so destination-in works (alpha matters, RGB doesn't).
+      g.addColorStop(0, "rgba(255,255,255,0)");
+      g.addColorStop(1, "rgba(255,255,255,1)");
+      mctx.save();
+      if (feather > 0) mctx.filter = `blur(${feather}px)`;
+      mctx.fillStyle = g;
+      mctx.fillRect(0, 0, W, H);
+      mctx.restore();
+    } else if (mask.shape === "polygon" && Array.isArray(mask.points) && mask.points.length >= 3) {
+      const box = await this.maskElementBox(el, localT, hOff);
+      drawWhiteShape(() => {
+        let started = false;
+        for (const point of mask.points as Array<[number, number]>) {
+          if (!Array.isArray(point) || point.length < 2) continue;
+          const x = box.x + Number(point[0]) * box.w;
+          const y = box.y + Number(point[1]) * box.h;
+          if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+          if (!started) { mctx.moveTo(x, y); started = true; }
+          else mctx.lineTo(x, y);
+        }
+        mctx.closePath();
+      });
+    }
+
+    if (mask.src) {
+      try {
+        const matte = await this.image(mask.src);
+        const srcCanvas = this.makeScratch(ctx, W, H);
+        if (srcCanvas) {
+          const sctx = srcCanvas.getContext("2d") as Ctx;
+          sctx.clearRect(0, 0, W, H);
+          sctx.save();
+          if (feather > 0) sctx.filter = `blur(${feather}px)`;
+          sctx.drawImage(matte, 0, 0, W, H);
+          sctx.restore();
+          const img = sctx.getImageData(0, 0, W, H);
+          const d = img.data;
+          for (let i = 0; i < d.length; i += 4) {
+            // luma matte -> alpha
+            const lum = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+            d[i] = 255;
+            d[i + 1] = 255;
+            d[i + 2] = 255;
+            d[i + 3] = lum;
+          }
+          sctx.putImageData(img, 0, 0);
+
+          // If a shape was also defined, intersect (multiply) shape mask with src mask.
+          if (mask.shape) {
+            mctx.globalCompositeOperation = "destination-in";
+            mctx.drawImage(srcCanvas, 0, 0);
+            mctx.globalCompositeOperation = "source-over";
+          } else {
+            // Only src mask: use it directly.
+            mctx.clearRect(0, 0, W, H);
+            mctx.drawImage(srcCanvas, 0, 0);
+          }
+        }
+      } catch (e) {
+        this.warnOnce(`mask src on ${el.type} elements (${String((e as any)?.message ?? e)})`);
+      }
+    }
+
+    if (invert) {
+      // Invert alpha: alpha = 255 - alpha.
+      const img = mctx.getImageData(0, 0, W, H);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        d[i] = 255;
+        d[i + 1] = 255;
+        d[i + 2] = 255;
+        d[i + 3] = 255 - d[i + 3];
+      }
+      mctx.putImageData(img, 0, 0);
+    }
+
+    ctx.save();
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.drawImage(maskCanvas, 0, 0);
+    ctx.restore();
+  }
+
   private image(src: string): Promise<any> {
     let p = this.images.get(src);
     if (!p) {
@@ -534,13 +702,15 @@ export class FrameDraw {
       if (half?.out && localT >= half.out.to) continue;
       const hOff = this.handoverOffset(half, localT, W, H);
       const extra = el as unknown as Record<string, unknown>;
-      for (const feature of ["chromaKey", "transition", "motionBlur", "blur", "blend", "mask"] as const) {
+      for (const feature of ["chromaKey", "transition", "motionBlur", "blur", "blend"] as const) {
         if (extra[feature] !== undefined) this.warnOnce(`${feature} on ${el.type} elements`);
       }
       const anim = el.animation;
       const opacity = animValue(anim?.opacity, localT, el.startAt);
       const grade = (el as { grade?: ColorAdjust }).grade;
+      const mask = (el as { mask?: ElementMask }).mask;
       const hasGrade = !!(grade && !isNeutralColor(grade));
+      const hasMask = !!mask;
       const drawOne = async (target: Ctx) => {
         if (el.type === "image") {
           await this.drawImageElement(target, el, localT, sceneIdx, i, hOff);
@@ -554,12 +724,13 @@ export class FrameDraw {
           await this.drawVideoElement(target, el, localT, sceneIdx, i, hOff);
         }
       };
-      if (hasGrade) {
+      if (hasGrade || hasMask) {
         const scratch = this.makeScratch(ctx, W, H);
         if (scratch) {
           const sctx = scratch.getContext("2d");
           await drawOne(sctx);
-          this.applyGradeToContext(sctx, W, H, grade, `${el.type} element`);
+          if (hasGrade) this.applyGradeToContext(sctx, W, H, grade, `${el.type} element`);
+          if (hasMask) await this.applyMaskToContext(sctx, W, H, mask as ElementMask, el, localT, hOff);
           ctx.save();
           const a = clamp01(opacity ?? 1) * (opts.alpha !== undefined ? clamp01(opts.alpha) : 1);
           if (a !== 1) ctx.globalAlpha = a;
@@ -567,7 +738,8 @@ export class FrameDraw {
           ctx.restore();
           continue;
         }
-        this.warnOnce(`grade on ${el.type} elements (no offscreen canvas; drawing ungraded)`);
+        if (hasGrade) this.warnOnce(`grade on ${el.type} elements (no offscreen canvas; drawing ungraded)`);
+        if (hasMask) this.warnOnce(`mask on ${el.type} elements (no offscreen canvas; drawing unmasked)`);
       }
       ctx.save();
       if (opacity !== undefined || opts.alpha !== undefined) {
