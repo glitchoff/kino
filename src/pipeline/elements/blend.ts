@@ -2,6 +2,9 @@ import type { BlendMode, ElementMask } from "../../types/elements.js";
 import { formatBasePosition, escapeExpr } from "../position.js";
 import { parseDuration } from "../../normalize/unit-parser.js";
 import type { MediaAnimation } from "./media.js";
+import { Canvas } from "skia-canvas";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 /**
  * The ffmpeg `blend` modes kino exposes.
@@ -35,6 +38,52 @@ export function needsBlendPass(mode: BlendMode | undefined): boolean {
 
 export function hasMask(mask: ElementMask | undefined): boolean {
   return mask !== undefined;
+}
+
+export function isPolygonMask(mask: ElementMask | undefined): boolean {
+  return (
+    mask?.shape === "polygon" &&
+    Array.isArray(mask.points) &&
+    mask.points.filter((p) => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])).length >= 3
+  );
+}
+
+export function writePolygonMaskPng(
+  points: Array<[number, number]>,
+  width: number,
+  height: number,
+  outPath: string,
+  invert = false
+): string {
+  const w = Math.max(1, Math.round(width));
+  const h = Math.max(1, Math.round(height));
+  const canvas = new Canvas(w, h);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = invert ? "#ffffff" : "#000000";
+  ctx.fillRect(0, 0, w, h);
+  ctx.beginPath();
+  let started = false;
+  for (const point of points) {
+    if (!Array.isArray(point) || point.length < 2) continue;
+    const x = Number(point[0]);
+    const y = Number(point[1]);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const px = x * w;
+    const py = y * h;
+    if (!started) {
+      ctx.moveTo(px, py);
+      started = true;
+    } else {
+      ctx.lineTo(px, py);
+    }
+  }
+  ctx.closePath();
+  ctx.fillStyle = invert ? "#000000" : "#ffffff";
+  ctx.fill();
+  mkdirSync(dirname(outPath), { recursive: true });
+  const buf = canvas.toBufferSync("png");
+  writeFileSync(outPath, buf);
+  return outPath;
 }
 
 /**
@@ -126,7 +175,7 @@ function applyMask(
 ): string {
   let current = layerPad;
 
-  if (mask.shape) {
+  if (mask.shape && mask.shape !== "polygon") {
     const shape = mask.shape;
     const feather = mask.feather ?? 0;
 
@@ -190,6 +239,47 @@ function applyMask(
   return current;
 }
 
+function applyPolygonMask(
+  filterComplex: string[],
+  elemIdx: number,
+  layerPad: string,
+  mask: ElementMask,
+  maskInputIdx: number | undefined,
+  elem: { x?: number | string; y?: number | string; offsetX?: number | string; offsetY?: number | string; startAt?: number | string; duration?: number | string },
+  ax: MediaAnimation,
+  hasAnimation: boolean,
+  sceneDuration: number,
+  width: number,
+  height: number,
+  fps: number
+): string {
+  if (maskInputIdx === undefined) {
+    throw new Error("polygon mask needs a generated matte input; the compiler did not register one.");
+  }
+
+  const canvas = buildTransparentCanvas(filterComplex, elemIdx + 100000, width, height, fps, sceneDuration);
+  const matteSrc = `[${maskInputIdx}:v]`;
+  const mattePad = `[mask_poly_${elemIdx}]`;
+  const feather = mask.feather ?? 0;
+  const blur = feather > 0 ? `,boxblur=${Math.max(1, Math.round(feather))}:1` : "";
+  filterComplex.push(`${matteSrc}format=gray${blur}${mattePad}`);
+
+  const positionedMask = positionOnCanvas(
+    filterComplex,
+    elemIdx + 100000,
+    mattePad,
+    canvas,
+    elem,
+    ax,
+    hasAnimation,
+    sceneDuration
+  );
+
+  const merged = `[mask_poly_merged_${elemIdx}]`;
+  filterComplex.push(`${layerPad}${positionedMask}alphamerge${merged}`);
+  return merged;
+}
+
 /**
  * Composite one element onto the frame with a blend mode and/or a mask.
  *
@@ -233,7 +323,9 @@ export function applyBlendAndMask(
     layer = positionOnCanvas(filterComplex, elemIdx, elementPad, canvas, elem, ax, hasAnimation, sceneDuration);
   }
 
-  if (hasMask(elem.mask)) {
+  if (isPolygonMask(elem.mask)) {
+    layer = applyPolygonMask(filterComplex, elemIdx, layer, elem.mask!, maskInputIdx, elem, ax, hasAnimation, sceneDuration, width, height, fps);
+  } else if (hasMask(elem.mask)) {
     layer = applyMask(filterComplex, elemIdx, layer, elem.mask!, width, height, maskInputIdx);
   }
 

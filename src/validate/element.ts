@@ -337,8 +337,21 @@ function validateMask(
   if (mask.shape === undefined && mask.src === undefined) {
     issues.push({ path, message: "A mask needs either `shape` or `src`" });
   }
-  if (mask.shape !== undefined && !["rect", "ellipse", "linear"].includes(mask.shape as string)) {
-    issues.push({ path: `${path}.shape`, message: `Expected rect, ellipse or linear, received ${JSON.stringify(mask.shape)}` });
+  if (mask.shape !== undefined && !["rect", "ellipse", "linear", "polygon"].includes(mask.shape as string)) {
+    issues.push({ path: `${path}.shape`, message: `Expected rect, ellipse, linear, or polygon, received ${JSON.stringify(mask.shape)}` });
+  }
+  if (mask.shape === "polygon") {
+    if (!Array.isArray(mask.points) || mask.points.length < 3) {
+      issues.push({ path: `${path}.points`, message: "Polygon mask needs at least 3 points" });
+    } else {
+      for (let i = 0; i < mask.points.length; i++) {
+        const point = mask.points[i];
+        if (!Array.isArray(point) || point.length < 2 || typeof point[0] !== "number" || typeof point[1] !== "number" || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) {
+          issues.push({ path: `${path}.points[${i}]`, message: "Expected [x, y] numbers in 0-1 element-local coordinates" });
+          break;
+        }
+      }
+    }
   }
   if (mask.src !== undefined && typeof mask.src !== "string") {
     issues.push({ path: `${path}.src`, message: "Expected a file path or URL" });

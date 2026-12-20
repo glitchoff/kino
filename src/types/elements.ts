@@ -119,7 +119,12 @@ export type BlendMode =
  */
 export interface ElementMask {
   /** Built-in shapes. Coordinates are normalised to the frame. */
-  shape?: "rect" | "ellipse" | "linear";
+  shape?: "rect" | "ellipse" | "linear" | "polygon";
+  /**
+   * Polygon points as element-local coordinates from 0 to 1.
+   * Used when `shape` is `"polygon"`.
+   */
+  points?: Array<[number, number]>;
   /** A gradient matte from a file: its luma becomes the element's alpha. */
   src?: string;
   /** Direction of a `linear` gradient. Default `down`. */

@@ -291,7 +291,8 @@ against what is already beneath it.
 
 ```typescript
 interface ElementMask {
-  shape?: "rect" | "ellipse" | "linear";
+  shape?: "rect" | "ellipse" | "linear" | "polygon";
+  points?: Array<[number, number]>;              // polygon only, element-local 0-1 coords
   src?: string;                                   // luma matte
   direction?: "up" | "down" | "left" | "right";   // for `linear`
   feather?: number;                               // pixels
@@ -300,7 +301,8 @@ interface ElementMask {
 ```
 
 Masks apply **after** the element is positioned, so their coordinates are frame
-coordinates. `feather` blurs the mask, not the element.
+coordinates. `polygon` uses element-local points (0 to 1), so the mask follows
+the element when it moves or scales. `feather` blurs the mask, not the element.
 
 ### `blur`
 

@@ -14,7 +14,7 @@ import { buildSceneBackground } from "./background.js";
 import { buildTextFilter, buildKaraokeFilters, hasCaptionWords } from "./elements/text.js";
 import { escapeFFmpegStr } from "./position.js";
 import { buildMediaScaleFilter, applyMediaOverlay, buildChromaKeyFilter, buildChromaKeyCudaFilter, setZoomMode, resolveZoomMode } from "./elements/media.js";
-import { applyBlendAndMask, needsBlendPass, hasMask } from "./elements/blend.js";
+import { applyBlendAndMask, needsBlendPass, hasMask, isPolygonMask, writePolygonMaskPng } from "./elements/blend.js";
 import { buildMotionBlurLayer, resolveMotionBlur } from "./elements/motion-blur.js";
 import { buildBlurFilter, resolveBlur } from "./elements/blur.js";
 import { resolveLayerTransition, layerFadeExpression, layerTransitionFilters, isIdentityFade, resolveHandover, handoverOffset, handoverAlpha, PAIRABLE_TYPES } from "./elements/transition.js";
@@ -736,6 +736,20 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
             ax.opacity = ax.opacity ? `(${ax.opacity})*(${a})` : a;
           }
           const hasAnimation = !!(ax.opacity || ax.tx || ax.ty || ax.scale || ax.shade);
+          const needsMaskInput = !!(elemBlend.mask?.src || isPolygonMask(elemBlend.mask));
+          let maskInputIdx: number | undefined;
+          if (needsMaskInput) {
+            if (elemBlend.mask?.src) {
+              maskInputIdx = inputIndex++;
+              addFFmpegInput(inputs, stageAsset(elemBlend.mask.src), { loop: true });
+            } else if (isPolygonMask(elemBlend.mask)) {
+              const mattePath = join(stagingDir, "assets", `mask-${elemIdx}.png`);
+              writePolygonMaskPng(elemBlend.mask!.points as Array<[number, number]>, pw, ph, mattePath, !!elemBlend.mask!.invert);
+              maskInputIdx = inputIndex++;
+              addFFmpegInput(inputs, stageAsset(mattePath), { loop: true });
+            }
+          }
+
           if (blur) {
             // Sample the element's transform across the shutter, average, then
             // composite once. Only this element's layer is sampled, so cost
@@ -747,15 +761,9 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
             lastScenePad = applyBlendAndMask(
               filterComplex, elemIdx, blurredPad, lastScenePad, true,
               { blend: elemBlend.blend, mask: elemBlend.mask }, {}, false,
-              sceneDur, width, height, fps
+              sceneDur, width, height, fps, maskInputIdx
             );
           } else if (needsBlendPass(elemBlend.blend) || hasMask(elemBlend.mask)) {
-            const maskInputIdx = elemBlend.mask?.src ? inputIndex++ : undefined;
-            if (maskInputIdx !== undefined) {
-              // A matte is a still; loop it so it has a frame for the whole
-              // timeline, exactly like any other image input.
-              addFFmpegInput(inputs, stageAsset(elemBlend.mask.src), { loop: true });
-            }
             lastScenePad = applyBlendAndMask(
               filterComplex, elemIdx, startPad, lastScenePad, false, previewMedia, ax, hasAnimation,
               sceneDur, pw, ph, fps, maskInputIdx
@@ -845,9 +853,15 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
           }
 
           if (special) {
-            const maskInputIdx = elemBlend.mask?.src ? inputIndex++ : undefined;
-            if (maskInputIdx !== undefined) {
+            let maskInputIdx: number | undefined;
+            if (elemBlend.mask?.src) {
+              maskInputIdx = inputIndex++;
               addFFmpegInput(inputs, stageAsset(elemBlend.mask.src), { loop: true });
+            } else if (isPolygonMask(elemBlend.mask)) {
+              const mattePath = join(stagingDir, "assets", `mask-${elemIdx}.png`);
+              writePolygonMaskPng(elemBlend.mask!.points as Array<[number, number]>, pw, ph, mattePath, !!elemBlend.mask!.invert);
+              maskInputIdx = inputIndex++;
+              addFFmpegInput(inputs, stageAsset(mattePath), { loop: true });
             }
             // Text is painted by drawtext at its final position, so it is
             // already full-frame and needs no second placement. Motion blur
