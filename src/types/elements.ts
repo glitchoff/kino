@@ -497,6 +497,16 @@ export interface ChromaKeyConfig {
   despill?: boolean;
 }
 
+/** Background-removal engine. Short aliases are accepted by the normalizer. */
+export type RemoveBgEngine = "u2net" | "silueta" | "birefnet-lite";
+
+export interface RemoveBgConfig {
+  /** Which matting model to use. Default `"u2net"`. */
+  engine?: RemoveBgEngine;
+}
+
+export type RemoveBgOption = boolean | RemoveBgEngine | RemoveBgConfig;
+
 export interface ImageElement extends BaseElement {
   type: "image";
   src: string;
@@ -505,6 +515,12 @@ export interface ImageElement extends BaseElement {
   fit?: MediaFit;
   /** Key out a background colour. `true` keys green with defaults. */
   chromaKey?: boolean | ChromaKeyConfig;
+  /**
+   * Remove the image background and keep the subject as alpha. `true` uses
+   * the default engine; pass an engine name to pick one. The model is
+   * downloaded on first use and cached locally (not bundled).
+   */
+  removeBg?: RemoveBgOption;
 }
 
 export interface HtmlElement extends BaseElement {

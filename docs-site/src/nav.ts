@@ -37,6 +37,7 @@ export const GROUPS: NavGroup[] = [
       { id: "content", title: "Content" },
       { id: "look", title: "Look" },
       { id: "sound", title: "Sound" },
+      { id: "bg-remove", title: "Background removal" },
       { id: "checking", title: "Checking your work" },
       { id: "rendering", title: "Rendering" },
       { id: "cli", title: "Command line" },

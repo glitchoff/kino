@@ -9,6 +9,26 @@ import { resolveIsolateTracks, compositionHasIsolate } from "./resolve-isolate.j
 import { renderTakumiElements } from "./elements/takumi-elements.js";
 import { renderPrescaledAssets } from "./elements/prescale.js";
 import { renderGpuCaptions } from "./elements/gpu-text.js";
+import { removeBackground, normalizeRemoveBg } from "./remove-bg.js";
+
+async function resolveRemoveBgSources(composition: KinoComposition, opts: { cacheDir?: string }): Promise<KinoComposition> {
+  let changed = false;
+  const scenes = await Promise.all(composition.scenes.map(async (scene) => {
+    let sceneChanged = false;
+    const elements = await Promise.all((scene.elements ?? []).map(async (el: any) => {
+      if (!el || el.type !== "image" || el.removeBg === undefined || el.removeBg === false) return el;
+      const engine = normalizeRemoveBg(el.removeBg);
+      if (!engine) return el;
+      const out = await removeBackground(el.src, { engine, cacheDir: opts.cacheDir });
+      changed = true;
+      sceneChanged = true;
+      const { removeBg: _drop, ...rest } = el;
+      return { ...rest, src: out.path, preserveAlpha: true };
+    }));
+    return sceneChanged ? { ...scene, elements } : scene;
+  }));
+  return changed ? { ...composition, scenes } : composition;
+}
 import { extractKino, readKinoManifest } from "../artifact/index.js";
 import { renderSegmented } from "./render-segmented.js";
 import { normalizeComposition } from "../normalize/index.js";
@@ -142,6 +162,9 @@ export async function render(
     if (compositionHasIsolate(composition)) {
       composition = await resolveIsolateTracks(composition, { ffmpegBin, verbose: options.verbose });
     }
+    // Background removal runs before compile/render: swap the source for a
+    // cached transparent PNG so both engines see a normal alpha image.
+    composition = await resolveRemoveBgSources(composition, { cacheDir: options.assetCacheDir });
     resolvedComposition = composition;
     await assertDrawtextSupport(ffmpegBin, composition);
 

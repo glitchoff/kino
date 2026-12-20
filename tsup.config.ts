@@ -23,11 +23,12 @@ const keepNodeProtocol = {
 
 export default defineConfig([
   {
-    entry: ["src/index.ts", "src/cli.ts"],
+    entry: ["src/index.ts", "src/cli.ts", "src/remove-bg.ts"],
     format: ["cjs", "esm"],
     dts: true,
     clean: true,
     sourcemap: true,
+    external: ["onnxruntime-node"],
     esbuildPlugins: [keepNodeProtocol],
   },
   {

@@ -205,6 +205,19 @@ s.video("./greenscreen.mp4", {
 | `blend` | `0` | Softens the edge between keyed and kept pixels (0–1). |
 | `despill` | `false` | Removes colour bleed from the key colour on the subject. |
 
+#### Background removal
+
+`image()` accepts `removeBg` to cut the subject out and keep alpha. The model is
+downloaded on first use and cached (not bundled). See [Background removal](./bg-remove.md).
+
+```typescript
+s.image("./photo.jpg", { removeBg: true });
+s.image("./photo.jpg", { removeBg: "silueta" });
+s.image("./photo.jpg", { removeBg: { engine: "birefnet-lite" } });
+```
+
+Engines: `u2net` (default, fast), `silueta` (smaller), `birefnet-lite` (best edge on busy backgrounds). Standalone: `import { removeBackground } from "@glitchoff/kino/bg-remove"`.
+
 ### Blending and masks
 
 Every element accepts `blend` and `mask` (see `BaseElement`).
