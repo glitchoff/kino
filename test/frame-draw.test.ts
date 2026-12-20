@@ -1,4 +1,4 @@
-import { describe, test, expect } from "vitest";
+﻿import { describe, test, expect } from "vitest";
 import { FrameDraw } from "../src/pipeline/frame-draw.js";
 import { composition } from "../src/builder/index.js";
 import { normalizeComposition } from "../src/normalize/index.js";
@@ -287,3 +287,74 @@ describe("frame engine animation sampling", () => {
     }
   });
 });
+import { Canvas } from "skia-canvas";
+
+describe("frame engine masks", () => {
+  test("polygon mask hides pixels outside polygon", async () => {
+    const comp = composition({ width: 100, height: 100, fps: 30 })
+      .scene({ duration: 1, background: "#000000" }, (s) => {
+        s.add({
+          type: "shape",
+          shape: "rect",
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 100,
+          fill: "#ff0000",
+          mask: {
+            shape: "polygon",
+            points: [[0,0],[0.5,0],[0.5,1],[0,1]],
+          },
+        } as any);
+      })
+      .build();
+
+    const draw = new FrameDraw(normalizeComposition(comp), {
+      loadImage: async () => ({ width: 100, height: 100 }),
+      fontAliasFor: () => "test",
+    });
+    const canvas = new Canvas(100, 100);
+    const ctx = canvas.getContext("2d");
+    await draw.draw(ctx as any, 0);
+    const data = ctx.getImageData(0, 0, 100, 100).data;
+    // left side should be red
+    const left = (50 * 100 + 10) * 4;
+    expect(data[left]).toBeGreaterThan(200);
+    expect(data[left + 1]).toBeLessThan(50);
+    expect(data[left + 3]).toBeGreaterThan(200);
+    // right side should be masked out (background shows through)
+    const right = (50 * 100 + 90) * 4;
+    expect(data[right]).toBeLessThan(20);
+    expect(data[right + 3]).toBeGreaterThan(200);
+  });
+
+  test("linear mask with invert keeps opposite side", async () => {
+    const comp = composition({ width: 100, height: 100, fps: 30 })
+      .scene({ duration: 1, background: "#000000" }, (s) => {
+        s.add({
+          type: "shape",
+          shape: "rect",
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 100,
+          fill: "#00ff00",
+          mask: { shape: "linear", direction: "down", invert: true },
+        } as any);
+      })
+      .build();
+    const draw = new FrameDraw(normalizeComposition(comp), {
+      loadImage: async () => ({ width: 100, height: 100 }),
+      fontAliasFor: () => "test",
+    });
+    const canvas = new Canvas(100, 100);
+    const ctx = canvas.getContext("2d");
+    await draw.draw(ctx as any, 0);
+    const data = ctx.getImageData(0, 0, 100, 100).data;
+    const top = (5 * 100 + 50) * 4;
+    const bottom = (95 * 100 + 50) * 4;
+    expect(data[top + 1]).toBeGreaterThan(data[bottom + 1]); // inverted: top more visible
+  });
+});
+
+
