@@ -15,7 +15,7 @@ export type VideoEncoder =
 export interface RenderOptions {
   output: string;
   /**
-   * Which renderer composes the picture. **Default `"auto"`.** `"auto"` is frames-only: the frame engine, failing loudly on features it cannot draw yet (scene transitions, browser HTML) instead of falling back to ffmpeg. Pass `engine: "ffmpeg"` explicitly for those; an explicit `cache: true` also selects the ffmpeg segmented path unless `engine: "frames"` is set too.
+   * Which renderer composes the picture. **Default `"auto"`.** `"auto"` is frames-only: the frame engine, failing loudly on features it cannot draw yet (browser HTML) instead of falling back to ffmpeg. Scene transitions are drawn to match the ffmpeg export. Pass `engine: "ffmpeg"` explicitly for those; an explicit `cache: true` also selects the ffmpeg segmented path unless `engine: "frames"` is set too.
    *
    * - `"ffmpeg"` — the filtergraph compiler (always the filtergraph compiler).
    * - `"frames"` — the frame engine: `renderFrame(t)` draws each frame on a

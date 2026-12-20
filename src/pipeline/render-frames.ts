@@ -35,7 +35,9 @@ import type {
  * `buildAudioMix` graph rendered to one WAV. Video elements and video
  * backgrounds are drawn from ffmpeg-decoded stills at each timestamp
  * (trimStart/speed honoured; cuts/keep remapping and loop warn and are
- * skipped). Scene transitions and browser HTML throw; layer transitions,
+ * skipped). Scene transitions (fade/slide/wipe; zoom falls back to fade
+ * with a warning) are drawn to match the ffmpeg `xfade` export, and
+ * browser HTML throws; layer transitions,
  * blends, masks, grades, chroma key, blur and motion blur warn once and
  * are skipped; `transitionTo` paired handovers (slides and page flips)
  * are supported; http(s)/data: remote sources are prestaged to disk
@@ -200,8 +202,9 @@ export async function renderAudioWav(
 
 /**
  * Why a composition cannot use the frame engine, or `undefined` when it can.
- * Mirrors the throws in frame-draw.ts (scene transitions, browser HTML,
- * `yt:` sources — unsupported by kino in either engine).
+ * Mirrors the throws in frame-draw.ts (browser HTML, `yt:` sources —
+ * unsupported by kino in either engine). Scene transitions are drawn by
+ * the frame engine, so they are not blockers.
  * Video elements and backgrounds are drawn from ffmpeg-decoded stills
  * (see video-frame.ts), so they are not blockers here; cuts/keep remapping
  * and looping on them warn and are skipped. http(s)/data: remote sources
@@ -215,7 +218,6 @@ export function frameEngineBlocker(norm: NormalizedComposition): string | undefi
     if ((bg?.type === "image" || bg?.type === "video") && yt(bg.src)) return `yt: source "${bg.src}"`;
   }
   for (const scene of norm.scenes) {
-    if (scene.transition) return `scene transition in scene "${scene.id}"`;
     for (const el of scene.elements) {
       if (el.type === "html") return "browser HTML elements";
       if ((el.type === "image" || el.type === "video") && yt(el.src)) return `yt: source "${el.src}"`;
