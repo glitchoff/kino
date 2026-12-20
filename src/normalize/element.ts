@@ -6,6 +6,7 @@ import type {
   NormalizedVideoElement,
   NormalizedShapeElement,
 } from "../types/normalized.js";
+import type { ImageElement } from "../types/elements.js";
 import { normalizeChromaKey } from "../pipeline/elements/media.js";
 import { normalizeRemoveBg } from "../pipeline/remove-bg.js";
 import type { CutRange } from "../pipeline/cut-ranges.js";

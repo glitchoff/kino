@@ -120,6 +120,7 @@ const sessions = new Map<string, Promise<OrtSession>>();
 
 async function loadOrt(): Promise<any> {
   try {
+    // @ts-ignore -- optional dep, only needed when removeBg is used
     return await import("onnxruntime-node");
   } catch (err: any) {
     const msg = err?.message ?? String(err);
