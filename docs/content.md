@@ -227,6 +227,11 @@ s.addAll(captions(line, { preset: "shout", text: { shadow: { color: "#000", x: 2
 | `band-white` | The same band with no sweep: every word white and the same size | Archivo Black |
 | `billboard` | One giant word at a time, high in frame — made to sit behind the subject's head | Anton |
 | `plain` | Conventional subtitles: sentence case, thin outline, bottom-centre | Inter |
+| `subtitle` | Standard subtitle on a dark translucent box, bottom-centre | Inter |
+| `clean` | Modern caption: Inter Bold with a soft shadow, bottom band | Inter |
+| `comic` | Manga/comic punch word: one word at a time, thick outline | Bangers |
+| `pop-pink` | Short-form karaoke caption with a hot-pink sweep | Bebas Neue |
+| `shout-red` | Red impact word for alarms and callouts | Anton |
 
 :::preview name="feature-caption-preset" caption="preset: shout"
 :::
