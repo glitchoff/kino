@@ -303,6 +303,8 @@ export interface MediaOptions extends ElementOptions {
    * tight defaults; pass an object to tune `color`, `similarity` and `blend`.
    */
   chromaKey?: boolean | ChromaKeyConfig;
+  /** Remove the image background. `true` uses the default engine. */
+  removeBg?: boolean | "u2net" | "silueta" | "birefnet-lite" | { engine?: "u2net" | "silueta" | "birefnet-lite" };
 }
 
 export interface VideoOptions extends MediaOptions {
@@ -396,7 +398,7 @@ export function text(content: string, options: TextOptions = {}): TextElement {
 }
 
 export function image(src: string, options: MediaOptions = {}): ImageElement {
-  const { width, height, fit, chromaKey } = options;
+  const { width, height, fit, chromaKey, removeBg } = options;
   return {
     type: "image",
     src,
@@ -404,6 +406,7 @@ export function image(src: string, options: MediaOptions = {}): ImageElement {
     ...(height !== undefined ? { height } : {}),
     ...(fit !== undefined ? { fit } : {}),
     ...(chromaKey !== undefined ? { chromaKey } : {}),
+    ...(removeBg !== undefined ? { removeBg } : {}),
     ...baseFrom(options),
   } as ImageElement;
 }

@@ -7,6 +7,7 @@ import type {
   NormalizedShapeElement,
 } from "../types/normalized.js";
 import { normalizeChromaKey } from "../pipeline/elements/media.js";
+import { normalizeRemoveBg } from "../pipeline/remove-bg.js";
 import type { CutRange } from "../pipeline/cut-ranges.js";
 import { measureText } from "../measure/index.js";
 import { resolveBundledFont } from "../fonts.js";
@@ -250,6 +251,7 @@ export function normalizeElement(elem: any, options: NormalizeElementOptions = {
   }
 
   if (elem.type === "image") {
+    const removeBg = normalizeRemoveBg((elem as ImageElement).removeBg);
     const img: NormalizedImageElement = {
       type: "image",
       ...(colorAdjust ? { grade: colorAdjust } : {}),
@@ -263,6 +265,7 @@ export function normalizeElement(elem: any, options: NormalizeElementOptions = {
       height: rawHeight,
       fit: elem.fit,
       chromaKey: normalizeChromaKey(elem.chromaKey),
+      ...(removeBg ? { removeBg, preserveAlpha: true } : {}),
       startAt,
       startTime: parseDuration(elem.startTime) ?? 0,
       duration,

@@ -147,6 +147,10 @@ export interface NormalizedImageElement extends NormalizedBaseElement {
   height?: number;
   fit?: MediaFit;
   chromaKey?: ChromaKey;
+  /** Resolved background-removal engine, when requested. */
+  removeBg?: import("./elements.js").RemoveBgEngine;
+  /** Keep the source alpha through the media chain. */
+  preserveAlpha?: boolean;
 }
 
 export interface NormalizedHtmlElement extends NormalizedBaseElement {

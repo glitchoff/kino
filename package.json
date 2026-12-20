@@ -14,8 +14,14 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
+    },
+    "./bg-remove": {
+      "types": "./dist/remove-bg.d.ts",
+      "import": "./dist/remove-bg.js",
+      "require": "./dist/remove-bg.cjs"
     }
   },
+  "sideEffects": false,
   "files": [
     "dist",
     "!dist/**/*.map",
