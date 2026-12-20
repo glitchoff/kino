@@ -123,6 +123,7 @@ export type {
   TextOptions,
   MediaOptions,
   VideoOptions,
+  PopInOptions,
   HtmlOptions,
   ShapeOptions,
   AnimateOptions,

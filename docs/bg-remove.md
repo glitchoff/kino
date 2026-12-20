@@ -22,6 +22,28 @@ const comp = composition({ width: 720, height: 1280, fps: 30 })
 await render(comp, { output: "out.mp4", engine: "frames" });
 ```
 
+## Pop-in helper
+
+For the common "subject slides in over the previous shot, then full image reveals" edit, use `s.popOver()`:
+
+```ts
+const comp = composition({ width: 720, height: 1280, fps: 30 })
+  .scene({ id: "pop", duration: 2 }, (s) => {
+    s.popOver({
+      base: "./stall.jpg",
+      over: "./bowl.jpg",
+      x: 0, y: 0, width: 720, height: 1280, fit: "cover",
+      direction: "left", // left | right | up | down
+      duration: 0.25,
+      at: 0.4,
+      removeBg: "u2net",
+    });
+  })
+  .build();
+```
+
+It adds three layers: the base image, the background-removed cutout sliding in, and the full `over` image revealed after the slide.
+
 Pick an engine by name:
 
 ```ts

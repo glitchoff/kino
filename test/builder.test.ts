@@ -278,3 +278,32 @@ describe("builder: reusable components", () => {
     expect(filtergraph.match(/drawtext/g)).toHaveLength(2);
   });
 });
+
+describe("builder: popOver", () => {
+  it("adds base, cutout, and reveal layers", () => {
+    const comp = composition({ width: 720, height: 1280 })
+      .scene({ id: "s", duration: 2 }, (s) => {
+        s.popOver({
+          base: "a.jpg",
+          over: "b.jpg",
+          x: 0,
+          y: 0,
+          width: 720,
+          height: 1280,
+          fit: "cover",
+          direction: "left",
+          duration: 0.25,
+          at: 0.4,
+          removeBg: "u2net",
+        });
+      })
+      .build();
+
+    const els = comp.scenes[0].elements ?? [];
+    expect(els).toHaveLength(3);
+    expect(els[0]).toMatchObject({ type: "image", src: "a.jpg", duration: 0.65 });
+    expect(els[1]).toMatchObject({ type: "image", src: "b.jpg", startAt: 0.4, duration: 0.25, removeBg: "u2net" });
+    expect((els[1] as any).animation?.x).toMatchObject({ from: -720, to: 0, duration: 0.25, easing: "easeOut" });
+    expect(els[2]).toMatchObject({ type: "image", src: "b.jpg", startAt: 0.65 });
+  });
+});
