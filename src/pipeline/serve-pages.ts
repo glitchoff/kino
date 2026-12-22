@@ -822,21 +822,14 @@ $("zoom").addEventListener("input", (e) => {
 });
 
 async function loadPeaks() {
+  // Peaks come from the server (streamed off disk there). Downloading and
+  // decodeAudioData-ing the whole mix here raced <audio> playback with a
+  // second full download — on long mixes that starved/failed decode and
+  // left the preview silent even though the mix itself was fine.
   try {
-    const buf = await (await fetch("/api/mix.wav")).arrayBuffer();
-    const ac = new AudioContext();
-    const decoded = await ac.decodeAudioData(buf);
-    const data = decoded.getChannelData(0);
-    const buckets = 2048;
-    peaks = new Float32Array(buckets);
-    const per = Math.max(1, Math.floor(data.length / buckets));
-    for (let i = 0; i < buckets; i++) {
-      let m = 0;
-      const off = i * per;
-      for (let j = 0; j < per; j += 16) { const v = Math.abs(data[off + j] || 0); if (v > m) m = v; }
-      peaks[i] = m;
-    }
-    ac.close();
+    const d = await (await fetch("/api/mix-peaks?buckets=2048")).json();
+    if (Array.isArray(d.peaks) && d.peaks.length) peaks = Float32Array.from(d.peaks);
+    else peaks = null;
   } catch { peaks = null; }
 }
 

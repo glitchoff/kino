@@ -1,6 +1,6 @@
 ﻿import { Hono } from "hono";
 import { serve as honoServe } from "@hono/node-server";
-import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync } from "node:fs";
 import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
 import { createServer } from "node:net";
@@ -576,50 +576,173 @@ export async function serve(
    * so a fixed name would serve the previous cut's mix against the new
    * picture. Changed audio → new name → re-render; unchanged → cache hit.
    */
+  /** Build (or fetch from cache) the global mix WAV; null when no audio. */
+  async function ensureMix(): Promise<string | null> {
+    const live = await ensureLive();
+    if (!live.hasAudio) return null;
+    // Unrendered TTS lines are placeholders: mix what exists so ready lines
+    // are audible now; click-to-render fills the rest in.
+    const audible = live.norm.audio.filter((t) => t.src !== "tts-pending.wav");
+    const audibleIds = new Set(audible.map((t) => t.id).filter((id): id is string => !!id));
+    const mixAudio = audible.map((t) => {
+      if (!t.duck || t.duck.by.some((id) => audibleIds.has(id))) return t;
+      const copy = { ...t };
+      delete copy.duck;
+      return copy;
+    });
+    const mixNorm = { ...live.norm, audio: mixAudio };
+    const key = createHash("sha256").update(JSON.stringify(mixAudio)).digest("hex").slice(0, 12);
+    const file = `${dir}/live-mix-${key}.wav`;
+    if (!existsSync(file)) {
+      mkdirSync(dir, { recursive: true });
+      let build = mixBuilds.get(key);
+      if (!build) {
+        // Render beside the cache file and rename into place atomically,
+        // so a response never streams a half-written mix.
+        const tmpFile = `${file}.tmp-${process.pid}.wav`;
+        build = enqueue(async () => {
+          try {
+            await renderAudioWav(mixNorm, getFFmpegBinaryPath(options.ffmpegPath), tmpFile);
+            renameSync(tmpFile, file);
+          } catch (err) {
+            rmSync(tmpFile, { force: true });
+            throw err;
+          }
+        }).then(() => undefined);
+        mixBuilds.set(key, build);
+        build.then(
+          () => mixBuilds.delete(key),
+          () => mixBuilds.delete(key)
+        );
+      }
+      await build;
+    }
+    return file;
+  }
+
+  const peaksCache = new Map<string, number[]>();
+
+  /** Peak buckets for the timeline waveform, computed server-side by
+   *  streaming the PCM mix. The page used to download + decodeAudioData
+   *  the whole mix for this — on a 38-min mix that is a second 221 MB
+   *  download racing <audio> playback, and decode of a file that size
+   *  fails silently, leaving the preview muted/stalled. */
+  async function mixPeaks(file: string, buckets: number): Promise<number[]> {
+    const cacheKey = `${file}:${buckets}`;
+    const hit = peaksCache.get(cacheKey);
+    if (hit) return hit;
+    const head = readFileRange(file, 0, 65536);
+    let channels = 1;
+    let dataOffset = 44;
+    let dataBytes = statSync(file).size - dataOffset;
+    for (let off = 12; off + 8 <= head.length; ) {
+      const id = head.toString("ascii", off, off + 4);
+      const size = head.readUInt32LE(off + 4);
+      if (id === "fmt ") channels = head.readUInt16LE(off + 12) || 1;
+      if (id === "data") {
+        dataOffset = off + 8;
+        dataBytes = size;
+        break;
+      }
+      off += 8 + size + (size % 2);
+    }
+    const frameBytes = Math.max(2, channels * 2);
+    const totalFrames = Math.floor(dataBytes / frameBytes);
+    const peaks = new Array(buckets).fill(0);
+    const perBucket = Math.max(1, Math.floor(totalFrames / buckets));
+    let frame = 0;
+    let leftover: Buffer = Buffer.alloc(0);
+    const stream = createReadStream(file, { start: dataOffset, end: dataOffset + dataBytes - 1 });
+    for await (const chunk of stream as AsyncIterable<Buffer>) {
+      const buf = leftover.length ? Buffer.concat([leftover, chunk]) : chunk;
+      const usable = buf.length - (buf.length % frameBytes);
+      for (let i = 0; i < usable; i += frameBytes) {
+        let m = 0;
+        for (let ch = 0; ch < channels; ch++) {
+          const v = Math.abs(buf.readInt16LE(i + ch * 2)) / 32768;
+          if (v > m) m = v;
+        }
+        const b = Math.min(buckets - 1, Math.floor(frame / perBucket));
+        if (m > peaks[b]) peaks[b] = m;
+        frame++;
+      }
+      leftover = buf.subarray(usable);
+    }
+    peaksCache.set(cacheKey, peaks);
+    return peaks;
+  }
+
+  function readFileRange(file: string, start: number, end: number): Buffer {
+    const fd = statSync(file).size;
+    const len = Math.min(end, fd - 1) - start + 1;
+    const buf = Buffer.alloc(Math.max(0, len));
+    const h = openSync(file, "r");
+    try {
+      readSync(h, buf, 0, buf.length, start);
+    } finally {
+      closeSync(h);
+    }
+    return buf;
+  }
+
   app.get("/api/mix.wav", async (c) => {
     try {
-      const live = await ensureLive();
-      if (!live.hasAudio) return c.json({ success: false, error: "no rendered audio tracks" }, 404);
-      // Unrendered TTS lines are placeholders: mix what exists so ready lines
-      // are audible now; click-to-render fills the rest in.
-      const audible = live.norm.audio.filter((t) => t.src !== "tts-pending.wav");
-      const audibleIds = new Set(audible.map((t) => t.id).filter((id): id is string => !!id));
-      const mixAudio = audible.map((t) => {
-        if (!t.duck || t.duck.by.some((id) => audibleIds.has(id))) return t;
-        const copy = { ...t };
-        delete copy.duck;
-        return copy;
-      });
-      const mixNorm = { ...live.norm, audio: mixAudio };
-      const key = createHash("sha256").update(JSON.stringify(mixAudio)).digest("hex").slice(0, 12);
-      const file = `${dir}/live-mix-${key}.wav`;
-      if (!existsSync(file)) {
-        mkdirSync(dir, { recursive: true });
-        let build = mixBuilds.get(key);
-        if (!build) {
-          // Render beside the cache file and rename into place atomically,
-          // so a response never streams a half-written mix.
-          const tmpFile = `${file}.tmp-${process.pid}.wav`;
-          build = enqueue(async () => {
-            try {
-              await renderAudioWav(mixNorm, getFFmpegBinaryPath(options.ffmpegPath), tmpFile);
-              renameSync(tmpFile, file);
-            } catch (err) {
-              rmSync(tmpFile, { force: true });
-              throw err;
-            }
-          }).then(() => undefined);
-          mixBuilds.set(key, build);
-          build.then(
-            () => mixBuilds.delete(key),
-            () => mixBuilds.delete(key)
-          );
+      const file = await ensureMix();
+      if (!file) return c.json({ success: false, error: "no rendered audio tracks" }, 404);
+      const size = statSync(file).size;
+      // Range support is what makes <audio> work on a long mix: without
+      // 206 responses the browser must download the entire file before
+      // it can seek/play from mid-timeline, and every seek the player
+      // issues while syncing stalls or fails — the classic "preview is
+      // silent" report on long compositions. Short mixes hid it.
+      const range = c.req.header("range");
+      const m = range ? /^bytes=(\d*)-(\d*)$/.exec(range.trim()) : null;
+      if (m && (m[1] || m[2])) {
+        let start = 0;
+        let end = size - 1;
+        if (m[1] === "") {
+          start = Math.max(0, size - Number(m[2]));
+        } else {
+          start = Number(m[1]);
+          if (m[2]) end = Math.min(size - 1, Number(m[2]));
         }
-        await build;
+        if (start > end || start >= size) {
+          return new Response(null, {
+            status: 416,
+            headers: { "Content-Range": `bytes */${size}`, "Accept-Ranges": "bytes" },
+          });
+        }
+        return new Response(rangedFileResponse(file, start, end), {
+          status: 206,
+          headers: {
+            "Content-Type": "audio/wav",
+            "Cache-Control": "no-store",
+            "Accept-Ranges": "bytes",
+            "Content-Length": String(end - start + 1),
+            "Content-Range": `bytes ${start}-${end}/${size}`,
+          },
+        });
       }
       return new Response(fileResponse(file), {
-        headers: { "Content-Type": "audio/wav", "Cache-Control": "no-store" },
+        headers: {
+          "Content-Type": "audio/wav",
+          "Cache-Control": "no-store",
+          "Accept-Ranges": "bytes",
+          "Content-Length": String(size),
+        },
       });
+    } catch (err: unknown) {
+      const e = err as { message?: string };
+      return c.json({ success: false, error: e?.message ?? String(err) }, 500);
+    }
+  });
+
+  app.get("/api/mix-peaks", async (c) => {
+    try {
+      const file = await ensureMix();
+      if (!file) return c.json({ peaks: [] });
+      const buckets = Math.min(8192, Math.max(16, Number(c.req.query("buckets")) || 2048));
+      return c.json({ peaks: await mixPeaks(file, buckets) });
     } catch (err: unknown) {
       const e = err as { message?: string };
       return c.json({ success: false, error: e?.message ?? String(err) }, 500);
