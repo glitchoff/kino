@@ -1,6 +1,6 @@
 ﻿import { Hono } from "hono";
 import { serve as honoServe } from "@hono/node-server";
-import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync } from "node:fs";
+import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync } from "node:fs";
 import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
 import { createServer } from "node:net";
@@ -576,8 +576,12 @@ export async function serve(
    * so a fixed name would serve the previous cut's mix against the new
    * picture. Changed audio → new name → re-render; unchanged → cache hit.
    */
-  /** Build (or fetch from cache) the global mix WAV; null when no audio. */
-  async function ensureMix(): Promise<string | null> {
+  /** Build (or fetch from cache) the global mix WAV; null when no audio.
+   *  With `staleWhileRevalidate`, a cache miss starts the build but serves
+   *  the newest previous mix immediately — awaiting a multi-minute chunked
+   *  rebuild before the first byte is what made the preview "look silent"
+   *  every time any WAV changed duration and re-keyed the mix. */
+  async function ensureMix(staleWhileRevalidate = false): Promise<string | null> {
     const live = await ensureLive();
     if (!live.hasAudio) return null;
     // Unrendered TTS lines are placeholders: mix what exists so ready lines
@@ -614,6 +618,13 @@ export async function serve(
           () => mixBuilds.delete(key),
           () => mixBuilds.delete(key)
         );
+      }
+      if (staleWhileRevalidate) {
+        const stale = readdirSync(dir)
+          .filter((n) => /^live-mix-[0-9a-f]+\.wav$/.test(n))
+          .map((n) => `${dir}/${n}`)
+          .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+        if (stale && stale !== file) return stale;
       }
       await build;
     }
@@ -687,7 +698,7 @@ export async function serve(
 
   app.get("/api/mix.wav", async (c) => {
     try {
-      const file = await ensureMix();
+      const file = await ensureMix(true);
       if (!file) return c.json({ success: false, error: "no rendered audio tracks" }, 404);
       const size = statSync(file).size;
       // Range support is what makes <audio> work on a long mix: without
@@ -853,6 +864,10 @@ export async function serve(
   server.on("error", (err) => console.error("[kino] serve error (non-fatal):", err instanceof Error ? err.message : err));
 
   console.log(`[kino] preview at http://localhost:${port}`);
+
+  // Warm the mix cache in the background: the first /api/mix.wav request
+  // (or the stale-while-revalidate fallback) then never waits on a rebuild.
+  void ensureMix(true).catch(() => undefined);
 
   return {
     port,
