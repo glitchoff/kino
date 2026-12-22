@@ -54,3 +54,6 @@ coverage/
 .cache/
 .parcel-cache/
 .pnpm-store/
+
+# local project memory
+.memory/
