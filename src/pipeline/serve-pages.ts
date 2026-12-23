@@ -481,18 +481,24 @@ async function drawAt(t) {
   if (queuedDraw) { queuedDraw = false; drawAt(at); }
 }
 
+/** Jump the timeline viewport to the playhead when it leaves view.
+ *  Applies to every seek, not just playback: scene-chip clicks, arrow-key
+ *  steps and the playhead restored on load all used to leave the timeline
+ *  scrolled at 0 with the playhead off-screen. */
+function ensurePlayheadVisible() {
+  const ph = at * pxPerSec;
+  if (ph < tlscroll.scrollLeft || ph > tlscroll.scrollLeft + tlscroll.clientWidth - 48) {
+    tlscroll.scrollLeft = Math.max(0, ph - 48);
+  }
+}
+
 function seek(t) {
   if (!DURATION) return;
   at = Math.max(0, Math.min(DURATION, t));
   head.style.left = (at * pxPerSec) + "px";
   tc.textContent = fmtTC(at);
   markActive();
-  if (playing) {
-    const ph = at * pxPerSec;
-    if (ph < tlscroll.scrollLeft || ph > tlscroll.scrollLeft + tlscroll.clientWidth - 48) {
-      tlscroll.scrollLeft = Math.max(0, ph - 48);
-    }
-  }
+  ensurePlayheadVisible();
   if (audio && !playing) { try { audio.currentTime = at; } catch {} }
   drawAt(at);
 }
@@ -821,6 +827,7 @@ $("zoom").addEventListener("input", (e) => {
   // uses sessionStorage; zoom is a preference, so localStorage like it).
   try { localStorage.setItem("kino-live-zoom", String(pxPerSec)); } catch {}
   layoutTimeline();
+  ensurePlayheadVisible();
   drawAt(at);
 });
 
