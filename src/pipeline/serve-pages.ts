@@ -141,7 +141,7 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .thead { display:flex; align-items:center; gap:6px; color:var(--text-3); font-size:11px; }
   .thead.rulerhead { height:22px; }
   .thead.cap { height:28px; } .thead.gfx { height:28px; }
-  .thead.vid { height:44px; } .thead.mus { height:44px; } .thead.tts { height:28px; }
+  .thead.vid { height:72px; } .thead.mus { height:44px; } .thead.tts { height:28px; }
   .thead svg { flex:0 0 auto; }
   .tlscroll { flex:1; min-width:0; overflow:auto; }
   .tlinner { position:relative; }
@@ -150,7 +150,7 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .ruler .ticklab { position:absolute; top:0; transform:translateX(3px); }
   .trackrow { position:relative; }
   .trackrow.cap { height:28px; } .trackrow.gfx { height:28px; }
-  .trackrow.vid { height:44px; } .trackrow.mus { height:44px; background:#122019; border-radius:8px; }
+  .trackrow.vid { height:72px; } .trackrow.mus { height:44px; background:#122019; border-radius:8px; }
   .trackrow.tts { height:28px; }
   .trackrow.vox { height:28px; } .trackrow.sfx { height:28px; }
   .chip-vox { background:#1d3a52; color:#bcd9f5; } .chip-sfx { background:#4a3517; color:#f5d9ae; }
@@ -162,10 +162,10 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .chip-pending.is-rendering { background:var(--amber); color:#121214; }
   .chip-pending.is-error { background:var(--red); color:#fff; }
   .chip-pending.is-done { background:var(--ink-400); color:var(--text-1); }
-  .vidblock { position:absolute; top:2px; height:40px; border-radius:4px; border-right:1px solid var(--ink-000);
+  .vidblock { position:absolute; top:2px; height:68px; border-radius:4px; border-right:1px solid var(--ink-000);
     background-color:#2b4a73; background-size:cover; background-position:center; overflow:hidden; }
-  .vidblock span { position:absolute; left:8px; bottom:4px; font-size:11px; color:#dbe7f5;
-    text-shadow:0 1px 3px rgba(0,0,0,.8); white-space:nowrap; }
+  .vidblock span { position:absolute; left:8px; top:4px; font-size:11px; font-weight:600; color:#fff;
+    text-shadow:0 1px 3px rgba(0,0,0,.9), 0 0 6px rgba(0,0,0,.7); white-space:nowrap; }
   .wave { position:absolute; inset:0; width:100%; height:100%; }
   .tlpanel .playhead { top:0; bottom:0; width:2px; margin-left:-1px; background:rgba(255,255,255,.92);
     box-shadow:none; z-index:4; }
@@ -195,10 +195,10 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
     .thead-col { display:none; }
     .thead.rulerhead { height:18px; } .ruler { height:18px; }
     .thead.cap, .thead.gfx, .thead.tts { height:20px; }
-    .thead.vid, .thead.mus { height:32px; }
+    .thead.vid { height:48px; } .thead.mus { height:32px; }
     .trackrow.cap, .trackrow.gfx, .trackrow.tts { height:20px; }
-    .trackrow.vid, .trackrow.mus { height:32px; }
-    .vidblock { height:28px; }
+    .trackrow.vid { height:48px; } .trackrow.mus { height:32px; }
+    .vidblock { height:44px; }
     .chip { height:16px; line-height:16px; font-size:10px; top:2px; }
     .tlscroll { overflow-x:auto; -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y; }
     .thead-col { width:72px; padding-left:12px; }
@@ -318,9 +318,9 @@ export function livePage(reload: boolean, opts?: { srt?: boolean }): string {
     <div class="tlbody">
       <div class="thead-col">
         <div class="thead rulerhead"></div>
+        <div class="thead vid"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="4" width="8" height="8" rx="1.5"/><path d="M9.5 6.5l5-2.5v8l-5-2.5"/></svg>Video</div>
         <div class="thead cap" id="theadCap"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M4 7h5M4 10h8"/></svg>Captions</div>
         <div class="thead gfx" id="theadGfx"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 13L8 3l5 10M4.8 9.5h6.4"/></svg>Graphics</div>
-        <div class="thead vid"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="4" width="8" height="8" rx="1.5"/><path d="M9.5 6.5l5-2.5v8l-5-2.5"/></svg>Video</div>
         <div class="thead mus"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6 12.5V4l7-1.5v8"/><circle cx="4" cy="12.5" r="2"/><circle cx="11" cy="10.5" r="2"/></svg>Music</div>
         <div class="thead vox" id="theadVox"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="6" y="1.5" width="4" height="8" rx="2"/><path d="M3 8a5 5 0 0 0 10 0M8 13v1.5"/></svg>Voice</div>
         <div class="thead sfx" id="theadSfx"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 8l3-1 1.5-3L9 7l5-1-2 4 4 1-4.5.5L8 14l-1-3.2L3 12l1.2-4z"/></svg>SFX</div>
@@ -329,9 +329,9 @@ export function livePage(reload: boolean, opts?: { srt?: boolean }): string {
       <div class="tlscroll" id="tlscroll">
         <div class="tlinner" id="tlinner">
           <div class="ruler" id="ruler"></div>
+          <div class="trackrow vid" id="rowVid"></div>
           <div class="trackrow cap" id="rowCap"></div>
           <div class="trackrow gfx" id="rowGfx"></div>
-          <div class="trackrow vid" id="rowVid"></div>
           <div class="trackrow mus" id="rowMus"><canvas class="wave" id="wave"></canvas></div>
           <div class="trackrow vox" id="rowVox"></div>
           <div class="trackrow sfx" id="rowSfx"></div>
@@ -854,7 +854,7 @@ function layoutTimeline() {
     d.className = "vidblock";
     d.style.left = (s.start * pxPerSec) + "px";
     d.style.width = Math.max(10, s.duration * pxPerSec - 2) + "px";
-    if (s.thumb) d.style.backgroundImage = "linear-gradient(rgba(24,40,64,.66), rgba(24,40,64,.66)), url(" + s.thumb + ")";
+    if (s.thumb) d.style.backgroundImage = "linear-gradient(rgba(10,14,22,.28), rgba(10,14,22,.05)), url(" + s.thumb + ")";
     const lab = document.createElement("span");
     lab.textContent = s.id;
     d.appendChild(lab);
@@ -965,8 +965,47 @@ async function init() {
       }
       const imgEl = s.elements.find((e) => e.type === "image");
       const bgImg = s.background && s.background.type === "image" ? s.background.src : null;
-      if (SCENES[si]) SCENES[si].thumb = (imgEl && imgEl.src) || bgImg || null;
+      if (SCENES[si]) SCENES[si].thumb = bgImg || (imgEl && imgEl.src) || null;
     });
+
+    // Video scenes without an image/bg thumb: grab a frame for the top track.
+    (async () => {
+      let changed = false;
+      for (let si = 0; si < norm.scenes.length; si++) {
+        if (!SCENES[si] || SCENES[si].thumb) continue;
+        const s = norm.scenes[si];
+        const vidEl = s.elements.find((e) => e.type === "video");
+        const src = (vidEl && vidEl.src) || (s.background && s.background.type === "video" ? s.background.src : null);
+        if (!src) continue;
+        try {
+          const thumb = await new Promise((res) => {
+            const v = document.createElement("video");
+            v.muted = true; v.playsInline = true; v.preload = "metadata"; v.src = src;
+            const fail = () => res(null);
+            v.addEventListener("error", fail, { once: true });
+            v.addEventListener("loadedmetadata", () => {
+              v.currentTime = Math.min(0.6, (v.duration || 1) * 0.4);
+            });
+            v.addEventListener("seeked", () => {
+              try {
+                const c = document.createElement("canvas");
+                c.width = 192; c.height = 108;
+                c.getContext("2d").drawImage(v, 0, 0, 192, 108);
+                res(c.toDataURL("image/jpeg", 0.7));
+              } catch { res(null); }
+            }, { once: true });
+            setTimeout(fail, 8000);
+          });
+          if (thumb) { SCENES[si].thumb = thumb; changed = true; }
+        } catch {}
+      }
+      if (changed) {
+        layoutTimeline();
+        document.querySelectorAll(".scenerow .thumb").forEach((el, i) => {
+          if (SCENES[i] && SCENES[i].thumb) el.style.backgroundImage = "url(" + SCENES[i].thumb + ")";
+        });
+      }
+    })();
 
     if (d.hasAudio) {
       audio = new Audio("/api/mix.wav");
