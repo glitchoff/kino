@@ -189,6 +189,8 @@ export async function serve(
    * file while the first response was streaming it, truncating preview audio
    * to silence until someone re-requested the mix after the build settled. */
   const mixBuilds = new Map<string, Promise<void>>();
+  /** Keys whose stale-while-revalidate landing already bumped the boot revision. */
+  const mixLandingNotified = new Set<string>();
 
   /** Serialises renders: two would fight over the same cache directory. */
   function enqueue<T>(job: () => Promise<T>): Promise<T> {
@@ -665,7 +667,21 @@ export async function serve(
           .filter((n) => /^live-mix-[0-9a-f]+\.wav$/.test(n))
           .map((n) => `${dir}/${n}`)
           .sort((a, b) => statSync(b).size - statSync(a).size || statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
-        if (stale && stale !== file) return stale;
+        if (stale && stale !== file) {
+          // When the rebuild lands, move the boot revision so open pages
+          // reload onto matching audio instead of playing the stale mix
+          // until someone manually refreshes.
+          if (!mixLandingNotified.has(key)) {
+            mixLandingNotified.add(key);
+            build.then(
+              () => {
+                bootRevision++;
+              },
+              () => undefined
+            );
+          }
+          return stale;
+        }
       }
       await build;
     }
