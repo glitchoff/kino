@@ -187,10 +187,20 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
     .trow { padding:10px 12px 0; flex-wrap:wrap; gap:8px; }
     .trow input[type=range] { width:84px; }
     .tbtn { width:36px; height:36px; }
-    /* Multi-track timeline is unusable at phone width on long compositions
-       (53 min at min zoom = ~19k px wide, and it starves the stage of height).
-       Keep the transport row (play/timecode/zoom); navigate by the scene rail. */
-    .tlbody { display:none; }
+    /* Full timeline stays, but compact: on long compositions at phone width
+       it otherwise starves the stage. Panel is capped with internal scroll;
+       rows shrink, labels column drops, horizontal scroll is touch-friendly. */
+    .tlpanel { max-height:34vh; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+    .tlbody { padding:8px 12px 10px 0; }
+    .thead-col { display:none; }
+    .thead.rulerhead { height:18px; } .ruler { height:18px; }
+    .thead.cap, .thead.gfx, .thead.tts { height:20px; }
+    .thead.vid, .thead.mus { height:32px; }
+    .trackrow.cap, .trackrow.gfx, .trackrow.tts { height:20px; }
+    .trackrow.vid, .trackrow.mus { height:32px; }
+    .vidblock { height:28px; }
+    .chip { height:16px; line-height:16px; font-size:10px; top:2px; }
+    .tlscroll { overflow-x:auto; -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y; }
     .thead-col { width:72px; padding-left:12px; }
     .fitpill { right:12px; bottom:12px; }
     .status { padding:10px 12px; }
