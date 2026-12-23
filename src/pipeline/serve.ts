@@ -669,13 +669,16 @@ export async function serve(
         );
       }
       if (staleWhileRevalidate) {
-        // Largest first, not newest: a truncated intermediate build (killed
-        // mid-render, renamed by a dying process) can be the newest file —
-        // serving it strands <audio> at a fake EOF a few minutes in.
+        // Newest first, not largest: mixes are renamed into place only
+        // after a complete render (`.tmp-` files never match the filter),
+        // so the newest file is never truncated. Largest-first served the
+        // longest previous cut against new timings — guaranteed drift
+        // after any duration-changing WAV swap (the recurring "out of
+        // sync again" report). Newest minimises that drift window.
         const stale = readdirSync(dir)
           .filter((n) => /^live-mix-[0-9a-f]+\.wav$/.test(n))
           .map((n) => `${dir}/${n}`)
-          .sort((a, b) => statSync(b).size - statSync(a).size || statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+          .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs || statSync(b).size - statSync(a).size)[0];
         if (stale && stale !== file) {
           // When the rebuild lands, move the boot revision so open pages
           // reload onto matching audio instead of playing the stale mix
