@@ -702,7 +702,7 @@ export class FrameDraw {
       if (half?.out && localT >= half.out.to) continue;
       const hOff = this.handoverOffset(half, localT, W, H);
       const extra = el as unknown as Record<string, unknown>;
-      for (const feature of ["chromaKey", "transition", "motionBlur", "blur", "blend"] as const) {
+      for (const feature of ["chromaKey", "transition", "motionBlur", "blend"] as const) {
         if (extra[feature] !== undefined) this.warnOnce(`${feature} on ${el.type} elements`);
       }
       const anim = el.animation;
@@ -788,7 +788,7 @@ export class FrameDraw {
     throw new Error(`[kino:frames] unknown background type "${(bg as { type: string }).type}".`);
   }
 
-  private drawFitted(ctx: Ctx, img: any, x: number, y: number, w: number, h: number, fit: string) {
+  private drawFitted(ctx: Ctx, img: any, x: number, y: number, w: number, h: number, fit: string, blurPx = 0) {
     const iw = img.width || w;
     const ih = img.height || h;
     let dw = w;
@@ -809,6 +809,7 @@ export class FrameDraw {
       ctx.rect(x, y, w, h);
       ctx.clip();
     }
+    if (blurPx > 0) ctx.filter = `blur(${blurPx}px)`;
     ctx.drawImage(img, dx, dy, dw, dh);
     ctx.restore();
   }
@@ -872,7 +873,9 @@ export class FrameDraw {
     void sceneIdx;
     void elemIdx;
     const box = this.boxFor(el, localT, natural, hOff);
-    this.drawFitted(ctx, img, box.x, box.y, box.w, box.h, el.fit ?? "fill");
+    const blur = (el as { blur?: number | { sigma?: number; layers?: number } }).blur;
+    const blurPx = typeof blur === "number" ? blur : blur ? (blur.sigma ?? 0) : 0;
+    this.drawFitted(ctx, img, box.x, box.y, box.w, box.h, el.fit ?? "fill", blurPx);
   }
 
   /**
@@ -920,7 +923,9 @@ export class FrameDraw {
     void sceneIdx;
     void elemIdx;
     const box = this.boxFor(el, localT, natural, hOff);
-    this.drawFitted(ctx, frame, box.x, box.y, box.w, box.h, el.fit ?? "fill");
+    const blur = (el as { blur?: number | { sigma?: number; layers?: number } }).blur;
+    const blurPx = typeof blur === "number" ? blur : blur ? (blur.sigma ?? 0) : 0;
+    this.drawFitted(ctx, frame, box.x, box.y, box.w, box.h, el.fit ?? "fill", blurPx);
   }
 
   private drawShape(ctx: Ctx, el: Extract<NormalizedElement, { type: "shape" }>, localT: number, hOff?: { dx: number; dy: number; sx?: number; sy?: number; hingeX?: "left" | "right"; hingeY?: "top" | "bottom" }) {
