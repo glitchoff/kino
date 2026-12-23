@@ -817,6 +817,9 @@ function drawWave() {
 
 $("zoom").addEventListener("input", (e) => {
   pxPerSec = Number(e.target.value);
+  // Timeline zoom persists across reloads/sessions (the playhead position
+  // uses sessionStorage; zoom is a preference, so localStorage like it).
+  try { localStorage.setItem("kino-live-zoom", String(pxPerSec)); } catch {}
   layoutTimeline();
   drawAt(at);
 });
@@ -951,8 +954,10 @@ async function init() {
     });
 
     const fitScale = Math.min(160, Math.max(6, Math.floor(tlscroll.clientWidth / Math.max(1, DURATION))));
-    pxPerSec = fitScale;
-    $("zoom").value = String(fitScale);
+    let savedZoom = NaN;
+    try { savedZoom = Number(localStorage.getItem("kino-live-zoom")); } catch {}
+    pxPerSec = savedZoom >= 6 && savedZoom <= 160 ? savedZoom : fitScale;
+    $("zoom").value = String(pxPerSec);
     layoutTimeline();
     startTtsPoll();
 
