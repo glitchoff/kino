@@ -204,6 +204,18 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
     .thead-col { width:72px; padding-left:12px; }
     .fitpill { right:12px; bottom:12px; }
     .status { padding:10px 12px; }
+    /* Beats map as a modal selector on phones: the rail inline gets squeezed
+       to nothing between stage and timeline. Hidden until Beats is tapped;
+       full-screen sheet with search, tap a scene to jump and close. */
+    #beatsBtn { display:inline-flex !important; }
+    .rail { display:none; }
+    body.beats-open .rail {
+      display:flex; position:fixed; inset:0; z-index:200; width:100%;
+      max-height:none; border:0; background:var(--ink-200);
+    }
+    body.beats-open .rail .scenerow { padding:14px 12px; }
+    body.beats-open .rail .scenerow .nm { font-size:14px; }
+    body.beats-open .rail .railhead input { height:44px; font-size:16px; }
   }
 </style>
 </head>
@@ -212,6 +224,7 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
     <p class="title">Kino</p>
     <nav>${opts.nav}</nav>
     <button class="act" id="ttsBtn" title="Synthesize missing TTS lines serially in the background" style="display:none">Synthesize TTS</button>
+    <button class="act" id="beatsBtn" title="Beats / scenes" style="display:none">Beats</button>
     <span class="spacer"><span class="topmeta" id="topmeta"></span></span>
     ${opts.body.includes("<!--actions-->") ? "" : ""}
   </header>
@@ -351,6 +364,12 @@ const tlinner = $("tlinner"), tlscroll = $("tlscroll"), head = $("head");
 const theadCol = document.querySelector(".thead-col");
 tlscroll.addEventListener("scroll", () => { if (theadCol) theadCol.scrollTop = tlscroll.scrollTop; });
 const railScenes = $("railScenes"), meta = $("meta"), topmeta = $("topmeta");
+{ const bb = $("beatsBtn");
+  if (bb) bb.addEventListener("click", () => document.body.classList.toggle("beats-open"));
+  railScenes.addEventListener("click", (e) => {
+    if (e.target.closest(".scenerow")) document.body.classList.remove("beats-open");
+  });
+}
 const ctx = c.getContext("2d", { alpha: false });
 
 const SVG_PLAY = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2.5v11l8-5.5z"/></svg>';
