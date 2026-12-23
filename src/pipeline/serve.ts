@@ -479,6 +479,23 @@ export async function serve(
           const srcStr = typeof t.src === "string" ? t.src : "";
           const base = srcStr.split(/[\\/]/).pop() ?? srcStr;
           const idStr = typeof t.id === "string" ? t.id : "";
+          // Clip end = the file's real duration, not the next track's
+          // start — SFX one-shots stretched end-to-end otherwise.
+          let fileDur = 0;
+          try {
+            const h = readFileRange(resolve(srcStr), 0, 65536);
+            let byteRate = 0, dataLen = 0;
+            for (let off = 12; off + 8 <= h.length; ) {
+              const cid = h.toString("ascii", off, off + 4);
+              const csize = h.readUInt32LE(off + 4);
+              if (cid === "fmt ") byteRate = h.readUInt32LE(off + 16);
+              if (cid === "data") dataLen = csize;
+              off += 8 + csize + (csize % 2);
+            }
+            if (byteRate > 0 && dataLen > 0) fileDur = dataLen / byteRate;
+          } catch {}
+          const realEnd =
+            t.duration !== undefined ? t.startTime + t.duration : fileDur > 0 ? t.startTime + fileDur : trackEnd(t);
           const kind: "voice" | "sfx" | "music" =
             /^sfx/i.test(idStr) || /[\\/]sfx[\\/]/i.test(srcStr)
               ? "sfx"
@@ -491,7 +508,7 @@ export async function serve(
             kind,
             label: idStr || base,
             start: t.startTime,
-            end: trackEnd(t),
+            end: Math.min(realEnd, trackEnd(t)),
           };
         });
         return {
