@@ -123,7 +123,8 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .exportbar .fill { height:100%; width:40%; background:var(--amber); animation:exportslide 1.1s ease-in-out infinite alternate; }
   @keyframes exportslide { from { transform:translateX(-60%); } to { transform:translateX(260%); } }
   .exportbar.done .fill { animation:none; width:100%; transform:none; transition:width .25s ease; }
-  .tlpanel { border-top:1px solid var(--ink-400); background:var(--ink-200); flex:0 0 auto; }
+  .tlpanel { border-top:1px solid var(--ink-400); background:var(--ink-200); flex:0 0 auto;
+    height:260px; display:flex; flex-direction:column; }
   .trow { display:flex; align-items:center; gap:8px; padding:12px 16px 0; }
   .trow .tc { font-family:ui-monospace,monospace; font-size:13px; color:var(--text-1); font-variant-numeric:tabular-nums; }
   .trow .tc.dim { color:var(--text-3); font-size:12px; }
@@ -135,14 +136,14 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .tbtn.on { color:var(--amber); }
   .tbtn svg { display:block; }
   .trow input[type=range] { width:140px; accent-color:var(--amber); }
-  .tlbody { display:flex; padding:12px 16px 12px 0; }
-  .thead-col { width:104px; flex:0 0 auto; padding-left:16px; }
+  .tlbody { display:flex; flex:1; min-height:0; padding:12px 16px 12px 0; }
+  .thead-col { width:104px; flex:0 0 auto; padding-left:16px; overflow:hidden; }
   .thead { display:flex; align-items:center; gap:6px; color:var(--text-3); font-size:11px; }
   .thead.rulerhead { height:22px; }
   .thead.cap { height:28px; } .thead.gfx { height:28px; }
   .thead.vid { height:44px; } .thead.mus { height:44px; } .thead.tts { height:28px; }
   .thead svg { flex:0 0 auto; }
-  .tlscroll { flex:1; min-width:0; overflow-x:auto; overflow-y:hidden; }
+  .tlscroll { flex:1; min-width:0; overflow:auto; }
   .tlinner { position:relative; }
   .ruler { position:relative; height:22px; color:var(--text-3); font-family:ui-monospace,monospace; font-size:11px; }
   .ruler .tick { position:absolute; top:12px; width:1px; height:6px; background:var(--ink-500); }
@@ -332,6 +333,10 @@ import { FrameDraw } from "/api/frame-draw.js";
 const c = $("c"), hint = $("hint"), stage = $("stage"), fitpill = $("fitpill");
 const playBtn = $("play"), tc = $("tc"), dur = $("dur");
 const tlinner = $("tlinner"), tlscroll = $("tlscroll"), head = $("head");
+// Fixed-height panel: tracks scroll internally; keep the header column
+// aligned by mirroring the vertical scroll (headers never scroll alone).
+const theadCol = document.querySelector(".thead-col");
+tlscroll.addEventListener("scroll", () => { if (theadCol) theadCol.scrollTop = tlscroll.scrollTop; });
 const railScenes = $("railScenes"), meta = $("meta"), topmeta = $("topmeta");
 const ctx = c.getContext("2d", { alpha: false });
 
@@ -705,15 +710,23 @@ async function renderPending(pend, el) {
 }
 
 // Real-editor lane packing: items that overlap in time stack onto
-// additional sub-lanes below instead of covering each other. Returns a
-// lane index per item plus the lane count (row grows to fit).
+// additional sub-lanes below instead of covering each other. Capped at
+// MAX_LANES: per-letter elements (letterControl) all overlap, and uncapped
+// packing blew the timeline panel to dozens of lanes tall. Beyond the cap
+// items share the lane that frees earliest (overdrawn, editor-overview only).
+const MAX_LANES = 6;
 function packLanes(items) {
   const laneEnds = [];
   const laneOf = new Map();
   const sorted = [...items].sort((a, b) => a.start - b.start || a.end - b.end);
   for (const it of sorted) {
     let lane = laneEnds.findIndex((end) => end <= it.start + 0.001);
-    if (lane === -1) { lane = laneEnds.length; laneEnds.push(it.end); }
+    if (lane === -1) {
+      if (laneEnds.length >= MAX_LANES) {
+        lane = laneEnds.indexOf(Math.min(...laneEnds));
+        laneEnds[lane] = Math.max(laneEnds[lane], it.end);
+      } else { lane = laneEnds.length; laneEnds.push(it.end); }
+    }
     else laneEnds[lane] = it.end;
     laneOf.set(it, lane);
   }
