@@ -622,7 +622,18 @@ export async function serve(
       return copy;
     });
     const mixNorm = { ...live.norm, audio: mixAudio };
-    const key = createHash("sha256").update(JSON.stringify(mixAudio)).digest("hex").slice(0, 12);
+    // Key on track specs PLUS each source file's size+mtime: a WAV swapped
+    // or gain-adjusted under the same name (same path/duration) otherwise
+    // cache-hits the previous mix forever — the "audio is stale" report.
+    const keyMaterial = mixAudio.map((t) => {
+      let stamp = "";
+      try {
+        const s = statSync(String(t.src));
+        stamp = `${s.size}:${Math.round(s.mtimeMs)}`;
+      } catch {}
+      return [t.id ?? "", t.src, t.startTime, t.volume ?? 1, stamp];
+    });
+    const key = createHash("sha256").update(JSON.stringify(keyMaterial)).digest("hex").slice(0, 12);
     const file = `${dir}/live-mix-${key}.wav`;
     if (!existsSync(file)) {
       mkdirSync(dir, { recursive: true });
