@@ -630,13 +630,19 @@ export async function serve(
     const keyMaterial = mixAudio.map((t) => {
       let stamp = "";
       try {
-        const s = statSync(String(t.src));
+        // Resolve like the mixer does (it calls resolve(piece.src) against
+        // the server cwd); statSync(raw src) silently threw for every track,
+        // so the key never moved on a same-duration WAV swap.
+        const s = statSync(resolve(String(t.src)));
         stamp = `${s.size}:${Math.round(s.mtimeMs)}`;
-      } catch {}
+      } catch (e) {
+        if (process.env.KINO_DEBUG_MIXKEY) console.error("[kino] mix key stat failed:", t.src, (e as Error).message);
+      }
       return [t.id ?? "", t.src, t.startTime, t.volume ?? 1, stamp];
     });
     const key = createHash("sha256").update(JSON.stringify(keyMaterial)).digest("hex").slice(0, 12);
     const file = `${dir}/live-mix-${key}.wav`;
+    if (process.env.KINO_DEBUG_MIXKEY) console.error("[kino] mixkey", key, "exists:", existsSync(file), "tracks:", keyMaterial.length);
     if (!existsSync(file)) {
       mkdirSync(dir, { recursive: true });
       let build = mixBuilds.get(key);
@@ -656,7 +662,10 @@ export async function serve(
         mixBuilds.set(key, build);
         build.then(
           () => mixBuilds.delete(key),
-          () => mixBuilds.delete(key)
+          (err) => {
+            mixBuilds.delete(key);
+            if (process.env.KINO_DEBUG_MIXKEY) console.error("[kino] mix build failed:", key, (err as Error).message.slice(0, 300));
+          }
         );
       }
       if (staleWhileRevalidate) {
