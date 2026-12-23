@@ -180,14 +180,17 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
        fit sizing sets equal-scale width/height; CSS must not clamp one
        axis (max-width alone distorts aspect). Letterbox via stage bg. */
     .workbench { flex-direction:column; }
-    .workbench .stage { order:1; padding:8px; overflow:hidden; }
+    .workbench .stage { order:1; padding:8px; overflow:hidden; flex:1 1 auto; min-height:38vh; }
     .workbench .stage canvas { max-width:none; max-height:none; }
-    .rail { order:2; width:100%; max-height:18vh; border-right:0; border-top:1px solid var(--ink-400); }
+    .rail { order:2; width:100%; max-height:22vh; border-right:0; border-top:1px solid var(--ink-400); }
     .railhead { padding:10px 12px 6px; }
     .trow { padding:10px 12px 0; flex-wrap:wrap; gap:8px; }
     .trow input[type=range] { width:84px; }
     .tbtn { width:36px; height:36px; }
-    .tlbody { padding:10px 12px 10px 0; }
+    /* Multi-track timeline is unusable at phone width on long compositions
+       (53 min at min zoom = ~19k px wide, and it starves the stage of height).
+       Keep the transport row (play/timecode/zoom); navigate by the scene rail. */
+    .tlbody { display:none; }
     .thead-col { width:72px; padding-left:12px; }
     .fitpill { right:12px; bottom:12px; }
     .status { padding:10px 12px; }
