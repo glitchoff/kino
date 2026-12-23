@@ -235,10 +235,13 @@ async function pollBoot() {  try {
     const { bootId: id } = await (await fetch("/api/boot", { cache: "no-store" })).json();
     if (bootId === null) bootId = id;
     else if (id !== bootId) {
-      if (busy) pending = true; else location.reload();
-      return;
-    }
+      if (!busy) { location.reload(); return; }
+      pending = true;
+    } else if (pending && !busy) { location.reload(); return; }
   } catch {}
+  // Always reschedule (the old code returned after setting pending,
+  // which killed polling for the tab's lifetime: a change landing during
+  // init/export meant NO later change ever reloaded the page).
   setTimeout(pollBoot, 1000);
 }
 pollBoot();`;
