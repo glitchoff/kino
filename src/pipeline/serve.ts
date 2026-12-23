@@ -1,6 +1,6 @@
 ﻿import { Hono } from "hono";
 import { serve as honoServe } from "@hono/node-server";
-import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync } from "node:fs";
+import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, watch as fsWatch } from "node:fs";
 import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
 import { createServer } from "node:net";
@@ -121,6 +121,16 @@ export interface ServeOptions extends Omit<RenderOptions, "output" | "cache" | "
    * seconds. Rendered as chapter markers in the studio rail.
    */
   sections?: Array<{ name: string; at?: number; scene?: string }>;
+  /**
+   * Files or directories whose changes should refresh the preview without a
+   * process restart. Requires a factory composition (see {@link serve}):
+   * on change the live build is invalidated, the page is told to reload via
+   * the boot poll, the mix rebuilds in the background, and the page reloads
+   * again when the new mix lands. This is what makes JSON-driven
+   * compositions (data read with `readFileSync`, invisible to `tsx watch`)
+   * update live. Recursive for directories.
+   */
+  watchFiles?: string[];
   // No TTS mode: the preview build never synthesizes. Missing lines show
   // as pending chips; the Synthesize TTS button (POST /api/tts-start)
   // runs the serial queue in parallel with the preview. The Export
@@ -141,11 +151,21 @@ export interface ServeHandle {
  *
  * The returned handle keeps the server running; `close()` stops it. Under a
  * watcher the process is restarted, which is the intended way to pick up edits.
+ * Pass a factory function instead of a composition, plus `watchFiles`, to
+ * pick up edits in-process: the factory re-reads its sources on every
+ * rebuild and the page reloads itself when the boot revision moves.
  */
 export async function serve(
-  composition: KinoComposition,
+  compositionInput: KinoComposition | (() => KinoComposition | Promise<KinoComposition>),
   options: ServeOptions = {}
 ): Promise<ServeHandle> {
+  // A factory composition is re-invoked whenever the live build is
+  // invalidated (see `watchFiles`): that is the only way source edits the
+  // process watcher cannot see (e.g. JSON read via `readFileSync` at import
+  // time) can reach the preview without a full process restart. A plain
+  // composition object is served as-is, refreshed only by restarts.
+  const factory = typeof compositionInput === "function" ? compositionInput : null;
+  let composition: KinoComposition = (factory ? await factory() : compositionInput) as KinoComposition;
   const height = options.height ?? 360;
   const dir = options.dir ?? ".kino-serve";
   const cacheDir = `${dir}/cache`;
@@ -153,9 +173,13 @@ export async function serve(
 
   const app = new Hono();
 
-  /** Regenerated per process, so the page can tell the code moved on. */
-  const bootId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  app.get("/api/boot", (c) => c.json({ bootId }));
+  /** Regenerated per process, so the page can tell the code moved on.
+   *  `bootRevision` bumps in-process too (watched-file changes, mix
+   *  rebuilds landing) — the page's boot poll reloads on any move. */
+  const bootBase = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  let bootRevision = 0;
+  const bootId = () => `${bootBase}-${bootRevision}`;
+  app.get("/api/boot", (c) => c.json({ bootId: bootId() }));
 
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -335,6 +359,9 @@ export async function serve(
         const t0 = Date.now();
         const lap = (label: string) => { if (options.verbose) console.log(`[kino:live] ${label} ${Date.now() - t0}ms`); };
         const ffmpegBin = getFFmpegBinaryPath(options.ffmpegPath);
+        // Factory compositions re-read their sources on every (re)build, so
+        // watched-file edits reach the picture without a process restart.
+        if (factory) composition = await factory();
         // Cold TTS lines stay placeholders — the build NEVER synthesizes.
         // Synthesis is button-driven (startTtsQueue) or Export-driven.
         const step0 = compositionHasTts(composition)
@@ -872,10 +899,44 @@ export async function serve(
   // (or the stale-while-revalidate fallback) then never waits on a rebuild.
   void ensureMix(true).catch(() => undefined);
 
+  // Watched source edits (JSON data files are invisible to `tsx watch`):
+  // invalidate the live build so the next /api/live-comp re-reads sources
+  // via the factory, bump the boot revision so open pages reload onto the
+  // new picture, rebuild the mix in the background, and bump again when it
+  // lands so pages reload onto matching audio. Without the second bump the
+  // page would keep playing the stale-while-revalidate mix indefinitely.
+  const watchers: ReturnType<typeof fsWatch>[] = [];
+  if (options.watchFiles?.length) {
+    let debounce: ReturnType<typeof setTimeout> | undefined;
+    const onSourceChange = () => {
+      if (debounce) clearTimeout(debounce);
+      debounce = setTimeout(() => {
+        livePromise = undefined;
+        bootRevision++;
+        void ensureMix()
+          .then(() => {
+            bootRevision++;
+          })
+          .catch(() => {
+            bootRevision++;
+          });
+      }, 250);
+    };
+    for (const p of options.watchFiles) {
+      try {
+        const recursive = existsSync(p) && statSync(p).isDirectory();
+        watchers.push(fsWatch(p, { recursive }, onSourceChange));
+      } catch {
+        // Missing watch target: the factory will surface the real error on rebuild.
+      }
+    }
+  }
+
   return {
     port,
     url: `http://localhost:${port}`,
     close: async () => {
+      for (const w of watchers) w.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };
