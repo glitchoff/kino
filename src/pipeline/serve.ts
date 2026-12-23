@@ -353,6 +353,7 @@ export async function serve(
     takumi: Record<string, string>;
     hasAudio: boolean;
     pendingTts: { index: number; key: string; start: number; end: number; rendered?: boolean }[];
+    audioTracks: { index: number; id: string; kind: "voice" | "sfx" | "music"; label: string; start: number; end: number }[];
   }> | undefined;
 
   function ensureLive() {
@@ -469,11 +470,36 @@ export async function serve(
             });
           }
         });
+        // Every audio track for the editor-style timeline lanes: voice
+        // lines, SFX one-shots and music beds get their own lane instead
+        // of one anonymous mix waveform. Classification is by track id /
+        // src path (sfx ids and sfx/ folders are SFX; audio-song
+        // extensions are music beds; everything else is voice).
+        const audioTracks = norm.audio.map((t, i) => {
+          const srcStr = typeof t.src === "string" ? t.src : "";
+          const base = srcStr.split(/[\\/]/).pop() ?? srcStr;
+          const idStr = typeof t.id === "string" ? t.id : "";
+          const kind: "voice" | "sfx" | "music" =
+            /^sfx/i.test(idStr) || /[\\/]sfx[\\/]/i.test(srcStr)
+              ? "sfx"
+              : /\.(mp3|m4a|ogg|aac)$/i.test(base)
+                ? "music"
+                : "voice";
+          return {
+            index: i,
+            id: idStr,
+            kind,
+            label: idStr || base,
+            start: t.startTime,
+            end: trackEnd(t),
+          };
+        });
         return {
           norm,
           takumi: takumiJson,
           hasAudio: norm.audio.some((t) => t.src !== "tts-pending.wav"),
           pendingTts,
+          audioTracks,
         };
       })();
     }
@@ -574,6 +600,7 @@ export async function serve(
         takumi: live.takumi,
         hasAudio: live.hasAudio,
         pendingTts: live.pendingTts,
+        audioTracks: live.audioTracks,
         scenes: sceneMarkers,
         sections: sectionMarkers,
       });

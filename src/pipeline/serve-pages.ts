@@ -151,6 +151,8 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .trackrow.cap { height:28px; } .trackrow.gfx { height:28px; }
   .trackrow.vid { height:44px; } .trackrow.mus { height:44px; background:#122019; border-radius:8px; }
   .trackrow.tts { height:28px; }
+  .trackrow.vox { height:28px; } .trackrow.sfx { height:28px; }
+  .chip-vox { background:#1d3a52; color:#bcd9f5; } .chip-sfx { background:#4a3517; color:#f5d9ae; }
   .chip { position:absolute; top:4px; height:20px; border-radius:4px; padding:0 8px; font-size:11px; line-height:20px;
     overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   .chip-cap { background:#6a5bc0; color:#f2eefc; }
@@ -306,6 +308,8 @@ export function livePage(reload: boolean, opts?: { srt?: boolean }): string {
         <div class="thead gfx" id="theadGfx"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 13L8 3l5 10M4.8 9.5h6.4"/></svg>Graphics</div>
         <div class="thead vid"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="4" width="8" height="8" rx="1.5"/><path d="M9.5 6.5l5-2.5v8l-5-2.5"/></svg>Video</div>
         <div class="thead mus"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6 12.5V4l7-1.5v8"/><circle cx="4" cy="12.5" r="2"/><circle cx="11" cy="10.5" r="2"/></svg>Music</div>
+        <div class="thead vox" id="theadVox"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="6" y="1.5" width="4" height="8" rx="2"/><path d="M3 8a5 5 0 0 0 10 0M8 13v1.5"/></svg>Voice</div>
+        <div class="thead sfx" id="theadSfx"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 8l3-1 1.5-3L9 7l5-1-2 4 4 1-4.5.5L8 14l-1-3.2L3 12l1.2-4z"/></svg>SFX</div>
         <div class="thead tts" id="theadTts"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="4" width="13" height="8" rx="2"/><path d="M4 8h8"/></svg>TTS</div>
       </div>
       <div class="tlscroll" id="tlscroll">
@@ -315,6 +319,8 @@ export function livePage(reload: boolean, opts?: { srt?: boolean }): string {
           <div class="trackrow gfx" id="rowGfx"></div>
           <div class="trackrow vid" id="rowVid"></div>
           <div class="trackrow mus" id="rowMus"><canvas class="wave" id="wave"></canvas></div>
+          <div class="trackrow vox" id="rowVox"></div>
+          <div class="trackrow sfx" id="rowSfx"></div>
           <div class="trackrow tts" id="rowTts"></div>
           <div class="playhead" id="head"></div>
         </div>
@@ -337,7 +343,7 @@ let drawer = null, audio = null, peaks = null;
 let playing = false, looping = false, raf = 0, at = 0, lastTick = 0;
 let drawing = false, queuedDraw = false, failed = false;
 let drawMs = 0, lastStatus = 0;
-let SCENES = [], sceneRows = [], SECTIONS = [], CAPS = [], GFX = [], PENDING = [], zoomMode = 0, pxPerSec = 24;
+let SCENES = [], sceneRows = [], SECTIONS = [], CAPS = [], GFX = [], PENDING = [], VOX = [], SFXL = [], zoomMode = 0, pxPerSec = 24;
 const ZOOM_LABELS = ["Fit", "100%", "200%"];
 
 function fail(msg) {
@@ -740,8 +746,11 @@ function layoutTimeline() {
     ruler.appendChild(lab);
   }
   const rowCap = $("rowCap"), rowGfx = $("rowGfx"), rowVid = $("rowVid"), rowTts = $("rowTts");
+  const rowVox = $("rowVox"), rowSfx = $("rowSfx");
   rowCap.innerHTML = ""; rowGfx.innerHTML = ""; rowVid.innerHTML = "";
   if (rowTts) rowTts.innerHTML = "";
+  if (rowVox) rowVox.innerHTML = "";
+  if (rowSfx) rowSfx.innerHTML = "";
   const capPack = packLanes(CAPS);
   for (const w of CAPS) {
     const d = document.createElement("div");
@@ -793,6 +802,27 @@ function layoutTimeline() {
     rowGfx.appendChild(d);
   }
   syncLaneHeights(rowGfx, $("theadGfx"), gfxPack.lanes);
+  // Voice + SFX lanes: one clip block per audio track (editor-style),
+  // classified server-side in /api/live-comp audioTracks. Music beds stay
+  // on the waveform lane above; these lanes show exactly which line/SFX
+  // sits where, so a swapped take is visible as a changed block width.
+  const drawAudioLane = (row, head, items, cls) => {
+    if (!row) return;
+    const pack = packLanes(items);
+    for (const t of items) {
+      const d = document.createElement("div");
+      d.className = "chip " + cls;
+      d.style.left = (t.start * pxPerSec) + "px";
+      d.style.top = (4 + pack.laneOf.get(t) * LANE_PITCH) + "px";
+      d.style.width = Math.max(18, (t.end - t.start) * pxPerSec) + "px";
+      d.textContent = t.label;
+      d.title = t.label + " · " + t.start.toFixed(2) + "s-" + t.end.toFixed(2) + "s";
+      row.appendChild(d);
+    }
+    syncLaneHeights(row, head, pack.lanes);
+  };
+  drawAudioLane(rowVox, $("theadVox"), VOX, "chip-vox");
+  drawAudioLane(rowSfx, $("theadSfx"), SFXL, "chip-sfx");
   for (const s of SCENES) {
     const d = document.createElement("div");
     d.className = "vidblock";
@@ -891,6 +921,8 @@ async function init() {
     });
 
     PENDING = d.pendingTts || [];
+    VOX = (d.audioTracks || []).filter((t) => t.kind === "voice");
+    SFXL = (d.audioTracks || []).filter((t) => t.kind === "sfx");
     // Timeline data from the normalized composition.
     CAPS = []; GFX = [];
     norm.scenes.forEach((s, si) => {
