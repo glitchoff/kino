@@ -123,16 +123,16 @@ Some features need something installed once.
 ```bash
 npx kino setup            # core setup: browser + ffmpeg + gpucap
 npx kino setup browser    # Chrome, for HTML elements
-npx kino setup ffmpeg     # install/verify the bundled ffmpeg (drawtext-enabled Linux build; elsewhere ffmpeg-static from node_modules)
+npx kino setup ffmpeg     # verify the ffmpeg kino will use (ffmpeg-static from node_modules, FFMPEG_PATH, or system ffmpeg)
 npx kino setup gpucap     # optional GPU text renderer for captions
 npx kino setup tts        # check for Piper and download voices
 npx kino setup captions   # the optional aligner + its model (~317 MB)
 ```
 
 At render time ffmpeg is resolved in this order: `--ffmpeg-path`, then
-`FFMPEG_PATH`, then the vendored drawtext-enabled Linux build, then the
-`ffmpeg-static` binary imported from `node_modules`, then system `ffmpeg`
-on `PATH`. See [Getting started](./getting-started.md#installation).
+`FFMPEG_PATH`, then the `ffmpeg-static` binary imported from
+`node_modules`, then system `ffmpeg` on `PATH`. See
+[Getting started](./getting-started.md#installation).
 
 Bare `kino setup` runs the core downloadable pieces (browser, ffmpeg, gpucap).
 TTS and captions are optional and run separately because they need Piper or a

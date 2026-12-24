@@ -18,16 +18,18 @@ FFmpeg is resolved automatically, in this order:
 
 1. an explicit `ffmpegPath` / `--ffmpeg-path`,
 2. the `FFMPEG_PATH` environment variable,
-3. the vendored drawtext-enabled Linux build (Linux x64/arm64 only),
-4. the `ffmpeg-static` binary imported from `node_modules` (installed with
-   kino — on Windows/macOS this is normally the one that runs),
-5. a system-installed `ffmpeg` on `PATH`.
+3. the `ffmpeg-static` binary imported from `node_modules` (installed with
+   kino — normally the one that runs),
+4. a system-installed `ffmpeg` on `PATH`.
 
 Point it somewhere else with `--ffmpeg-path` or `FFMPEG_PATH`. Run
-`npx kino setup ffmpeg` to install or verify the bundled binary. Note the
-`ffmpeg-static` build has no `drawtext` filter (text elements render via the
-frame engine instead); only the vendored Linux build and system builds with
-libfreetype/fontconfig include it.
+`npx kino setup ffmpeg` to verify the binary kino will use. There is no
+bundled drawtext build to download any more: the frames engine draws text
+itself (skia-canvas). `drawtext` is only needed by text elements rendered
+through the ffmpeg filtergraph engine and by `captionImages()` — those
+paths error clearly if the resolved binary lacks the filter; pass a
+drawtext-capable build (libfreetype + libharfbuzz) via `--ffmpeg-path` for
+them.
 
 ## Optional pieces
 

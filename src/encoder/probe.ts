@@ -1,37 +1,11 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import ffmpegStatic from "ffmpeg-static";
 import type { KinoComposition } from "../types/index.js";
-
-const VENDORED_FFMPEG_BIN = resolveVendoredFFmpeg();
-
-function resolveVendoredFFmpeg(): string | undefined {
-  if (process.platform !== "linux" || (process.arch !== "x64" && process.arch !== "arm64")) {
-    return undefined;
-  }
-  // Walk up to the package root rather than assuming a depth: unbundled this
-  // module sits at `src/encoder/`, in the tsup bundle at `dist/`. Assuming
-  // either one silently misses vendor/ in the other and falls back to
-  // ffmpeg-static, which has no drawtext.
-  // Resolve absolutely: tsup emits a relative `__dirname`, and spawn() would
-  // look for `vendor/...` relative to the caller's cwd.
-  let dir = resolve(
-    typeof __dirname !== "undefined" ? __dirname : dirname(fileURLToPath(import.meta.url))
-  );
-  for (let i = 0; i < 5; i++) {
-    const path = join(dir, "vendor", "linux", process.arch, "ffmpeg");
-    if (existsSync(path)) return path;
-    dir = dirname(dir);
-  }
-  return undefined;
-}
 
 export function getFFmpegBinaryPath(customPath?: string): string {
   if (customPath) return customPath;
   if (process.env.FFMPEG_PATH) return process.env.FFMPEG_PATH;
-  if (VENDORED_FFMPEG_BIN) return VENDORED_FFMPEG_BIN;
   if (ffmpegStatic && typeof ffmpegStatic === "string" && existsSync(ffmpegStatic)) {
     return ffmpegStatic;
   }
@@ -92,7 +66,8 @@ export async function assertDrawtextSupport(ffmpegBin: string, composition: Kino
   if (filters !== null && !filters.includes("drawtext")) {
     throw new Error(
       `ffmpeg binary at ${ffmpegBin} has no drawtext support (missing libharfbuzz). ` +
-        `Pass --ffmpeg-path to a build with drawtext, or fix the bundled Linux binary.`
+        `The ffmpeg engine needs drawtext for text elements; pass --ffmpeg-path to a build with drawtext, ` +
+        `or render with the frames engine (skia-canvas draws text itself, no drawtext needed).`
     );
   }
 }

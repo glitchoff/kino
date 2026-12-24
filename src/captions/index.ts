@@ -34,7 +34,6 @@ import { cacheRoot } from "../pipeline/scratch.js";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { estimateTextWidth } from "../normalize/element.js";
 import { getFFmpegBinaryPath } from "../encoder/probe.js";
 import { parsePixels } from "../normalize/unit-parser.js";
@@ -876,27 +875,6 @@ function withPreset(options: CaptionOptions): CaptionOptions {
 // Image-based karaoke
 // ---------------------------------------------------------------------------
 
-/**
- * The vendored Linux ffmpeg, when it exists and can draw text.
- *
- * `getFFmpegBinaryPath()` locates `vendor/` relative to the compiled module,
- * which assumes a fixed `dist/` depth; tsup splits output into hashed chunks,
- * so the relative path can point outside the package. Walking up to the
- * package root instead works however the bundle is laid out.
- */
-function findDrawtextFfmpeg(): string | undefined {
-  if (process.platform !== "linux") return undefined;
-  // Resolve absolutely: tsup emits a relative `__dirname`, and spawn() would
-  // look for `vendor/...` relative to the caller's cwd.
-  let dir = resolve(dirname(fileURLToPath(import.meta.url)));
-  for (let i = 0; i < 5; i++) {
-    const bin = join(dir, "vendor", "linux", process.arch, "ffmpeg");
-    if (existsSync(bin)) return bin;
-    dir = dirname(dir);
-  }
-  return undefined;
-}
-
 export interface CaptionImageOptions extends CaptionOptions {
   /**
    * Size of the PNG strip. This is the *rendering* size: pass a multiple of the
@@ -940,11 +918,10 @@ export async function captionImages(
   const { mkdirSync, writeFileSync } = await import("node:fs");
   const { spawnSync } = await import("node:child_process");
 
-  // Same resolution as the renderer, so the bundled binary is used when the
-  // system has no ffmpeg on PATH. `drawtext` is required here, and some
-  // `ffmpeg-static` builds lack it, so the vendored build is preferred when
-  // it exists next to the package.
-  const ffmpeg = options.ffmpegPath ?? findDrawtextFfmpeg() ?? getFFmpegBinaryPath();
+  // Same resolution as the renderer. `drawtext` is required here, so on a
+  // binary without it (some ffmpeg-static builds) pass a drawtext-capable
+  // build via options.ffmpegPath / --ffmpeg-path.
+  const ffmpeg = options.ffmpegPath ?? getFFmpegBinaryPath();
   // Shared with the drawtext path: line building, hold trimming, defaults and
   // z-order all come from one place.
   const resolved = resolveCaptions(timings, options);

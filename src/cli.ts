@@ -378,7 +378,7 @@ async function main() {
     preview <file>         Serve the live preview at /live (browser-drawn frames, watched by default; Export renders the full-size MP4)
     doctor                 Check Kino, FFmpeg, browser, and optional tools; print pass/warn/fail with fixes
     setup [browser]        Download Chrome for HTML elements (no-op if already installed; also happens automatically on first HTML render)
-    setup ffmpeg           Install/verify the bundled ffmpeg (downloads the drawtext-enabled Linux build; verifies ffmpeg-static elsewhere)
+    setup ffmpeg           Verify the ffmpeg kino will use (ffmpeg-static from node_modules, FFMPEG_PATH, or system ffmpeg)
     setup tts [voice]      Check for Piper and download a voice (pip install piper-tts first)
     setup captions         Install the optional aligner and download its model (~317 MB, for word-perfect captions)
     setup gpucap           Download the optional GPU text renderer (~10 MB, for render: "gpu" captions)

@@ -102,13 +102,13 @@ export async function collectDoctorChecks(): Promise<DoctorReport> {
       checks.push(fail("ffmpeg", "FFmpeg", `Found path but could not execute: ${bin}`, "npx kino setup ffmpeg"));
     } else {
       const drawtext = hasDrawtext(bin);
-      const detail = drawtext === false
-        ? `${version} (${bin}) — missing drawtext filter`
-        : `${version} (${bin})`;
       if (drawtext === false) {
-        checks.push(fail("ffmpeg", "FFmpeg", detail, "npx kino setup ffmpeg (or install an ffmpeg build with drawtext/libharfbuzz)", true));
+        // Not a failure: the frames engine (skia-canvas) draws text itself.
+        // drawtext is only needed by ffmpeg-engine text elements and
+        // captionImages().
+        checks.push(warn("ffmpeg", "FFmpeg", `${version} (${bin}) — no drawtext filter (frames engine unaffected; ffmpeg-engine text and captionImages() need a drawtext build)`, "install an ffmpeg build with drawtext/libharfbuzz, or pass --ffmpeg-path", true));
       } else {
-        checks.push(pass("ffmpeg", "FFmpeg", detail, true));
+        checks.push(pass("ffmpeg", "FFmpeg", `${version} (${bin})`, true));
       }
     }
   } catch (err: any) {

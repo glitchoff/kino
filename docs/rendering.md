@@ -171,9 +171,10 @@ Normalising each segment separately would give every scene its own target.
 
 ## Low-level FFmpeg
 
-`ffmpeg()` runs arbitrary FFmpeg arguments through kino's own binary — the
-bundled, drawtext-enabled build — so a command that works here works in a
-composition.
+`ffmpeg()` runs arbitrary FFmpeg arguments through the ffmpeg binary kino
+resolved (see [Getting started](./getting-started.md#installation):
+`ffmpegPath`/`FFMPEG_PATH`, then `ffmpeg-static` from `node_modules`, then
+system `ffmpeg`) — so a command that works here works in a composition.
 
 ```typescript
 import { ffmpeg } from "@glitchoff/kino";
