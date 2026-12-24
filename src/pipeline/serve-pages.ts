@@ -471,15 +471,20 @@ function scheduleFrom(t0) {
   }
 }
 function syncTracks(t) {
-  const jump = lastSyncT != null && Math.abs(t - lastSyncT) > 1.5;
-  lastSyncT = t;
-  if (!playing) {
-    if (actx && actx.state === "running") actx.suspend().catch(() => {});
-    return;
-  }
-  const ctx = ensureCtx();
-  if (ctx.state === "suspended") ctx.resume().catch(() => {});
-  if (jump || t >= schedUntil - 10 || schedGen === 0) scheduleFrom(t);
+  // Audio must NEVER take the playhead down: any throw here is swallowed
+  // (tick schedules the next frame after seek; a throw mid-tick froze
+  // playback entirely — "playhead doesn't move" report).
+  try {
+    const jump = lastSyncT != null && Math.abs(t - lastSyncT) > 1.5;
+    lastSyncT = t;
+    if (!playing) {
+      if (actx && actx.state === "running") actx.suspend().catch(() => {});
+      return;
+    }
+    const ctx = ensureCtx();
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    if (jump || t >= schedUntil - 10 || schedGen === 0) scheduleFrom(t);
+  } catch (e) { console.error("[kino-audio] syncTracks", e); }
 }
 function setupPlayTracks(d) {
   stopSources();
