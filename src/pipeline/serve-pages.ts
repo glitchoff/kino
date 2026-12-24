@@ -378,53 +378,109 @@ const SVG_PAUSE = '<svg width="16" height="16" viewBox="0 0 16 16" fill="current
 let W = 0, H = 0, DURATION = 0, FPS = 30;
 let drawer = null, audio = null, peaks = null;
 
-// Editor-model preview playback: every audio lane is its own <audio>
-// element synced to the playhead (voice/SFX one-shots + looped music
-// beds). No server mix is played; real mixing happens at export.
-// syncTracks(t) activates lanes covering t, seeks drifted ones, applies
-// fades + bed ducking under voice ranges, and pauses everything else.
-let playTracks = [], trackEls = new Map(), voiceRanges = [];
-function trackEl(tr) {
-  let el = trackEls.get(tr.index);
-  if (!el) {
-    el = new Audio(tr.srcUrl);
-    el.preload = "auto";
-    el.loop = !!tr.loop;
-    el.volume = Math.max(0, Math.min(1, tr.volume ?? 1));
-    trackEls.set(tr.index, el);
+// Editor-model preview playback: a WebAudio graph mixes the lanes LIVE
+// in the browser like a video editor — decoded buffers scheduled on one
+// AudioContext clock, per-lane gains, bed ducking as gain automation
+// under voice ranges. Pause suspends the context (everything stops,
+// nothing drifts). Real (offline) mixing still happens only at export.
+// Buffers load lazily for lanes near the playhead and cache by index.
+let playTracks = [], voiceRanges = [];
+let actx = null, masterGain = null, bufCache = new Map(), liveSources = [], schedGen = 0, schedUntil = -1, lastSyncT = null;
+function ensureCtx() {
+  if (!actx) {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = actx.createGain();
+    masterGain.connect(actx.destination);
   }
-  return el;
+  return actx;
 }
-function speakingAt(t) {
-  for (const r of voiceRanges) { if (t >= r.start && t < r.end) return true; if (r.start > t) break; }
-  return false;
+function loadBuffer(tr) {
+  if (!bufCache.has(tr.index)) {
+    bufCache.set(tr.index, fetch(tr.srcUrl).then((r) => r.arrayBuffer()).then((b) => actx.decodeAudioData(b)).catch(() => null));
+  }
+  return bufCache.get(tr.index);
+}
+function stopSources() {
+  for (const s of liveSources) { try { s.stop(); } catch {} try { s.disconnect(); } catch {} }
+  liveSources = [];
+}
+function scheduleFrom(t) {
+  const ctx = ensureCtx();
+  const gen = ++schedGen;
+  stopSources();
+  const WIN = 180;
+  schedUntil = t + WIN;
+  const now = ctx.currentTime + 0.05;
+  const speakingAt = (x) => { for (const r of voiceRanges) { if (x >= r.start && x < r.end) return true; if (r.start > x) break; } return false; };
+  for (const tr of playTracks) {
+    if (tr.end <= t || tr.start >= t + WIN) continue;
+    loadBuffer(tr).then((buf) => {
+      if (gen !== schedGen || !buf || !playing) return;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const g = ctx.createGain();
+      const v = Math.max(0, Math.min(1, tr.volume ?? 1));
+      g.gain.value = v;
+      let dest = masterGain;
+      if (tr.duckAmount != null) {
+        // Bed lane: own gain node with duck automation under voice ranges.
+        const dg = ctx.createGain();
+        const p = dg.gain;
+        let cur = speakingAt(t) ? v * tr.duckAmount : v;
+        p.setValueAtTime(cur, now);
+        for (const r of voiceRanges) {
+          if (r.end <= t || r.start >= t + WIN) continue;
+          const rs = now + Math.max(0, r.start - t), re = now + Math.max(0, r.end - t);
+          p.linearRampToValueAtTime(v * tr.duckAmount, Math.min(rs + 0.15, re));
+          p.linearRampToValueAtTime(v, re + 0.25);
+          cur = v;
+        }
+        dg.connect(masterGain);
+        dest = dg;
+        liveSources.push(dg);
+      }
+      src.connect(g); g.connect(dest);
+      const startAt = now + Math.max(0, tr.start - t);
+      if (tr.loop) {
+        src.loop = true;
+        const off = (((t - tr.start) + (tr.offset ?? 0)) % buf.duration + buf.duration) % buf.duration;
+        src.start(startAt, off);
+        src.stop(now + Math.max(0, tr.end - t));
+      } else {
+        const off = Math.max(0, t - tr.start) + (tr.offset ?? 0);
+        if (off >= buf.duration) return;
+        src.start(startAt, off);
+      }
+      if (tr.fadeIn > 0) {
+        const begin = Math.max(startAt, now - ((tr.start + tr.fadeIn) - t > 0 ? 0 : 0));
+        const rem = (tr.start + tr.fadeIn) - t;
+        if (rem > 0) { g.gain.setValueAtTime(v * Math.max(0, 1 - rem / tr.fadeIn), now); g.gain.linearRampToValueAtTime(v, now + rem); }
+      }
+      if (tr.fadeOut > 0 && !tr.loop) {
+        const foAt = now + Math.max(0, (tr.end - tr.fadeOut) - t);
+        g.gain.setValueAtTime(v, foAt);
+        g.gain.linearRampToValueAtTime(0, now + Math.max(0, tr.end - t));
+      }
+      liveSources.push(src);
+    }).catch(() => {});
+  }
 }
 function syncTracks(t) {
+  const jump = lastSyncT != null && Math.abs(t - lastSyncT) > 1.5;
+  lastSyncT = t;
   if (!playing) {
-    for (const el of trackEls.values()) { if (!el.paused) el.pause(); }
+    if (actx && actx.state === "running") actx.suspend().catch(() => {});
     return;
   }
-  const speaking = speakingAt(t);
-  for (const tr of playTracks) {
-    const active = t >= tr.start && t < tr.end;
-    if (!active) { const el0 = trackEls.get(tr.index); if (el0 && !el0.paused) el0.pause(); continue; }
-    const el = trackEl(tr);
-    const dur = el.duration;
-    let expect = (t - tr.start) + (tr.offset ?? 0);
-    if (tr.loop && dur && isFinite(dur)) expect = ((expect % dur) + dur) % dur;
-    if (isFinite(dur) && Math.abs(el.currentTime - expect) > 0.35) { try { el.currentTime = Math.max(0, expect); } catch {} }
-    let v = tr.volume ?? 1;
-    if (tr.fadeIn > 0 && t - tr.start < tr.fadeIn) v *= Math.max(0, (t - tr.start) / tr.fadeIn);
-    if (tr.fadeOut > 0 && !tr.loop && tr.end - t < tr.fadeOut) v *= Math.max(0, (tr.end - t) / tr.fadeOut);
-    if (tr.duckAmount != null && speaking) v *= tr.duckAmount;
-    v = Math.max(0, Math.min(1, v));
-    el.volume += (v - el.volume) * 0.25;
-    if (playing && el.paused) el.play().catch(() => {});
-  }
+  const ctx = ensureCtx();
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});
+  if (jump || t >= schedUntil - 10 || schedGen === 0) scheduleFrom(t);
 }
 function setupPlayTracks(d) {
-  for (const el of trackEls.values()) { try { el.pause(); } catch {} }
-  trackEls.clear();
+  stopSources();
+  schedGen++; schedUntil = -1; lastSyncT = null;
+  if (actx && actx.state === "running") actx.suspend().catch(() => {});
+  bufCache.clear();
   playTracks = d.playTracks || [];
   voiceRanges = (d.audioTracks || []).filter((x) => x.kind === "voice").sort((a, b) => a.start - b.start);
 }
