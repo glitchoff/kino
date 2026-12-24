@@ -385,7 +385,7 @@ let drawer = null, audio = null, peaks = null;
 // nothing drifts). Real (offline) mixing still happens only at export.
 // Buffers load lazily for lanes near the playhead and cache by index.
 let playTracks = [], voiceRanges = [];
-let actx = null, masterGain = null, bufCache = new Map(), liveSources = [], schedGen = 0, schedUntil = -1, lastSyncT = null, schedAnchor = -1;
+let actx = null, masterGain = null, bufCache = new Map(), liveSources = [], schedGen = 0, schedUntil = -1, lastSyncT = null, schedAnchor = -1, schedAnchorCtx = -1, forceSched = false;
 function ensureCtx() {
   if (!actx) {
     actx = new (window.AudioContext || window.webkitAudioContext)();
@@ -408,6 +408,7 @@ function scheduleFrom(t0) {
   const ctx = ensureCtx();
   const gen = ++schedGen;
   schedAnchor = t0;
+  schedAnchorCtx = schedNow0;
   stopSources();
   const WIN = 180;
   schedUntil = t0 + WIN;
@@ -484,10 +485,11 @@ function syncTracks(t) {
     }
     const ctx = ensureCtx();
     if (ctx.state === "suspended") ctx.resume().catch(() => {});
-    // Anchor drift: scrubbing moves in small steps (each < jump threshold)
-    // but cumulatively leaves the scheduled audio behind — reschedule when
-    // the playhead is >1.5s from where the current sources were anchored.
-    if (jump || Math.abs(t - schedAnchor) > 1.5 || t >= schedUntil - 10 || schedGen === 0) scheduleFrom(t);
+    // Reschedule on: explicit force (play pressed after scrubbing — the
+    // suspended sources belong to the OLD position and must never resume),
+    // discontinuity (jump), or window exhaustion. Playhead accuracy comes
+    // from the audio clock in tick(), not from periodic rescheduling.
+    if (forceSched || jump || t >= schedUntil - 10 || schedGen === 0) { forceSched = false; scheduleFrom(t); }
   } catch (e) { console.error("[kino-audio] syncTracks", e); }
 }
 function setupPlayTracks(d) {
@@ -659,13 +661,15 @@ function ensurePlayheadVisible() {
   }
 }
 
-function seek(t) {
+function seek(t, user) {
   if (!DURATION) return;
   at = Math.max(0, Math.min(DURATION, t));
   head.style.left = (at * pxPerSec) + "px";
   tc.textContent = fmtTC(at);
   markActive();
   ensurePlayheadVisible();
+  if (user && playing) forceSched = true;
+  else if (user && actx) for (const tr of playTracks) if (tr.end > at && tr.start < at + 30) loadBuffer(tr);
   syncTracks(at);
   drawAt(at);
 }
@@ -674,11 +678,17 @@ function tick(now) {
   if (!playing) return;
   const dt = lastTick ? (now - lastTick) / 1000 : 0;
   lastTick = now;
-  if (at + dt >= DURATION) {
+  // Playhead follows the AUDIO clock when lanes are scheduled — sample-
+  // accurate sync by construction, no rAF-vs-audio drift. Falls back to
+  // dt accumulation before the context exists / after a re-anchor gap.
+  if (actx && actx.state === "running" && schedAnchorCtx >= 0) {
+    at = schedAnchor + (actx.currentTime - schedAnchorCtx);
+  } else at = at + dt;
+  if (at >= DURATION) {
     if (looping) { at = 0; syncTracks(0); }
     else { setPlaying(false); seek(DURATION); return; }
   } else {
-    seek(at + dt);
+    seek(at);
   }
   syncTracks(at);
   raf = requestAnimationFrame(tick);
@@ -688,6 +698,7 @@ function setPlaying(on) {
   playing = on;
   playBtn.innerHTML = on ? SVG_PAUSE : SVG_PLAY;
   lastTick = 0;
+  if (on) forceSched = true;
   syncTracks(at);
   if (on) raf = requestAnimationFrame(tick);
   else cancelAnimationFrame(raf);
@@ -720,7 +731,7 @@ addEventListener("keydown", (e) => {
 let dragging = false;
 function scrubTo(e) {
   const r = tlinner.getBoundingClientRect();
-  seek(((e.clientX - r.left) / r.width) * DURATION);
+  seek(((e.clientX - r.left) / r.width) * DURATION, true);
 }
 tlinner.addEventListener("pointerdown", (e) => {
   if (!DURATION) return;
