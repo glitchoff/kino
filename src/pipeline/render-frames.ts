@@ -165,38 +165,70 @@ export async function renderAudioWav(
   const inputFilesOf = (t: NormalizedAudioTrack) =>
     t.segments && t.segments.length > 1 ? t.segments.length : 1;
   const totalInputs = norm.audio.reduce((n, t) => n + inputFilesOf(t), 0);
-  if (hasDuck || totalInputs <= CHUNK_INPUTS) return mixSubset(norm.audio, outWav);
+  if (totalInputs <= CHUNK_INPUTS) return mixSubset(norm.audio, outWav);
 
   // Chunked path: group whole tracks (segments stay together) under the
   // per-call input budget, mix each group to a temp wav, then mix the wavs.
-  const groups: NormalizedAudioTrack[][] = [];
-  let group: NormalizedAudioTrack[] = [];
-  let groupInputs = 0;
-  for (const track of norm.audio) {
-    const n = inputFilesOf(track);
-    if (group.length > 0 && groupInputs + n > CHUNK_INPUTS) {
-      groups.push(group);
-      group = [];
-      groupInputs = 0;
+  const mixMany = async (parts: NormalizedAudioTrack[], dest: string): Promise<boolean> => {
+    const groups: NormalizedAudioTrack[][] = [];
+    let group: NormalizedAudioTrack[] = [];
+    let groupInputs = 0;
+    for (const track of parts) {
+      const n = inputFilesOf(track);
+      if (group.length > 0 && groupInputs + n > CHUNK_INPUTS) {
+        groups.push(group);
+        group = [];
+        groupInputs = 0;
+      }
+      group.push(track);
+      groupInputs += n;
     }
-    group.push(track);
-    groupInputs += n;
-  }
-  if (group.length > 0) groups.push(group);
+    if (group.length > 0) groups.push(group);
+    if (groups.length === 1) return mixSubset(groups[0], dest);
 
-  const chunkFiles: string[] = [];
-  try {
-    for (let i = 0; i < groups.length; i++) {
-      const chunkPath = join(dirname(outWav), `.mix-chunk-${i}.wav`);
-      if (!(await mixSubset(groups[i], chunkPath))) return false;
-      chunkFiles.push(chunkPath);
+    const chunkFiles: string[] = [];
+    try {
+      for (let i = 0; i < groups.length; i++) {
+        const chunkPath = join(dirname(dest), `.mix-chunk-${i}.wav`);
+        if (!(await mixSubset(groups[i], chunkPath))) return false;
+        chunkFiles.push(chunkPath);
+      }
+      const fakeTracks = chunkFiles.map(
+        (f) => ({ src: f, startTime: 0 }) as unknown as NormalizedAudioTrack
+      );
+      return await mixSubset(fakeTracks, dest);
+    } finally {
+      for (const f of chunkFiles) rmSync(f, { force: true });
     }
-    const fakeTracks = chunkFiles.map(
-      (f) => ({ src: f, startTime: 0 }) as unknown as NormalizedAudioTrack
-    );
-    return await mixSubset(fakeTracks, outWav);
+  };
+
+  if (!hasDuck) return mixMany(norm.audio, outWav);
+
+  // Large ducked mix: the single-pass graph blows Windows' argv cap
+  // (ENAMETOOLONG at spawn). Split into plain/ducked stems (duck stripped),
+  // then a final 2-track pass ducks the music stem under the plain stem.
+  // Per-track duck configs in one composition share the first one's
+  // settings in this path — acceptable for the huge-composition case.
+  const plain = norm.audio.filter((t) => !t.duck);
+  const ducked = norm.audio.filter((t) => t.duck);
+  const d = ducked[0].duck!;
+  const plainStem = join(dirname(outWav), `.mix-plain-${process.pid}.wav`);
+  const duckStem = join(dirname(outWav), `.mix-duck-${process.pid}.wav`);
+  try {
+    if (!(await mixMany(plain, plainStem))) return false;
+    const stripped = ducked.map((t) => ({ ...t, duck: undefined }));
+    if (!(await mixMany(stripped, duckStem))) return false;
+    const finalTracks = [
+      { src: plainStem, startTime: 0, id: "stem-plain" },
+      {
+        src: duckStem, startTime: 0, id: "stem-duck",
+        duck: { by: ["stem-plain"], amount: d.amount, attack: d.attack, release: d.release, threshold: d.threshold },
+      },
+    ] as unknown as NormalizedAudioTrack[];
+    return await mixSubset(finalTracks, outWav);
   } finally {
-    for (const f of chunkFiles) rmSync(f, { force: true });
+    rmSync(plainStem, { force: true });
+    rmSync(duckStem, { force: true });
   }
 }
 
