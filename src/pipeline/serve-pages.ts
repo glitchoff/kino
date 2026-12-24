@@ -377,6 +377,53 @@ const SVG_PAUSE = '<svg width="16" height="16" viewBox="0 0 16 16" fill="current
 
 let W = 0, H = 0, DURATION = 0, FPS = 30;
 let drawer = null, audio = null, peaks = null;
+
+// Editor-model preview playback: every audio lane is its own <audio>
+// element synced to the playhead (voice/SFX one-shots + looped music
+// beds). No server mix is played; real mixing happens at export.
+// syncTracks(t) activates lanes covering t, seeks drifted ones, applies
+// fades + bed ducking under voice ranges, and pauses everything else.
+let playTracks = [], trackEls = new Map(), voiceRanges = [];
+function trackEl(tr) {
+  let el = trackEls.get(tr.index);
+  if (!el) {
+    el = new Audio(tr.srcUrl);
+    el.preload = "auto";
+    el.loop = !!tr.loop;
+    el.volume = Math.max(0, Math.min(1, tr.volume ?? 1));
+    trackEls.set(tr.index, el);
+  }
+  return el;
+}
+function speakingAt(t) {
+  for (const r of voiceRanges) { if (t >= r.start && t < r.end) return true; if (r.start > t) break; }
+  return false;
+}
+function syncTracks(t) {
+  const speaking = speakingAt(t);
+  for (const tr of playTracks) {
+    const active = t >= tr.start && t < tr.end;
+    if (!active) { const el0 = trackEls.get(tr.index); if (el0 && !el0.paused) el0.pause(); continue; }
+    const el = trackEl(tr);
+    const dur = el.duration;
+    let expect = (t - tr.start) + (tr.offset ?? 0);
+    if (tr.loop && dur && isFinite(dur)) expect = ((expect % dur) + dur) % dur;
+    if (isFinite(dur) && Math.abs(el.currentTime - expect) > 0.35) { try { el.currentTime = Math.max(0, expect); } catch {} }
+    let v = tr.volume ?? 1;
+    if (tr.fadeIn > 0 && t - tr.start < tr.fadeIn) v *= Math.max(0, (t - tr.start) / tr.fadeIn);
+    if (tr.fadeOut > 0 && !tr.loop && tr.end - t < tr.fadeOut) v *= Math.max(0, (tr.end - t) / tr.fadeOut);
+    if (tr.duckAmount != null && speaking) v *= tr.duckAmount;
+    v = Math.max(0, Math.min(1, v));
+    el.volume += (v - el.volume) * 0.25;
+    if (playing && el.paused) el.play().catch(() => {});
+  }
+}
+function setupPlayTracks(d) {
+  for (const el of trackEls.values()) { try { el.pause(); } catch {} }
+  trackEls.clear();
+  playTracks = d.playTracks || [];
+  voiceRanges = (d.audioTracks || []).filter((x) => x.kind === "voice").sort((a, b) => a.start - b.start);
+}
 let playing = false, looping = false, raf = 0, at = 0, lastTick = 0;
 let drawing = false, queuedDraw = false, failed = false;
 let drawMs = 0, lastStatus = 0;
@@ -545,7 +592,7 @@ function seek(t) {
   tc.textContent = fmtTC(at);
   markActive();
   ensurePlayheadVisible();
-  if (audio && !playing) { try { audio.currentTime = at; } catch {} }
+  syncTracks(at);
   drawAt(at);
 }
 
@@ -554,12 +601,12 @@ function tick(now) {
   const dt = lastTick ? (now - lastTick) / 1000 : 0;
   lastTick = now;
   if (at + dt >= DURATION) {
-    if (looping) { at = 0; if (audio) { try { audio.currentTime = 0; } catch {} } }
+    if (looping) { at = 0; syncTracks(0); }
     else { setPlaying(false); seek(DURATION); return; }
   } else {
     seek(at + dt);
   }
-  if (audio && Math.abs(audio.currentTime - at) > 0.35) { try { audio.currentTime = at; } catch {} }
+  syncTracks(at);
   raf = requestAnimationFrame(tick);
 }
 
@@ -567,10 +614,7 @@ function setPlaying(on) {
   playing = on;
   playBtn.innerHTML = on ? SVG_PAUSE : SVG_PLAY;
   lastTick = 0;
-  if (audio) {
-    if (on) { try { audio.currentTime = at; } catch {} audio.play().catch(() => {}); }
-    else audio.pause();
-  }
+  syncTracks(at);
   if (on) raf = requestAnimationFrame(tick);
   else cancelAnimationFrame(raf);
 }
@@ -691,7 +735,7 @@ async function pollTtsStatus() {
       // While playing, don't mark seen: the next poll after pause reloads,
       // so newly rendered lines actually join the mix instead of being
       // silently swallowed.
-      if (!firstDone && (!audio || audio.paused)) {
+      if (!firstDone && !playing) {
         pollTtsStatus._seenDone = doneNow;
         setStatus("TTS line ready — reloading preview with audio");
         setTimeout(() => location.reload(), 300);
@@ -1027,8 +1071,10 @@ async function init() {
     })();
 
     if (d.hasAudio) {
-      audio = new Audio("/api/mix.wav");
-      audio.preload = "auto";
+      // Per-lane playback (editor model) — no mix.wav playback. Peaks for
+      // the timeline waveform still come from the cached mix endpoint.
+      setupPlayTracks(d);
+      syncTracks(at);
       loadPeaks().then(() => drawWave());
     }
 

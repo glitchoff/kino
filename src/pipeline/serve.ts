@@ -354,6 +354,11 @@ export async function serve(
     hasAudio: boolean;
     pendingTts: { index: number; key: string; start: number; end: number; rendered?: boolean }[];
     audioTracks: { index: number; id: string; kind: "voice" | "sfx" | "music"; label: string; start: number; end: number }[];
+    playTracks: {
+      index: number; id: string; kind: "voice" | "sfx" | "music"; label: string;
+      srcUrl: string; volume: number; loop: boolean; start: number; end: number;
+      offset: number; fadeIn: number; fadeOut: number; duckAmount: number | null;
+    }[];
   }> | undefined;
 
   function ensureLive() {
@@ -511,12 +516,41 @@ export async function serve(
             end: Math.min(realEnd, trackEnd(t)),
           };
         });
+        // Per-track preview playback (editor model): the live page plays
+        // each lane as its own <audio> synced to the playhead — looped
+        // music beds included — so preview never waits on a server mix.
+        // Real mixing (ducking, fades, segments) happens at EXPORT time
+        // via renderAudioWav; serve only streams the source files.
+        // Tracks with `segments` (joined pieces) can't play as one file:
+        // excluded here (export-only), noted rather than silently faked.
+        const playTracks = norm.audio
+          .map((t, i) => ({ t, i }))
+          .filter(({ t }) => t.src !== "tts-pending.wav" && !t.segments)
+          .map(({ t, i }) => {
+            const meta = audioTracks[i];
+            return {
+              index: i,
+              id: meta?.id ?? "",
+              kind: meta?.kind ?? ("voice" as const),
+              label: meta?.label ?? "",
+              srcUrl: `/api/track/${i}`,
+              volume: t.volume ?? 1,
+              loop: !!t.loop,
+              start: t.startTime,
+              end: meta?.end ?? trackEnd(t),
+              offset: t.offset ?? 0,
+              fadeIn: t.fadeIn ?? 0,
+              fadeOut: t.fadeOut ?? 0,
+              duckAmount: t.duck ? t.duck.amount : null,
+            };
+          });
         return {
           norm,
           takumi: takumiJson,
           hasAudio: norm.audio.some((t) => t.src !== "tts-pending.wav"),
           pendingTts,
           audioTracks,
+          playTracks,
         };
       })();
     }
@@ -618,6 +652,7 @@ export async function serve(
         hasAudio: live.hasAudio,
         pendingTts: live.pendingTts,
         audioTracks: live.audioTracks,
+        playTracks: live.playTracks,
         scenes: sceneMarkers,
         sections: sectionMarkers,
       });
@@ -854,6 +889,51 @@ export async function serve(
           "Accept-Ranges": "bytes",
           "Content-Length": String(size),
         },
+      });
+    } catch (err: unknown) {
+      const e = err as { message?: string };
+      return c.json({ success: false, error: e?.message ?? String(err) }, 500);
+    }
+  });
+
+  /**
+   * One preview audio lane as its own stream (editor-model playback):
+   * the page syncs a separate <audio> per track to the playhead, so
+   * beds/voice/SFX play instantly with no server mix. Range-supported
+   * like the mix so mid-timeline seeks work; no-store so a swapped WAV
+   * under the same path is never browser-cached stale.
+   */
+  app.get("/api/track/:n", async (c) => {
+    try {
+      const live = await ensureLive();
+      const idx = Number(c.req.param("n"));
+      const track = live.norm.audio[idx];
+      if (!track || track.src === "tts-pending.wav" || track.segments)
+        return c.json({ success: false, error: "no such preview track" }, 404);
+      const file = resolve(String(track.src));
+      if (!existsSync(file)) return c.json({ success: false, error: "track file missing" }, 404);
+      const size = statSync(file).size;
+      const ext = extname(file).toLowerCase();
+      const type = MIME[ext] ?? "application/octet-stream";
+      const range = c.req.header("range");
+      const m = range ? /^bytes=(\d*)-(\d*)$/.exec(range.trim()) : null;
+      if (m && (m[1] || m[2])) {
+        let start = 0;
+        let end = size - 1;
+        if (m[1] === "") start = Math.max(0, size - Number(m[2]));
+        else {
+          start = Number(m[1]);
+          if (m[2]) end = Math.min(size - 1, Number(m[2]));
+        }
+        if (start > end || start >= size)
+          return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}`, "Accept-Ranges": "bytes" } });
+        return new Response(rangedFileResponse(file, start, end), {
+          status: 206,
+          headers: { "Content-Type": type, "Cache-Control": "no-store", "Accept-Ranges": "bytes", "Content-Length": String(end - start + 1), "Content-Range": `bytes ${start}-${end}/${size}` },
+        });
+      }
+      return new Response(fileResponse(file), {
+        headers: { "Content-Type": type, "Cache-Control": "no-store", "Accept-Ranges": "bytes", "Content-Length": String(size) },
       });
     } catch (err: unknown) {
       const e = err as { message?: string };
