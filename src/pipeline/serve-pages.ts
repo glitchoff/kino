@@ -408,11 +408,11 @@ function scheduleFrom(t0) {
   const ctx = ensureCtx();
   const gen = ++schedGen;
   schedAnchor = t0;
-  schedAnchorCtx = schedNow0;
   stopSources();
   const WIN = 180;
   schedUntil = t0 + WIN;
   const schedNow0 = ctx.currentTime + 0.05;
+  schedAnchorCtx = schedNow0;
   const now = schedNow0;
   const speakingAt = (x) => { for (const r of voiceRanges) { if (x >= r.start && x < r.end) return true; if (r.start > x) break; } return false; };
   for (const tr of playTracks) {
