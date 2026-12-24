@@ -400,6 +400,10 @@ function speakingAt(t) {
   return false;
 }
 function syncTracks(t) {
+  if (!playing) {
+    for (const el of trackEls.values()) { if (!el.paused) el.pause(); }
+    return;
+  }
   const speaking = speakingAt(t);
   for (const tr of playTracks) {
     const active = t >= tr.start && t < tr.end;
