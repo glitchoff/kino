@@ -193,10 +193,37 @@ export async function renderAudioWav(
         if (!(await mixSubset(groups[i], chunkPath))) return false;
         chunkFiles.push(chunkPath);
       }
-      const fakeTracks = chunkFiles.map(
-        (f) => ({ src: f, startTime: 0 }) as unknown as NormalizedAudioTrack
-      );
-      return await mixSubset(fakeTracks, dest);
+      // Fold pairwise instead of one final mix of every chunk: each chunk
+      // is a full-duration WAV, so keeping all of them alive until the
+      // final pass peaks at groups × duration-sized files (a 2324s comp
+      // chunked into 44 groups needs ~20 GB). Folding holds at most two
+      // chunk files plus the accumulator at any moment.
+      let inputs = chunkFiles;
+      let round = 0;
+      while (inputs.length > 1) {
+        const folded: string[] = [];
+        for (let i = 0; i < inputs.length; i += 2) {
+          const pair = inputs.slice(i, i + 2);
+          const lastPair = i + 2 >= inputs.length;
+          const out = lastPair && folded.length === 0 && inputs.length <= 2
+            ? dest
+            : join(dirname(dest), `.mix-fold-${round}-${i}.wav`);
+          const tracks = pair.map(
+            (f) => ({ src: f, startTime: 0 }) as unknown as NormalizedAudioTrack
+          );
+          if (!(await mixSubset(tracks, out))) return false;
+          for (const f of pair) rmSync(f, { force: true });
+          folded.push(out);
+        }
+        inputs = folded;
+        round++;
+      }
+      if (inputs[0] !== dest) {
+        const { copyFileSync } = await import("node:fs");
+        copyFileSync(inputs[0], dest);
+        rmSync(inputs[0], { force: true });
+      }
+      return true;
     } finally {
       for (const f of chunkFiles) rmSync(f, { force: true });
     }
