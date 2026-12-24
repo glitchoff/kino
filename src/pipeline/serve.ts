@@ -1,6 +1,7 @@
 ﻿import { Hono } from "hono";
 import { serve as honoServe } from "@hono/node-server";
 import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, watch as fsWatch } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
 import { createServer } from "node:net";
@@ -912,8 +913,34 @@ export async function serve(
       const track = live.norm.audio[idx];
       if (!track || track.src === "tts-pending.wav" || track.segments)
         return c.json({ success: false, error: "no such preview track" }, 404);
-      const file = resolve(String(track.src));
+      let file = resolve(String(track.src));
       if (!existsSync(file)) return c.json({ success: false, error: "track file missing" }, 404);
+      // Preview decodability: browsers' decodeAudioData choke on some
+      // WAV variants (24-bit PCM reported silent lanes). Transcode >16-bit
+      // WAVs to 16-bit once (cached beside the mix), serve that instead.
+      // Export path is untouched — it reads the original files.
+      if (extname(file).toLowerCase() === ".wav") {
+        try {
+          const head = readFileRange(file, 0, Math.min(65536, statSync(file).size - 1));
+          let bits = 0;
+          for (let off = 12; off + 36 <= head.length; ) {
+            const cid = head.toString("ascii", off, off + 4);
+            const csize = head.readUInt32LE(off + 4);
+            if (cid === "fmt ") { bits = head.readUInt16LE(off + 22); break; }
+            off += 8 + csize + (csize % 2);
+          }
+          if (bits > 16) {
+            const st = statSync(file);
+            const key = createHash("sha256").update(`${file}:${st.size}:${Math.round(st.mtimeMs)}`).digest("hex").slice(0, 12);
+            const converted = join(dir, `track16-${key}.wav`);
+            if (!existsSync(converted)) {
+              mkdirSync(dir, { recursive: true });
+              execFileSync(getFFmpegBinaryPath(options.ffmpegPath), ["-y", "-v", "error", "-i", file, "-c:a", "pcm_s16le", converted], { timeout: 120000 });
+            }
+            file = converted;
+          }
+        } catch { /* serve original on any transcode hiccup */ }
+      }
       const size = statSync(file).size;
       const ext = extname(file).toLowerCase();
       const type = MIME[ext] ?? "application/octet-stream";

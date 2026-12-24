@@ -404,18 +404,23 @@ function stopSources() {
   for (const s of liveSources) { try { s.stop(); } catch {} try { s.disconnect(); } catch {} }
   liveSources = [];
 }
-function scheduleFrom(t) {
+function scheduleFrom(t0) {
   const ctx = ensureCtx();
   const gen = ++schedGen;
   stopSources();
   const WIN = 180;
-  schedUntil = t + WIN;
-  const now = ctx.currentTime + 0.05;
+  schedUntil = t0 + WIN;
+  const schedNow0 = ctx.currentTime + 0.05;
+  const now = schedNow0;
   const speakingAt = (x) => { for (const r of voiceRanges) { if (x >= r.start && x < r.end) return true; if (r.start > x) break; } return false; };
   for (const tr of playTracks) {
-    if (tr.end <= t || tr.start >= t + WIN) continue;
+    if (tr.end <= t0 || tr.start >= t0 + WIN) continue;
     loadBuffer(tr).then((buf) => {
       if (gen !== schedGen || !buf || !playing) return;
+      // Re-anchor to resolve time: decode latency must not shift/compress
+      // start times computed when scheduling began (missed SFX windows).
+      const now = ctx.currentTime + 0.05;
+      const t = t0 + (now - schedNow0);
       const src = ctx.createBufferSource();
       src.buffer = buf;
       const g = ctx.createGain();
