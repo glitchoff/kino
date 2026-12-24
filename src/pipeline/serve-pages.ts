@@ -154,6 +154,7 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .trackrow.tts { height:28px; }
   .trackrow.vox { height:28px; } .trackrow.sfx { height:28px; }
   .chip-vox { background:#1d3a52; color:#bcd9f5; } .chip-sfx { background:#4a3517; color:#f5d9ae; }
+  .chip-mus { background:rgba(35,84,58,.88); color:#c9f2dc; height:19px; line-height:19px; }
   .chip { position:absolute; top:4px; height:20px; border-radius:4px; padding:0 8px; font-size:11px; line-height:20px;
     overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   .chip-cap { background:#6a5bc0; color:#f2eefc; }
@@ -503,7 +504,7 @@ function setupPlayTracks(d) {
 let playing = false, looping = false, raf = 0, at = 0, lastTick = 0;
 let drawing = false, queuedDraw = false, failed = false;
 let drawMs = 0, lastStatus = 0;
-let SCENES = [], sceneRows = [], SECTIONS = [], CAPS = [], GFX = [], PENDING = [], VOX = [], SFXL = [], zoomMode = 0, pxPerSec = 24;
+let SCENES = [], sceneRows = [], SECTIONS = [], CAPS = [], GFX = [], PENDING = [], VOX = [], SFXL = [], MUSL = [], zoomMode = 0, pxPerSec = 24;
 const ZOOM_LABELS = ["Fit", "100%", "200%"];
 
 function fail(msg) {
@@ -997,6 +998,23 @@ function layoutTimeline() {
   };
   drawAudioLane(rowVox, $("theadVox"), VOX, "chip-vox");
   drawAudioLane(rowSfx, $("theadSfx"), SFXL, "chip-sfx");
+  // Music segment chips overlaid on the waveform row: one block per OST
+  // segment (crossfade overlaps stack onto a second sub-lane).
+  const rowMus = $("rowMus");
+  if (rowMus) {
+    rowMus.querySelectorAll(".chip-mus").forEach((el) => el.remove());
+    const musPack = packLanes(MUSL);
+    for (const t of MUSL) {
+      const d = document.createElement("div");
+      d.className = "chip chip-mus";
+      d.style.left = (t.start * pxPerSec) + "px";
+      d.style.top = (2 + musPack.laneOf.get(t) * 21) + "px";
+      d.style.width = Math.max(18, (t.end - t.start) * pxPerSec) + "px";
+      d.textContent = t.label;
+      d.title = t.label + " · " + t.start.toFixed(1) + "s-" + t.end.toFixed(1) + "s";
+      rowMus.appendChild(d);
+    }
+  }
   for (const s of SCENES) {
     const d = document.createElement("div");
     d.className = "vidblock";
@@ -1097,6 +1115,7 @@ async function init() {
     PENDING = d.pendingTts || [];
     VOX = (d.audioTracks || []).filter((t) => t.kind === "voice");
     SFXL = (d.audioTracks || []).filter((t) => t.kind === "sfx");
+    MUSL = (d.audioTracks || []).filter((t) => t.kind === "music");
     // Timeline data from the normalized composition.
     CAPS = []; GFX = [];
     norm.scenes.forEach((s, si) => {
