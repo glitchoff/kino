@@ -537,7 +537,8 @@ export async function serve(
               volume: t.volume ?? 1,
               loop: !!t.loop,
               start: t.startTime,
-              end: meta?.end ?? trackEnd(t),
+              // Loop beds run to the comp end, not the file's own length.
+              end: t.loop ? trackEnd(t) : (meta?.end ?? trackEnd(t)),
               offset: t.offset ?? 0,
               fadeIn: t.fadeIn ?? 0,
               fadeOut: t.fadeOut ?? 0,
