@@ -505,7 +505,7 @@ export async function serve(
           const kind: "voice" | "sfx" | "music" =
             /^sfx/i.test(idStr) || /[\\/]sfx[\\/]/i.test(srcStr)
               ? "sfx"
-              : /\.(mp3|m4a|ogg|aac)$/i.test(base)
+              : t.loop || /\.(mp3|m4a|ogg|aac|flac)$/i.test(base)
                 ? "music"
                 : "voice";
           return {
