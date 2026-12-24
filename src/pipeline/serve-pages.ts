@@ -385,7 +385,7 @@ let drawer = null, audio = null, peaks = null;
 // nothing drifts). Real (offline) mixing still happens only at export.
 // Buffers load lazily for lanes near the playhead and cache by index.
 let playTracks = [], voiceRanges = [];
-let actx = null, masterGain = null, bufCache = new Map(), liveSources = [], schedGen = 0, schedUntil = -1, lastSyncT = null;
+let actx = null, masterGain = null, bufCache = new Map(), liveSources = [], schedGen = 0, schedUntil = -1, lastSyncT = null, schedAnchor = -1;
 function ensureCtx() {
   if (!actx) {
     actx = new (window.AudioContext || window.webkitAudioContext)();
@@ -407,6 +407,7 @@ function stopSources() {
 function scheduleFrom(t0) {
   const ctx = ensureCtx();
   const gen = ++schedGen;
+  schedAnchor = t0;
   stopSources();
   const WIN = 180;
   schedUntil = t0 + WIN;
@@ -483,7 +484,10 @@ function syncTracks(t) {
     }
     const ctx = ensureCtx();
     if (ctx.state === "suspended") ctx.resume().catch(() => {});
-    if (jump || t >= schedUntil - 10 || schedGen === 0) scheduleFrom(t);
+    // Anchor drift: scrubbing moves in small steps (each < jump threshold)
+    // but cumulatively leaves the scheduled audio behind — reschedule when
+    // the playhead is >1.5s from where the current sources were anchored.
+    if (jump || Math.abs(t - schedAnchor) > 1.5 || t >= schedUntil - 10 || schedGen === 0) scheduleFrom(t);
   } catch (e) { console.error("[kino-audio] syncTracks", e); }
 }
 function setupPlayTracks(d) {
