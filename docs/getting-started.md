@@ -14,9 +14,20 @@ a dry run, a text measurement, or a scrubbed frame.
 pnpm add @glitchoff/kino   # or: npm install @glitchoff/kino
 ```
 
-FFmpeg is resolved automatically: Kino ships a vendored Linux build that
-includes `drawtext`, and falls back to `ffmpeg-static` elsewhere. Point it
-somewhere else with `--ffmpeg-path`.
+FFmpeg is resolved automatically, in this order:
+
+1. an explicit `ffmpegPath` / `--ffmpeg-path`,
+2. the `FFMPEG_PATH` environment variable,
+3. the vendored drawtext-enabled Linux build (Linux x64/arm64 only),
+4. the `ffmpeg-static` binary imported from `node_modules` (installed with
+   kino — on Windows/macOS this is normally the one that runs),
+5. a system-installed `ffmpeg` on `PATH`.
+
+Point it somewhere else with `--ffmpeg-path` or `FFMPEG_PATH`. Run
+`npx kino setup ffmpeg` to install or verify the bundled binary. Note the
+`ffmpeg-static` build has no `drawtext` filter (text elements render via the
+frame engine instead); only the vendored Linux build and system builds with
+libfreetype/fontconfig include it.
 
 ## Optional pieces
 
