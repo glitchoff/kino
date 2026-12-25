@@ -154,16 +154,28 @@ composition().audio([
 { src: "./music.mp3", id: "music", duck: { by: "voice", amount: 0.25 } }
 ```
 
+For cleaner, speech-aware ducking (recommended), enable Silero VAD so the duck
+reacts to *speech presence* instead of raw waveform level (less pumping on
+breaths/noise):
+
+```typescript
+{ src: "./music.mp3", id: "music", duck: { by: "voice", amount: 0.25, vad: true } }
+```
+
 | `DuckConfig` | Default | Description |
 | --- | --- | --- |
 | `by` | every speech track | Track id, or an array of them |
 | `amount` | `0.3` | Level to drop **to**, so `0.3` means 30% |
 | `release` | `0.4` | Seconds to ramp back up. Longer stops it pumping |
 | `attack` | `0.02` | Seconds to ramp down |
-| `threshold` | `0.02` | Sidechain level that counts as speech |
+| `threshold` | `0.02` | Sidechain level that counts as speech (sidechain mode) |
+| `vad` | off | `true` or `{ threshold, minSilence, minSpeech, pad }` to gate the key with Silero VAD |
 
 It follows the real speech envelope, so it needs no word timings. `amount` is a
 target, not a guarantee — the achieved depth depends on how loud the speech is.
+With `vad: true`, speech is detected with the Silero VAD ONNX model (~2 MB,
+cached under `KINO_CACHE/vad`); this needs the optional `onnxruntime-node`
+dependency (native, fastest).
 
 | Audio track field | Description |
 | --- | --- |

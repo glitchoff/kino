@@ -101,6 +101,17 @@ export type IsolateConfig =
       device?: "cpu" | "directml" | "webgpu";
     };
 
+export interface DuckVadConfig {
+  /** Speech probability above this counts as speech. Default 0.5. */
+  threshold?: number;
+  /** Merge gaps shorter than this (seconds). Default 0.25. */
+  minSilence?: number;
+  /** Drop speech blips shorter than this (seconds). Default 0.1. */
+  minSpeech?: number;
+  /** Pad each detected speech range (seconds). Default 0.05. */
+  pad?: number;
+}
+
 export interface DuckConfig {
   /**
    * Tracks that push this one down, by `id`. Omit to duck under every speech
@@ -118,6 +129,13 @@ export interface DuckConfig {
   release?: number;
   /** Sidechain level that counts as speech. Lower is more sensitive. Default 0.02. */
   threshold?: number;
+  /**
+   * Use Silero VAD to detect speech and gate the duck key (recommended).
+   * `true` uses defaults; an object tunes detection. When set, the duck reacts
+   * to speech presence (not raw waveform level), which avoids pumping on
+   * breaths/noise. Needs the optional `onnxruntime-node` dependency.
+   */
+  vad?: boolean | DuckVadConfig;
 }
 
 export interface AudioTrack {

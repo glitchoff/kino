@@ -63,6 +63,8 @@ export interface NormalizedAudioTrack {
     attack: number;
     release: number;
     threshold: number;
+    /** VAD-driven gating options; `undefined` means raw sidechain level. */
+    vad?: { threshold: number; minSilence: number; minSpeech: number; pad: number };
   };
   /**
    * True when this track is speech — a `tts()` track or `s.say()`. Set during

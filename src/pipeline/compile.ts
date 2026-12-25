@@ -975,7 +975,8 @@ export function compile(composition: KinoComposition, options?: Partial<RenderOp
         audioInputIndices.push(inputIndex++);
       }
     }
-    const finalAudioMap = buildAudioMix(filterComplex, audioTracks, audioInputIndices, videoElemAudioPads, duration);
+    const vadRanges = (options as any)?.vadRanges as Map<number, { start: number; end: number }[]> | undefined;
+    const finalAudioMap = buildAudioMix(filterComplex, audioTracks, audioInputIndices, videoElemAudioPads, duration, vadRanges);
 
     // ── Stage 5: Assemble final FFmpeg args ───────────────────────────────────
     const encoder = resolveEncoderSync(options);

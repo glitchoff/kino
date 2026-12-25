@@ -24,7 +24,8 @@ export function buildAudioMix(
   audioTracks: NormalizedAudioTrack[],
   audioInputIndices: number[],
   videoElemAudioPads: string[],
-  totalDuration: number
+  totalDuration: number,
+  vadRanges?: Map<number, { start: number; end: number }[]>
 ): string | undefined {
   const done = new Set<number>();
   const byId = new Map<string, number>();
@@ -164,9 +165,31 @@ export function buildAudioMix(
     // Pad every sidechain to the full duration, or the mix is cut to the
     // shortest speech track.
     const gain = duckGain(d.amount);
+    // VAD-gated ducking: build a clean speech-presence key (1 during speech,
+    // 0 otherwise) so the compressor reacts to speech, not raw waveform level.
+    let gateExpr: string | undefined;
+    if (d.vad && vadRanges) {
+      const ranges: { start: number; end: number }[] = [];
+      for (const s of sideIndices) {
+        const r = vadRanges.get(s);
+        if (r) ranges.push(...r);
+      }
+      if (ranges.length > 0) {
+        // ffmpeg expression: sum of between() is >0 when inside any range.
+        gateExpr = ranges
+          .map((r) => `between(t\,${r.start.toFixed(3)}\,${r.end.toFixed(3)})`)
+          .join("+");
+      } else {
+        // VAD ran but found no speech: keep the bed unducked.
+        gateExpr = "0";
+      }
+    }
+    const volFilter = gateExpr
+      ? `volume='if(gt(${gateExpr},0),${gain},0)':eval=frame`
+      : `volume=${gain}`;
     const keyed = copies.map((c, n) => {
       const out = `[a_key_${i}_${n}]`;
-      filterComplex.push(`${c}volume=${gain},apad=whole_dur=${totalDuration}${out}`);
+      filterComplex.push(`${c}${volFilter},apad=whole_dur=${totalDuration}${out}`);
       return out;
     });
 

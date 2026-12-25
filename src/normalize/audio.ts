@@ -3,6 +3,7 @@ import { isTtsSpec } from "../tts/piper.js";
 import { parseDuration, parseVolume } from "./unit-parser.js";
 
 const DEFAULT_DUCK = { amount: 0.3, attack: 0.02, release: 0.4, threshold: 0.02 };
+const DEFAULT_VAD = { threshold: 0.5, minSilence: 0.25, minSpeech: 0.1, pad: 0.05 };
 
 const STEMS: readonly string[] = ["vocals", "instrumental", "split"];
 
@@ -162,12 +163,19 @@ export function resolveDucking(
       );
     }
 
+    // Default to VAD-gated keying (real speech-presence ducking). Falls back
+    // to raw sidechain level if the VAD runtime/model is unavailable.
+    const vad = config.vad === false
+      ? undefined
+      : { ...DEFAULT_VAD, ...(config.vad === true || config.vad === undefined ? {} : (config.vad as any)) };
+
     target.duck = {
       by: sources,
       amount,
       attack: config.attack ?? DEFAULT_DUCK.attack,
       release: config.release ?? DEFAULT_DUCK.release,
       threshold: config.threshold ?? DEFAULT_DUCK.threshold,
+      ...(vad ? { vad } : {}),
     };
   });
 

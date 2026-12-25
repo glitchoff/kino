@@ -2,6 +2,7 @@
 import { existsSync, renameSync, rmSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { compile } from "./compile.js";
+import { computeVadRanges } from "./vad.js";
 import { scratchDir } from "./scratch.js";
 import { resolveTtsTracks, compositionHasTts } from "../tts/resolve.js";
 import { closeTtsServers } from "../tts/server.js";
@@ -245,7 +246,11 @@ export async function render(
     kinoPath = join(kinoDir, "composition.kino");
     ownsKinoFile = true;
     try {
-      compile(composition, { ...renderOptions, kinoPath, takumiRenders: takumi.paths, prescaledAssets: prescaled.paths });
+      const normForVad = normalizeComposition(composition);
+      const vadRanges = normForVad.audio.some((t: any) => t.duck?.vad)
+        ? await computeVadRanges(normForVad.audio as any, options.verbose)
+        : undefined;
+      compile(composition, { ...renderOptions, kinoPath, takumiRenders: takumi.paths, prescaledAssets: prescaled.paths, vadRanges } as any);
     } catch (err) {
       rmSync(kinoDir, { recursive: true, force: true });
       throw err;
@@ -287,11 +292,16 @@ export async function render(
         const fbKinoDir = scratchDir("kino-", { outputPath: options.output });
         try {
           const fbKinoPath = join(fbKinoDir, "composition.kino");
+          const normForVadFb = normalizeComposition((resolvedComposition ?? compositionOrKinoPath) as any);
+          const vadRangesFb = normForVadFb.audio.some((t: any) => t.duck?.vad)
+            ? await computeVadRanges(normForVadFb.audio as any, options.verbose)
+            : undefined;
           compile(resolvedComposition ?? compositionOrKinoPath, {
             ...options,
             encoder: "libx264",
             kinoPath: fbKinoPath,
-          });
+            vadRanges: vadRangesFb,
+          } as any);
           const fbManifest = readKinoManifest(fbKinoPath);
           const fbArgs = [...fbManifest.ffmpegArgs.slice(0, -1), options.output];
           if (options.verbose) {

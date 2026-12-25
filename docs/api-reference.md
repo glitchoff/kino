@@ -149,12 +149,13 @@ composition()
 | `amount` | `0.3` | Level to drop **to**, so `0.3` means 30% |
 | `attack` | `0.02` | Seconds to ramp down when speech starts |
 | `release` | `0.4` | Seconds to ramp back up. Longer stops it pumping between sentences |
-| `threshold` | `0.02` | Sidechain level that counts as speech |
+| `threshold` | `0.02` | Sidechain level that counts as speech (sidechain mode) |
+| `vad` | off | `true` or `{ threshold, minSilence, minSpeech, pad }` for VAD-gated (real) ducking |
 
 It uses `sidechaincompress`, so it follows the actual speech envelope and needs
-no word timings. `amount` is a target, not a guarantee: the achieved depth
-depends on how loud the speech is relative to the bed. The curve was measured
-and is monotonic, so deeper `amount` always ducks further.
+no word timings. With `vad: true`, Silero VAD (ONNX, ~2 MB, cached under
+`KINO_CACHE/vad`) detects speech presence and gates the key — cleaner than raw
+level (no pumping on breaths/noise). Requires optional `onnxruntime-node`. `amount` is a target, not a guarantee; deeper `amount` always ducks further.
 
 ### `SceneBuilder`
 
