@@ -167,7 +167,10 @@ export async function render(
     // cached transparent PNG so both engines see a normal alpha image.
     composition = await resolveRemoveBgSources(composition, { cacheDir: options.assetCacheDir });
     resolvedComposition = composition;
-    await assertDrawtextSupport(ffmpegBin, composition);
+    // No drawtext assertion here: the frames engine (default) draws text with
+    // skia-canvas and needs nothing from ffmpeg but encode/mux, so
+    // ffmpeg-static (no drawtext) must suffice for it. The ffmpeg-engine
+    // path below asserts support after the engine choice is made.
 
     // Engine selection. The frame engine is the default ("auto") and the
     // only engine auto will use: it draws every frame itself and ffmpeg only
@@ -206,6 +209,8 @@ export async function render(
       const passesApplied = await runPasses(resolve(options.output), options, ffmpegBin);
       return { output: options.output, passesApplied };
     }
+
+    await assertDrawtextSupport(ffmpegBin, composition);
 
     // Incremental rendering: when the caller asked for the cache, render scene
     // segments and join them. Only reached for a composition â€” a pre-built

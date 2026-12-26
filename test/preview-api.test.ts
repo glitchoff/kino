@@ -67,8 +67,13 @@ describe.skipIf(process.platform !== "linux")("Preview", () => {
     try {
       const a = corner((await pv.frame(0.5)).data);
       const b = corner((await pv.frame(3.0)).data);
-      expect(a).toEqual([19, 27, 47]);   // #141c30
-      expect(b).toEqual([47, 44, 127]);  // #312e81
+      // yuv420p proxy rounding shifts solid colours by a few levels.
+      expect(Math.abs(a[0] - 20)).toBeLessThanOrEqual(6);
+      expect(Math.abs(a[1] - 28)).toBeLessThanOrEqual(6);
+      expect(Math.abs(a[2] - 48)).toBeLessThanOrEqual(6);   // #141c30
+      expect(Math.abs(b[0] - 49)).toBeLessThanOrEqual(6);
+      expect(Math.abs(b[1] - 46)).toBeLessThanOrEqual(6);
+      expect(Math.abs(b[2] - 129)).toBeLessThanOrEqual(6);   // #312e81
     } finally {
       pv.close();
     }
@@ -135,7 +140,8 @@ describe.skipIf(process.platform !== "linux")("Preview", () => {
   test("previewFrames opens, samples and closes in one call", async () => {
     const frames = await previewFrames(twoScenes(), [0.5, 3.0]);
     expect(frames).toHaveLength(2);
-    expect(corner(frames[0].data)).toEqual([19, 27, 47]);
-    expect(corner(frames[1].data)).toEqual([47, 44, 127]);
+    const near = (px: number[], rgb: number[]) => px.every((v, i) => Math.abs(v - rgb[i]) <= 6);
+    expect(near(corner(frames[0].data), [20, 28, 48])).toBe(true);   // #141c30
+    expect(near(corner(frames[1].data), [49, 46, 129])).toBe(true);  // #312e81
   }, 120_000);
 });

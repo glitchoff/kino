@@ -144,7 +144,8 @@ describe.skipIf(process.platform !== "linux")("masks", () => {
     near(px(280, 90), BASE, 6);
   }, 120_000);
 
-  test("a mask works on text", async () => {
+  const hasDrawtext = (() => { try { return execFileSync(getFFmpegBinaryPath(), ["-hide_banner", "-filters"], { encoding: "utf8" }).includes("drawtext"); } catch { return false; } })();
+  test.skipIf(!hasDrawtext)("a mask works on text", async () => {
     // The case the ticket flagged as uncertain: text is painted by drawtext
     // onto its input, so masking it needs the same blank-canvas treatment.
     const comp = composition({ width: W, height: H, fps: 24 })

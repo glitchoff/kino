@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { composition } from "../src/builder/index.js";
+import { composition, rect } from "../src/builder/index.js";
 import { normalizeComposition } from "../src/normalize/index.js";
 import { frameEngineBlocker } from "../src/pipeline/render-frames.js";
 import { render } from "../src/pipeline/render.js";
@@ -132,14 +132,22 @@ describe("default engine (auto)", () => {
   test("explicit cache:true still selects the segmented ffmpeg path", async () => {
     const dir = tempDir();
     const out = join(dir, "cached.mp4");
-    const first = await render(tinyComp(), {
+    // No text element: the segmented path is the ffmpeg filtergraph engine,
+    // whose text needs drawtext — absent from ffmpeg-static. A shape-only
+    // comp exercises the same cache semantics on any ffmpeg build.
+    const shapeComp = composition({ width: 160, height: 90, fps: 10 })
+      .scene({ duration: 1, background: "#101018" }, (s) => {
+        s.add(rect({ width: 80, height: 40, x: 40, y: 25, fill: "#ffffff" }));
+      })
+      .build();
+    const first = await render(shapeComp, {
       output: out,
       encoder: "libx264",
       cache: true,
       cacheDir: join(dir, "cache"),
     });
     expect(first.reused).toBe(0);
-    const second = await render(tinyComp(), {
+    const second = await render(shapeComp, {
       output: out,
       encoder: "libx264",
       cache: true,

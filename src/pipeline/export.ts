@@ -11,6 +11,7 @@ import { renderTakumiElements } from "./elements/takumi-elements.js";
 import { renderPrescaledAssets } from "./elements/prescale.js";
 import type { FrameRequest, FrameResult, ExportOptions, ExportResult } from "../types/export.js";
 import { scratchDir } from "./scratch.js";
+import { frameEngineBlocker, renderStillsViaFrames } from "./render-frames.js";
 
 /** Runs ffmpeg and rejects with its stderr on a non-zero exit. */
 function runFFmpeg(
@@ -145,6 +146,41 @@ export async function exportComposition(
   const result: ExportResult = {};
   if (!wantsFrames && !wantsVideo && !wantsPreview) return result;
 
+  // Frames-only exports draw stills with the frame engine (skia text; no
+  // drawtext needed from ffmpeg — ffmpeg-static suffices). Falls through to
+  // the compiled-graph seek when the frame engine cannot draw the comp.
+  if (wantsFrames && !wantsVideo && !wantsPreview && typeof compositionOrKinoPath !== "string") {
+    const norm = normalizeComposition(compositionOrKinoPath);
+    if (!frameEngineBlocker(norm)) {
+      const takumi = await renderTakumiElements(compositionOrKinoPath);
+      try {
+        const requests = options.frames!.map((request) => {
+          const at = typeof request === "number" ? request : request.at;
+          const name = typeof request === "number"
+            ? `frame-${String(at).replace(".", "_")}`
+            : request.name ?? `frame-${String(at).replace(".", "_")}`;
+          const format = typeof request === "number" ? "png" : request.format ?? "png";
+          const outPath = resolve(options.frameDir ?? ".", `${name}.${format}`);
+          mkdirSync(dirname(outPath), { recursive: true });
+          return { at, path: outPath, format };
+        });
+        await renderStillsViaFrames(compositionOrKinoPath, requests, {
+          ffmpegBin: getFFmpegBinaryPath(options.ffmpegPath),
+          takumiRenders: takumi.paths as any,
+          scratchRoot: options.frameDir,
+        });
+        result.frames = requests.map((r) => {
+          const bytes = readFileSync(r.path);
+          const mime = r.format === "jpg" || r.format === "jpeg" ? "image/jpeg" : "image/png";
+          return { at: r.at, path: r.path, data: `data:${mime};base64,${bytes.toString("base64")}` };
+        });
+        return result;
+      } finally {
+        takumi.cleanup();
+      }
+    }
+  }
+
   const ffmpegBin = getFFmpegBinaryPath(options.ffmpegPath);
 
   // Every ffmpeg run below uses its own `mkdtemp` directory as the working
@@ -176,7 +212,7 @@ export async function exportComposition(
   let previewKino: string | undefined;
   try {
     sharedKino = compile(compositionOrKinoPath as KinoComposition, {
-      takumiRenders: takumi.paths,
+      takumiRenders: takumi.paths as any,
       prescaledAssets: prescaled.paths,
       ...options,
       preview: false,
@@ -185,7 +221,7 @@ export async function exportComposition(
     if (options.preview) {
       // Its own compile: the preview scale lives in the graph.
       previewKino = compile(compositionOrKinoPath as KinoComposition, {
-        takumiRenders: takumi.paths,
+        takumiRenders: takumi.paths as any,
         prescaledAssets: prescaled.paths,
         ...options,
         preview: options.preview,

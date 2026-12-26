@@ -142,7 +142,8 @@ describe.skipIf(process.platform !== "linux")("motion blur", () => {
     expect(spanAt(blurred, 6, 180)).toBe(spanAt(plain, 6, 180));
   }, 120_000);
 
-  test("text blurs too", async () => {
+  const hasDrawtext = (() => { try { return execFileSync(getFFmpegBinaryPath(), ["-hide_banner", "-filters"], { encoding: "utf8" }).includes("drawtext"); } catch { return false; } })();
+  test.skipIf(!hasDrawtext)("text blurs too", async () => {
     const build = (blur: unknown) =>
       composition({ width: W, height: H, fps: 24 })
         .scene({ duration: 2, background: "#000000" }, (s) => {

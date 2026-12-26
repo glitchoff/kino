@@ -462,3 +462,138 @@ export async function renderFrames(
   }
 }
 
+
+/**
+ * Set up a {@link FrameDraw} over a normalized composition in a scratch dir:
+ * prestages remote assets and wires the same deps `renderFrames` uses.
+ * Caller owns `cleanup()` (removes the scratch dir).
+ */
+export async function setupFrameDraw(
+  norm: NormalizedComposition,
+  scratch: string,
+  opts: { ffmpegBin: string; takumiRenders?: Map<number, string>; assetCache?: boolean; assetCacheDir?: string; outputPath?: string }
+): Promise<{ draw: FrameDraw; cleanup: () => void }> {
+  const staged = prestageRemoteAssets(scratch, norm, {
+    cache: opts.assetCache !== false,
+    cacheDir: opts.assetCacheDir,
+  });
+  rejectYtSources(norm);
+  const stagedFile = (src: string): string | undefined => {
+    const name = staged.map.get(src);
+    return name ? join(scratch, name) : undefined;
+  };
+  const draw = new FrameDraw(norm, {
+    loadVideoFrame: makeVideoFrameLoader({
+      ffmpegBin: opts.ffmpegBin,
+      fps: norm.fps,
+      loadImage,
+      resolveSrc: (src) => stagedFile(src) ?? (/^https?:\/\//i.test(src) ? src : resolve(src)),
+    }),
+    loadImage: async (src) => {
+      const stagedPath = stagedFile(src);
+      if (stagedPath) return loadImage(stagedPath);
+      if (/^https?:\/\//i.test(src)) {
+        const res = await fetch(src);
+        if (!res.ok) throw new Error(`[kino:frames] failed to load remote image ${src} (HTTP ${res.status})`);
+        return (loadImage as any)(Buffer.from(await res.arrayBuffer()));
+      }
+      return loadImage(resolve(src));
+    },
+    fontAliasFor: (f) => familyFor((f && stagedFile(f)) || f),
+    takumiSrcFor: (i) => opts.takumiRenders?.get(i),
+  });
+  const cleanup = () => {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try { rmSync(scratch, { recursive: true, force: true }); break; }
+      catch (e) {
+        if (attempt === 5) console.warn(`[kino:frames] could not remove scratch dir ${scratch}: ${(e instanceof Error ? e.message : e)}`);
+        else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250 * (attempt + 1));
+      }
+    }
+  };
+  return { draw, cleanup };
+}
+
+/**
+ * Draw still frames with the frame engine (skia-canvas text — no drawtext
+ * needed from ffmpeg). Used by `exportComposition` frames and preview
+ * proxies so ffmpeg-static (which has no drawtext) suffices there.
+ */
+export async function renderStillsViaFrames(
+  composition: KinoComposition,
+  requests: Array<{ at: number; path: string; format?: string }>,
+  opts: { ffmpegBin: string; takumiRenders?: Map<number, string>; scratchRoot?: string }
+): Promise<void> {
+  const norm = normalizeComposition(composition);
+  const scratch = scratchDir("kino-stills-", { outputPath: opts.scratchRoot });
+  const { draw, cleanup } = await setupFrameDraw(norm, scratch, opts);
+  try {
+    const canvas = new Canvas(norm.width, norm.height);
+    const ctx = canvas.getContext("2d");
+    for (const req of requests) {
+      const at = Math.min(Math.max(0, req.at), Math.max(0, norm.duration - 1 / norm.fps));
+      await draw.draw(ctx, at);
+      const format = req.format === "jpg" || req.format === "jpeg" ? "jpg" : "png";
+      await (canvas as any).toFile(req.path, { format });
+    }
+  } finally {
+    cleanup();
+  }
+}
+
+/**
+ * Encode a preview proxy with the frame engine: draw every frame at full
+ * size, pipe raw RGBA through a plain ffmpeg `scale` (no drawtext), ultrafast.
+ */
+export async function encodeProxyViaFrames(
+  composition: KinoComposition,
+  opts: { output: string; height: number; ffmpegBin: string; takumiRenders?: Map<number, string>; scratchRoot?: string }
+): Promise<{ width: number; height: number }> {
+  const norm = normalizeComposition(composition);
+  const scratch = scratchDir("kino-proxy-", { outputPath: opts.scratchRoot });
+  const { draw, cleanup } = await setupFrameDraw(norm, scratch, opts);
+  const proxyHeight = opts.height;
+  const proxyWidth = Math.round((proxyHeight * norm.width) / norm.height / 2) * 2;
+  try {
+    await new Promise<void>((resolveP, rejectP) => {
+      const proc = spawn(opts.ffmpegBin, [
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${norm.width}x${norm.height}`, "-r", String(norm.fps), "-i", "-",
+        "-vf", `scale=${proxyWidth}:${proxyHeight}`,
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-g", "1", "-pix_fmt", "yuv420p",
+        resolve(opts.output),
+      ], { stdio: ["pipe", "ignore", "pipe"] });
+      let err = "";
+      let settled = false;
+      proc.stderr.on("data", (d) => (err += d.toString()));
+      proc.stdin.on("error", (e) => { if (!settled) { settled = true; rejectP(e instanceof Error ? e : new Error(String(e))); } });
+      proc.on("error", (e) => { if (!settled) { settled = true; rejectP(e); } });
+      proc.on("close", (code) => {
+        if (settled) return;
+        settled = true;
+        code === 0 ? resolveP() : rejectP(new Error(`[kino:frames] proxy encode failed (${code}): ${err.slice(-800)}`));
+      });
+      (async () => {
+        const canvas = new Canvas(norm.width, norm.height);
+        const ctx = canvas.getContext("2d");
+        const total = Math.max(1, Math.round(norm.duration * norm.fps));
+        for (let f = 0; f < total; f++) {
+          if (settled) return;
+          await draw.draw(ctx, f / norm.fps);
+          const buf = canvas.toBufferSync("raw");
+          if (!proc.stdin.write(buf)) {
+            await new Promise<void>((r) => {
+              const done = () => { proc.stdin.off("drain", done); proc.stdin.off("error", done); r(); };
+              proc.stdin.once("drain", done);
+              proc.stdin.once("error", done);
+            });
+          }
+        }
+        proc.stdin.end();
+      })().catch((e) => { if (!settled) { settled = true; proc.kill(); rejectP(e instanceof Error ? e : new Error(String(e))); } });
+    });
+    return { width: proxyWidth, height: proxyHeight };
+  } finally {
+    cleanup();
+  }
+}

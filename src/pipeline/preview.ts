@@ -11,6 +11,7 @@ import { LiveRenderer } from "./live-renderer.js";
 import { videoOnlyArgs } from "./video-only.js";
 import { scratchDir } from "./scratch.js";
 import { resolveTtsTracks, compositionHasTts } from "../tts/resolve.js";
+import { frameEngineBlocker, encodeProxyViaFrames } from "./render-frames.js";
 
 /**
  * A preview session: compile once, then pull frames on demand.
@@ -147,6 +148,25 @@ export class Preview {
 
       const takumi = await renderTakumiElements(composition);
       const height = options.height ?? 360;
+      // Non-live previews draw with the frame engine when it can draw the
+      // composition: skia-canvas paints text, so ffmpeg only scales/encodes
+      // and ffmpeg-static (no drawtext) suffices. Blocked compositions
+      // (browser HTML, yt:) fall through to the compiled-graph proxy below.
+      if (!options.live) {
+        const { normalizeComposition: nc } = await import("../normalize/composition.js");
+        const norm0 = nc(composition);
+        if (!frameEngineBlocker(norm0)) {
+          try {
+            const proxyPath = join(dir, "proxy.mp4");
+            const { width: pw, height: ph } = await encodeProxyViaFrames(composition, {
+              output: proxyPath, height, ffmpegBin: ffmpeg, takumiRenders: takumi.paths as any, scratchRoot: options.scratchDir,
+            });
+            return new Preview(proxyPath, dir, norm0.duration, norm0.fps, options.format ?? "png", ffmpeg, pw, ph, options.frameCacheMB ?? 512);
+          } finally {
+            takumi.cleanup();
+          }
+        }
+      }
       // `preview` bakes the downscale into the filtergraph and switches the
       // encoder to ultrafast/CRF 30 — exactly the proxy this needs. Adding a
       // `-vf` on top is not possible: the compiled args already use
@@ -156,7 +176,7 @@ export class Preview {
       try {
         kino = compile(composition, {
           output: join(dir, "full.mp4"),
-          takumiRenders: takumi.paths,
+          takumiRenders: takumi.paths as any,
           preview: height,
         });
       } finally {
