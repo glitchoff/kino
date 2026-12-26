@@ -143,6 +143,54 @@ draws with normal compositing and no matte. See
 :::preview name="feature-mask" caption="an ellipse mask and a linear gradient"
 :::
 
+## Text behind the subject
+
+The classic poster effect — big type that disappears *behind* the person:
+
+```typescript
+s.textBehind({
+  photo: "./me.jpg",
+  lines: ["GYM", "DAY"],
+  cutout: "./me_cutout.png",   // ready-made transparent PNG of the subject
+});
+```
+
+Kino layers the photo, the text, then the same photo again with its
+background removed, so the subject's own alpha is the matte that covers the
+text where they overlap. Two ways to get that foreground layer:
+
+| Option | What happens |
+| --- | --- |
+| `cutout` | A transparent PNG you supply. No model runs — the reliable option. Must be the same size and framing as `photo` |
+| `engine` / `removeBg` | Kino removes the background with ML (`"birefnet-lite"` by default, or `"u2net"` / `"silueta"`). Quality varies by photo — check the render |
+
+Other options: `width`/`height` (default 1080×1440 — both photo layers share
+the same box, so they stay registered), `fit`, `x`/`y`, `startAt`, `duration`,
+`fontSize` (150), `top` (first line's y, default 35.5% of the height),
+`color`, `fontFamily`/`fontFile`, `lineHeight` (1.3×), `align`, and
+`animation` for the text lines.
+
+For a one-shot render without building a composition, the standalone helper
+does the same thing with sensible defaults (1080×1440, 30 fps, 3 s):
+
+```typescript
+import { textBehind } from "@glitchoff/kino";
+
+await textBehind({
+  photo: "./me.jpg",
+  lines: ["GYM", "DAY"],
+  cutout: "./me_cutout.png",
+  output: "./out.mp4",
+});
+```
+
+As plain elements, `textBehindElements({...})` returns the four layers so you
+can interleave your own elements between them.
+
+> **Cost.** The foreground mask needs a background-removal pass (`removeBg`)
+> unless you pass `cutout`. The model downloads once and caches in
+> `KINO_CACHE`.
+
 ## Blur
 
 Blur one element's own layer. The number is a Gaussian radius in pixels, and it

@@ -9,11 +9,78 @@ import {
   image,
   popIn,
   text,
+  textBehindElements,
   toComposition,
   video,
   withDefaults,
   SceneBuilder,
 } from "../src/builder/index.js";
+
+describe("builder: textBehind", () => {
+  it("layers photo, text, then the removeBg foreground in that order", () => {
+    const els = textBehindElements({ photo: "./me.jpg", lines: ["GYM", "DAY"] });
+    expect(els.map((e) => e.type)).toEqual(["image", "text", "text", "image"]);
+    const [bg, , , fg] = els as any[];
+    expect(bg.src).toBe("./me.jpg");
+    expect(bg.removeBg).toBeUndefined();
+    expect(fg.src).toBe("./me.jpg");
+    expect(fg.removeBg).toBe("birefnet-lite");
+    // The matte must register exactly over the photo: same box, same position.
+    expect({ x: fg.x, y: fg.y, width: fg.width, height: fg.height, fit: fg.fit })
+      .toEqual({ x: bg.x, y: bg.y, width: bg.width, height: bg.height, fit: bg.fit });
+  });
+
+  it("uses a supplied cutout instead of running background removal", () => {
+    const els = textBehindElements({ photo: "./me.jpg", lines: "HELLO", cutout: "./me_cutout.png" });
+    const fg = els[els.length - 1] as any;
+    expect(fg.src).toBe("./me_cutout.png");
+    expect(fg.removeBg).toBeUndefined();
+  });
+
+  it("spaces lines from `top` and forwards engine and timing", () => {
+    const els = textBehindElements({
+      photo: "./me.jpg", lines: ["A", "B", "C"], engine: "u2net",
+      fontSize: 100, top: 200, duration: 4, startAt: 1,
+    }) as any[];
+    expect(els[1].y).toBe(200);
+    expect(els[2].y).toBe(330);
+    expect(els[3].y).toBe(460);
+    expect(els[4].removeBg).toBe("u2net");
+    for (const el of els) { expect(el.startAt).toBe(1); expect(el.duration).toBe(4); }
+  });
+
+  it("adds the effect through the scene builder", () => {
+    const comp = composition({ width: 1080, height: 1440 })
+      .scene({ duration: 3 }, (s) =>
+        s.textBehind({ photo: "./me.jpg", lines: ["GYM", "DAY"], cutout: "./c.png" }),
+      )
+      .build();
+    expect(comp.scenes[0].elements?.map((e) => e.type)).toEqual(["image", "text", "text", "image"]);
+  });
+
+  it("shrinks the font so a long line fits the frame width", () => {
+    const els = textBehindElements({
+      photo: "./me.jpg", lines: ["BEGINNING"], fontSize: 300, width: 1080, height: 1440,
+    }) as any[];
+    expect(els[1].fontSize).toBeLessThan(300);
+    const unfit = textBehindElements({
+      photo: "./me.jpg", lines: ["BEGINNING"], fontSize: 300, width: 1080, fitText: false,
+    }) as any[];
+    expect(unfit[1].fontSize).toBe(300);
+  });
+
+  it("steps lines below a percentage `top` instead of stacking them", () => {
+    const els = textBehindElements({
+      photo: "./me.jpg", lines: ["A", "B"], top: "45%", height: 1440, fontSize: 100,
+    }) as any[];
+    expect(els[1].y).toBe(648);
+    expect(els[2].y).toBe(648 + 130);
+  });
+
+  it("rejects an empty line list", () => {
+    expect(() => textBehindElements({ photo: "./me.jpg", lines: [] })).toThrow(/at least one line/);
+  });
+});
 
 describe("builder: composition", () => {
   it("builds a minimal composition", () => {

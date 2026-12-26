@@ -51,6 +51,7 @@ import type { ColorAdjust, BlendMode, ElementMask, ElementTransitionInput, FontG
 import type { KinoTemplate } from "../types/template.js";
 import { isVoice, tts, type TtsOptions, type TtsSpec, type Voice } from "../tts/piper.js";
 import { parseDuration } from "../normalize/unit-parser.js";
+import { estimateTextWidth } from "../normalize/element.js";
 
 /** Position helpers: `"center"` or ffmpeg-style expressions are both accepted. */
 export type Position = number | string;
@@ -344,6 +345,152 @@ export interface PopInOptions extends Omit<MediaOptions, "removeBg"> {
   removeBg?: boolean | "u2net" | "silueta" | "birefnet-lite" | { engine?: "u2net" | "silueta" | "birefnet-lite" };
   /** Easing for the slide. Default "easeOut". */
   easing?: "linear" | "easeIn" | "easeOut" | "easeInOut" | "easeInCubic" | "easeOutCubic" | "easeInOutCubic";
+}
+
+export interface TextBehindOptions {
+  /** Full photo, drawn behind the text. */
+  photo: string;
+  /** Lines to set behind the subject, top to bottom. A string is one line. */
+  lines: string | string[];
+  /**
+   * Ready-made transparent PNG of the subject, same size/position as `photo`.
+   * Skips the background-removal model entirely — the reliable option when
+   * you already have a good cutout.
+   */
+  cutout?: string;
+  /** Background-removal engine for the foreground layer. Default `"birefnet-lite"`. */
+  engine?: "u2net" | "silueta" | "birefnet-lite";
+  /** Alias for `engine`, matching the image element's `removeBg` option. */
+  removeBg?: boolean | "u2net" | "silueta" | "birefnet-lite" | { engine?: "u2net" | "silueta" | "birefnet-lite" };
+  /** Frame/photo width in px. Default 1080. Both photo layers share it, so they stay registered. */
+  width?: number | string;
+  /** Frame/photo height in px. Default 1440. */
+  height?: number | string;
+  /** How the photo fills its box. Default `"fill"` (the box is the frame). */
+  fit?: MediaOptions["fit"];
+  /** Photo position. Default `0, 0`. The cutout layer uses the same position. */
+  x?: Position;
+  y?: Position;
+  /** Seconds into the scene. Default 0. */
+  startAt?: number | string;
+  /** Seconds the effect stays up. Omit to run to the end of the scene. */
+  duration?: number | string;
+  /** Text size in px. Default 150. */
+  fontSize?: number | string;
+  /**
+   * Y of the first line in px, or a `"35%"`-style string. Default 35.5% of
+   * `height` — roughly where a standing subject's head clears the text.
+   */
+  top?: number | string;
+  /** Text colour. Default `"#ffffff"`. */
+  color?: string;
+  /** Bundled font family by name, or an explicit `fontFile`. */
+  fontFamily?: string;
+  fontFile?: string;
+  /** Line spacing as a multiple of `fontSize`. Default 1.3. */
+  lineHeight?: number;
+  /** Horizontal alignment of each line. Default `"center"`. */
+  align?: "left" | "center" | "right";
+  /** Animation applied to the text lines (e.g. `fadeIn()`), not the photo. */
+  animation?: ElementAnimation;
+  /**
+   * Shrink `fontSize` (all lines together) until the widest line fits inside
+   * the frame width instead of running off the edge. Default `true`.
+   */
+  fitText?: boolean;
+}
+
+/**
+ * The text-behind-subject effect as plain elements, in layer order:
+ * photo, text lines, then the same photo again with its background removed
+ * (or a supplied cutout). The foreground layer's alpha is the matte that
+ * hides the part of the text behind the subject.
+ *
+ * ```ts
+ * s.addAll(textBehindElements({ photo: "./me.jpg", lines: ["GYM", "DAY"], cutout: "./me_cutout.png" }));
+ * ```
+ */
+export function textBehindElements(options: TextBehindOptions): ElementInput[] {
+  const {
+    photo, lines, cutout, engine = "birefnet-lite", removeBg, width = 1080, height = 1440,
+    fit = "fill", x = 0, y = 0, startAt, duration, fontSize = 150, top, color = "#ffffff",
+    fontFamily, fontFile, lineHeight = 1.3, align = "center", animation, fitText = true,
+  } = options;
+  const list = Array.isArray(lines) ? lines : [lines];
+  if (list.length === 0) throw new Error("textBehind: `lines` needs at least one line.");
+  let fontPx = typeof fontSize === "number" ? fontSize : (parseFloat(String(fontSize)) || 150);
+  if (fitText && typeof width === "number") {
+    // The width estimate runs narrow against real faces, so keep a margin:
+    // shrink every line together until the widest fits 92% of the frame.
+    const widest = Math.max(...list.map((l) => estimateTextWidth(l, fontPx)));
+    const factor = Math.max(1, (widest * 1.15) / (width * 0.92));
+    if (factor > 1) fontPx = Math.max(8, Math.floor(fontPx / factor));
+  }
+  const effectiveFontSize = fitText && fontPx !== (typeof fontSize === "number" ? fontSize : parseFloat(String(fontSize)) || 150) ? fontPx : fontSize;
+  const heightPx = typeof height === "number" ? height : (parseFloat(String(height)) || 1440);
+  // `top` may be px or a "45%"-style string; resolve it to px of the first
+  // line so later lines can step below it numerically (a string `top` used
+  // verbatim put every line on the same row).
+  const firstY = top === undefined
+    ? Math.round(heightPx * 0.355)
+    : typeof top === "string" && top.trim().endsWith("%")
+      ? Math.round(heightPx * ((parseFloat(top) || 0) / 100))
+      : typeof top === "string"
+        ? Math.round(parseFloat(top) || 0)
+        : top;
+  const timing = {
+    ...(startAt !== undefined ? { startAt } : {}),
+    ...(duration !== undefined ? { duration } : {}),
+  };
+  const media: MediaOptions = { x, y, width, height, fit, ...timing };
+  const fg: MediaOptions = cutout
+    ? { ...media }
+    : { ...media, removeBg: removeBg ?? engine };
+  return [
+    image(photo, media),
+    ...list.map((line, i) =>
+      text(line, {
+        fontSize: effectiveFontSize, color, align, ...timing,
+        y: typeof firstY === "number" ? firstY + i * Math.round(fontPx * lineHeight) : firstY,
+        ...(fontFamily !== undefined ? { fontFamily } : {}),
+        ...(fontFile !== undefined ? { fontFile } : {}),
+        ...(animation !== undefined ? { animation } : {}),
+      }),
+    ),
+    image(cutout ?? photo, fg),
+  ];
+}
+
+/** Options for the standalone {@link textBehind} renderer. */
+export interface TextBehindRenderOptions extends TextBehindOptions {
+  /** Output MP4 path. */
+  output: string;
+  /** Frames per second of the built composition. Default 30. */
+  fps?: number;
+  /** Scene length. Alias of `duration`, with a 3s default for the standalone call. */
+  sceneDuration?: number | string;
+  /** ffmpeg binary with drawtext support. Forwarded to `render()`. */
+  ffmpegPath?: string;
+}
+
+/**
+ * Render a text-behind-subject still-frame video in one call:
+ *
+ * ```ts
+ * await textBehind({ photo: "./me.jpg", lines: ["GYM", "DAY"], cutout: "./me_cutout.png", output: "./out.mp4" });
+ * ```
+ *
+ * Builds a single-scene composition (1080×1440 at 30 fps by default, 3s) from
+ * {@link textBehindElements} and renders it. For anything timed or animated,
+ * use `s.textBehind(...)` inside your own composition instead.
+ */
+export async function textBehind(options: TextBehindRenderOptions): Promise<void> {
+  const { output, fps = 30, sceneDuration, duration, width = 1080, height = 1440, ...rest } = options;
+  const { render } = await import("../pipeline/index.js");
+  const comp = composition({ width: width as number, height: height as number, fps })
+    .scene({ duration: sceneDuration ?? duration ?? 3 }, (s) => s.textBehind({ ...rest, width, height, duration: sceneDuration ?? duration }))
+    .build();
+  await render(comp, { output, ...(options.ffmpegPath ? { ffmpegPath: options.ffmpegPath } : {}) });
 }
 
 export interface HtmlOptions extends ElementOptions {
@@ -766,6 +913,20 @@ export class SceneBuilder {
     // Full incoming image appears at the reveal point.
     this.add(image(over, { ...placement, startAt: revealSec }));
     return this;
+  }
+
+  /**
+   * Text behind the subject: the photo, the text lines, then the same photo
+   * again as a background-removed cutout on top (or a supplied `cutout` PNG),
+   * so the subject's matte covers the text where they overlap.
+   *
+   * ```ts
+   * s.textBehind({ photo: "./me.jpg", lines: ["GYM", "DAY"], cutout: "./me_cutout.png" });
+   * s.textBehind({ photo: "./me.jpg", lines: ["GYM", "DAY"], engine: "u2net" }); // ML matte
+   * ```
+   */
+  textBehind(options: TextBehindOptions): this {
+    return this.addAll(textBehindElements(options));
   }
 
   video(src: string, options?: VideoOptions): this {

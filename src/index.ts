@@ -112,6 +112,8 @@ export {
   repeat,
   variants,
   shift,
+  textBehind,
+  textBehindElements,
   CompositionBuilder,
   SceneBuilder,
 } from "./builder/index.js";
@@ -124,6 +126,8 @@ export type {
   MediaOptions,
   VideoOptions,
   PopInOptions,
+  TextBehindOptions,
+  TextBehindRenderOptions,
   HtmlOptions,
   ShapeOptions,
   AnimateOptions,
