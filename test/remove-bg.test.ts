@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeRemoveBg, BG_ENGINES } from "../src/pipeline/remove-bg.js";
+import { normalizeRemoveBg, normalizeRemoveBgConfig, bgExecutionProviders, BG_ENGINES } from "../src/pipeline/remove-bg.js";
 import { image } from "../src/builder/index.js";
 import { normalizeComposition } from "../src/normalize/index.js";
 
@@ -23,6 +23,31 @@ describe("removeBg", () => {
     expect(Object.keys(BG_ENGINES).sort()).toEqual(["birefnet-lite", "silueta", "u2net"]);
     expect(BG_ENGINES.u2net.normalize).toBe("clip");
     expect(BG_ENGINES["birefnet-lite"].normalize).toBe("sigmoid");
+  });
+
+  it("execution providers: auto/cuda prefer CUDA with CPU fallback, cpu is CPU-only", () => {
+    const saved = process.env.KINO_BG_DEVICE;
+    delete process.env.KINO_BG_DEVICE;
+    try {
+      expect(bgExecutionProviders()).toEqual(["cuda", "cpu"]);
+      expect(bgExecutionProviders("auto")).toEqual(["cuda", "cpu"]);
+      expect(bgExecutionProviders("cuda")).toEqual(["cuda", "cpu"]);
+      expect(bgExecutionProviders("cpu")).toEqual(["cpu"]);
+      process.env.KINO_BG_DEVICE = "cpu";
+      expect(bgExecutionProviders()).toEqual(["cpu"]);
+      expect(bgExecutionProviders("cuda")).toEqual(["cuda", "cpu"]); // explicit option wins over env
+    } finally {
+      if (saved === undefined) delete process.env.KINO_BG_DEVICE;
+      else process.env.KINO_BG_DEVICE = saved;
+    }
+  });
+
+  it("normalizes a config with a device, and rejects unknown devices", () => {
+    expect(normalizeRemoveBgConfig({ engine: "birefnet-lite", device: "cuda" }))
+      .toEqual({ engine: "birefnet-lite", device: "cuda" });
+    expect(normalizeRemoveBgConfig("silueta")).toEqual({ engine: "silueta" });
+    expect(normalizeRemoveBgConfig(undefined)).toBeUndefined();
+    expect(() => normalizeRemoveBgConfig({ engine: "u2net", device: "gpu" as any })).toThrow(/unknown device/);
   });
 
   it("builder + normalize carry removeBg and preserveAlpha", () => {

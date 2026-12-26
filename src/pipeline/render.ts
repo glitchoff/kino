@@ -10,7 +10,7 @@ import { resolveIsolateTracks, compositionHasIsolate } from "./resolve-isolate.j
 import { renderTakumiElements } from "./elements/takumi-elements.js";
 import { renderPrescaledAssets } from "./elements/prescale.js";
 import { renderGpuCaptions } from "./elements/gpu-text.js";
-import { removeBackground, normalizeRemoveBg } from "./remove-bg.js";
+import { removeBackground, normalizeRemoveBgConfig } from "./remove-bg.js";
 
 async function resolveRemoveBgSources(composition: KinoComposition, opts: { cacheDir?: string }): Promise<KinoComposition> {
   let changed = false;
@@ -18,9 +18,9 @@ async function resolveRemoveBgSources(composition: KinoComposition, opts: { cach
     let sceneChanged = false;
     const elements = await Promise.all((scene.elements ?? []).map(async (el: any) => {
       if (!el || el.type !== "image" || el.removeBg === undefined || el.removeBg === false) return el;
-      const engine = normalizeRemoveBg(el.removeBg);
-      if (!engine) return el;
-      const out = await removeBackground(el.src, { engine, cacheDir: opts.cacheDir });
+      const cfg = normalizeRemoveBgConfig(el.removeBg);
+      if (!cfg) return el;
+      const out = await removeBackground(el.src, { engine: cfg.engine, device: cfg.device, cacheDir: opts.cacheDir });
       changed = true;
       sceneChanged = true;
       const { removeBg: _drop, ...rest } = el;

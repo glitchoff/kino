@@ -500,9 +500,22 @@ export interface ChromaKeyConfig {
 /** Background-removal engine. Short aliases are accepted by the normalizer. */
 export type RemoveBgEngine = "u2net" | "silueta" | "birefnet-lite";
 
+/**
+ * Which device runs the matting model.
+ *
+ * `"auto"` (default) tries CUDA first and falls back to CPU when no CUDA
+ * provider/GPU is available — so a composition renders anywhere, just
+ * slower on CPU-only machines. `"cuda"` still falls back to CPU rather than
+ * failing the render; `"cpu"` forces CPU. The `KINO_BG_DEVICE` environment
+ * variable overrides this when the option is left unset.
+ */
+export type RemoveBgDevice = "auto" | "cuda" | "cpu";
+
 export interface RemoveBgConfig {
   /** Which matting model to use. Default `"u2net"`. */
   engine?: RemoveBgEngine;
+  /** Inference device: `"auto"` (CUDA→CPU), `"cuda"`, or `"cpu"`. Default `"auto"`. */
+  device?: RemoveBgDevice;
 }
 
 export type RemoveBgOption = boolean | RemoveBgEngine | RemoveBgConfig;

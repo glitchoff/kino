@@ -25,7 +25,8 @@ export type {
 // ── Encoder & fonts ──────────────────────────────────────────────────────────
 export { getFFmpegBinaryPath } from "./encoder/probe.js";
 export { listBundledFonts, resolveBundledFont } from "./fonts.js";
-export { removeBackground, normalizeRemoveBg, BG_ENGINES } from "./pipeline/remove-bg.js";
+export { removeBackground, normalizeRemoveBg, normalizeRemoveBgConfig, bgExecutionProviders, BG_ENGINES } from "./pipeline/remove-bg.js";
+export type { NormalizedRemoveBgConfig } from "./pipeline/remove-bg.js";
 export type { BgEngineSpec, RemoveBgResult } from "./pipeline/remove-bg.js";
 export { Preview, previewFrames } from "./pipeline/preview.js";
 export type { PreviewOptions, PreviewFrame } from "./pipeline/preview.js";

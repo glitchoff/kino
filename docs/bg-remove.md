@@ -121,9 +121,26 @@ PNG path. It needs `onnxruntime-node` installed in the project.
 - The standalone function and the `removeBg` image option both use the same
   cache.
 
+## GPU (CUDA)
+
+The session tries the CUDA execution provider first and falls back to CPU
+when none is available, so the same composition renders anywhere:
+
+```ts
+s.image("./photo.jpg", { removeBg: { engine: "birefnet-lite", device: "cuda" } });
+s.image("./photo.jpg", { removeBg: { engine: "birefnet-lite", device: "cpu" } }); // force CPU
+```
+
+`device` is `"auto"` (default), `"cuda"`, or `"cpu"`. `"auto"` and `"cuda"`
+both fall back to CPU with a warning if CUDA is missing — pick `"cpu"` to
+skip the attempt (and its log line). `KINO_BG_DEVICE=cpu|cuda|auto` in the
+environment overrides the default when the option is unset; an explicit
+`device` always wins over the environment. CUDA needs the CUDA build of
+`onnxruntime-node` for your platform plus a GPU/CUDA driver visible to it.
+
 ## Notes
 
-- v1 is CPU-only. `onnxruntime-node` is loaded with a dynamic import, so it is
+- `onnxruntime-node` is loaded with a dynamic import, so it is
   only required when `removeBg` is actually used.
 - `compile()` is synchronous; run background removal through `render()` or call
   `removeBackground()` yourself and pass the resulting PNG path.

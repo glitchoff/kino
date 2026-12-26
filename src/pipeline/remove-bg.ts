@@ -4,9 +4,9 @@ import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import type { NormalizedComposition } from "../types/index.js";
-import type { RemoveBgEngine, RemoveBgOption } from "../types/elements.js";
+import type { RemoveBgConfig, RemoveBgDevice, RemoveBgEngine, RemoveBgOption } from "../types/elements.js";
 
-export type { RemoveBgEngine, RemoveBgOption } from "../types/elements.js";
+export type { RemoveBgConfig, RemoveBgDevice, RemoveBgEngine, RemoveBgOption } from "../types/elements.js";
 
 export interface BgEngineSpec {
   id: RemoveBgEngine;
@@ -77,6 +77,52 @@ export function normalizeRemoveBg(v: RemoveBgOption | undefined): RemoveBgEngine
   return undefined;
 }
 
+export interface NormalizedRemoveBgConfig {
+  engine: RemoveBgEngine;
+  device?: RemoveBgDevice;
+}
+
+/** Like {@link normalizeRemoveBg}, but keeps the `device` option too. */
+export function normalizeRemoveBgConfig(v: RemoveBgOption | undefined): NormalizedRemoveBgConfig | undefined {
+  const engine = normalizeRemoveBg(v);
+  if (!engine) return undefined;
+  let device: RemoveBgDevice | undefined;
+  if (typeof v === "object" && v) {
+    const raw = (v as RemoveBgConfig).device;
+    if (raw !== undefined) {
+      if (raw !== "auto" && raw !== "cuda" && raw !== "cpu") {
+        throw new Error(`[kino] removeBg: unknown device "${raw}" (use auto, cuda, cpu)`);
+      }
+      device = raw;
+    }
+  }
+  return device ? { engine, device } : { engine };
+}
+
+/**
+ * Execution providers for the matting session. `"auto"`/`"cuda"` prefer the
+ * CUDA provider and fall back to CPU at session creation when it is not
+ * available; `"cpu"` is CPU-only. `KINO_BG_DEVICE` applies when `device` is
+ * left unset.
+ */
+export function bgExecutionProviders(device?: RemoveBgDevice): string[] {
+  const wanted = device ?? (process.env.KINO_BG_DEVICE as RemoveBgDevice | undefined);
+  return wanted === "cpu" ? ["cpu"] : ["cuda", "cpu"];
+}
+
+async function createBgSession(ort: any, model: string, device?: RemoveBgDevice): Promise<OrtSession> {
+  const providers = bgExecutionProviders(device);
+  try {
+    const session = await ort.InferenceSession.create(model, { executionProviders: providers });
+    if (providers[0] === "cuda") console.log("[kino] removeBg: using CUDA execution provider");
+    return session;
+  } catch (err: any) {
+    if (providers.length < 2) throw err;
+    console.warn(`[kino] removeBg: CUDA provider unavailable (${err?.message ?? err}); falling back to CPU`);
+    return await ort.InferenceSession.create(model, { executionProviders: ["cpu"] });
+  }
+}
+
 function defaultCacheDir(): string {
   return process.env.KINO_CACHE ?? join(homedir(), ".cache", "kino");
 }
@@ -128,15 +174,15 @@ async function loadOrt(): Promise<any> {
   }
 }
 
-async function getSession(engine: RemoveBgEngine, cacheDir = defaultCacheDir()): Promise<{ ort: any; session: OrtSession; spec: BgEngineSpec }> {
+async function getSession(engine: RemoveBgEngine, cacheDir = defaultCacheDir(), device?: RemoveBgDevice): Promise<{ ort: any; session: OrtSession; spec: BgEngineSpec }> {
   const spec = BG_ENGINES[engine];
-  const key = `${cacheDir}::${engine}`;
+  const key = `${cacheDir}::${engine}::${bgExecutionProviders(device).join(",")}`;
   let p = sessions.get(key);
   if (!p) {
     p = (async () => {
       const ort = await loadOrt();
       const model = await ensureModel(engine, cacheDir);
-      return await ort.InferenceSession.create(model, { executionProviders: ["cpu"] });
+      return await createBgSession(ort, model, device);
     })() as Promise<OrtSession>;
     sessions.set(key, p);
   }
@@ -241,7 +287,7 @@ function cutoutCachePath(src: string, engine: RemoveBgEngine, cacheDir = default
  */
 export async function removeBackground(
   src: string,
-  opts: { engine?: RemoveBgEngine; cacheDir?: string } = {}
+  opts: { engine?: RemoveBgEngine; device?: RemoveBgDevice; cacheDir?: string } = {}
 ): Promise<RemoveBgResult> {
   const engine = normalizeRemoveBg(opts.engine ?? "u2net") ?? "u2net";
   const cacheDir = opts.cacheDir ?? defaultCacheDir();
@@ -251,7 +297,7 @@ export async function removeBackground(
     return { path: outPath, engine, width: 0, height: 0 };
   }
 
-  const { ort, session, spec } = await getSession(engine, cacheDir);
+  const { ort, session, spec } = await getSession(engine, cacheDir, opts.device);
   const { data, width, height } = await readImagePixels(src);
   const size = spec.input;
   const input = chw(resizeRgb(data, width, height, size, size), size);

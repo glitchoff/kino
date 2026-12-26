@@ -305,7 +305,7 @@ export interface MediaOptions extends ElementOptions {
    */
   chromaKey?: boolean | ChromaKeyConfig;
   /** Remove the image background. `true` uses the default engine. */
-  removeBg?: boolean | "u2net" | "silueta" | "birefnet-lite" | { engine?: "u2net" | "silueta" | "birefnet-lite" };
+  removeBg?: boolean | "u2net" | "silueta" | "birefnet-lite" | { engine?: "u2net" | "silueta" | "birefnet-lite"; device?: "auto" | "cuda" | "cpu" };
 }
 
 export interface VideoOptions extends MediaOptions {
