@@ -35,15 +35,6 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      # Restore BEFORE install so postinstall finds vendor/ and skips the download.
-      - name: Cache bundled ffmpeg
-        uses: actions/cache@v4
-        with:
-          path: vendor
-          key: ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/install-ffmpeg.mjs') }}
-          restore-keys: |
-            ffmpeg-${{ runner.os }}-${{ runner.arch }}-
-
       - name: Cache node_modules
         uses: actions/cache@v4
         with:
@@ -97,7 +88,7 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: Verify bundled Linux ffmpeg (drawtext)
-        run: |
-          node scripts/install-ffmpeg.mjs --print-path > /tmp/kino-ffmpeg-path
-          "$(cat /tmp/kino-ffmpeg-path)" -filters | grep -q drawtext
+      # No drawtext verification: text is drawn by the frames engine
+      # (skia-canvas), and ffmpeg (ffmpeg-static) only decodes/encodes.
+      # Compositions routed to the ffmpeg filtergraph engine with text
+      # elements assert drawtext support themselves at render time.
