@@ -6,8 +6,7 @@
  * suite could not see by construction:
  *
  * - `renderHtmlBatchSync` resolved `../../../scripts/render-html.mjs` → `/scripts/…`
- * - `resolveVendoredFFmpeg` resolved `../../vendor` → `/workspaces/vendor`,
- *   silently fell back to a build with no drawtext
+ * - ffmpeg path resolution from `dist/` pointed outside the package
  * - `findRenderHelper` and the font lookup returned *relative* paths, which
  *   `spawn` resolved against the caller's cwd
  * - the default font path named `inter-regular.ttf` when it is `Inter-Regular.ttf`
@@ -33,24 +32,25 @@ describe("bundled build", () => {
     expect(existsSync(join(DIST, "index.js"))).toBe(true);
   });
 
-  test("the vendored ffmpeg resolves to a path inside the package", async () => {
-    // The bug: from dist/ this looked for /workspaces/vendor, found nothing and
-    // fell back to ffmpeg-static, which has no drawtext.
+  test("the resolved ffmpeg is an absolute path inside the package", async () => {
+    // Resolution: FFMPEG_PATH > vendored binary (when present) >
+    // ffmpeg-static in node_modules > system ffmpeg. From dist/ the path
+    // must still be absolute and inside the package when it comes from the
+    // bundled sources — a relative or wrong-depth path was the old bug.
     const { getFFmpegBinaryPath } = await import(join(DIST, "index.js"));
     const bin = getFFmpegBinaryPath();
     expect(isAbsolute(bin)).toBe(true);
     expect(existsSync(bin)).toBe(true);
     expect(resolve(bin).startsWith(PACKAGE_ROOT)).toBe(true);
-    expect(bin).toContain("vendor");
   });
 
-  test("the vendored ffmpeg can drawtext", () => {
+  test("the resolved ffmpeg runs (text is drawn by the frames engine, not drawtext)", () => {
     const { getFFmpegBinaryPath } = kino;
-    const filters = execFileSync(getFFmpegBinaryPath(), ["-hide_banner", "-filters"], {
+    const out = execFileSync(getFFmpegBinaryPath(), ["-hide_banner", "-version"], {
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
     });
-    expect(filters).toMatch(/\bdrawtext\b/);
+    expect(out).toMatch(/^ffmpeg version/);
   });
 
   test("the bundled font is found from the package root", () => {
