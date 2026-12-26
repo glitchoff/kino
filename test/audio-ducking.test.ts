@@ -54,6 +54,7 @@ describe("audio ducking — normalization", () => {
       attack: 0.02,
       release: 0.4,
       threshold: 0.02,
+      vad: { threshold: 0.5, minSilence: 0.25, minSpeech: 0.1, pad: 0.05 },
     });
   });
 
