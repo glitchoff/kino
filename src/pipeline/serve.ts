@@ -1,6 +1,6 @@
 ﻿import { Hono } from "hono";
 import { serve as honoServe } from "@hono/node-server";
-import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, watch as fsWatch } from "node:fs";
+import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, watch as fsWatch, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
@@ -1073,6 +1073,14 @@ export async function serve(
     return new Response(readFileSync(options.srt), {
       headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
     });
+  });
+
+  /** Save edited SRT captions (caption timing editor). */
+  app.put("/api/captions.srt", async (c) => {
+    if (!options.srt) return c.json({ success: false, error: "no srt file configured" }, 400);
+    const body = await c.req.text();
+    writeFileSync(options.srt, body, "utf8");
+    return c.json({ success: true });
   });
 
   /** The live canvas player. Draws frames in the browser; no proxy build. */

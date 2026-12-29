@@ -109,6 +109,23 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
     line-height:1.35; letter-spacing:.2px; color:#fff; pointer-events:none; display:none; z-index:4; }
   #srtcap span { background:rgba(0,0,0,.65); padding:1px 6px; border-radius:3px;
     -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+  #srtedit { position:absolute; right:10px; top:10px; width:min(420px,42vw); max-height:72%; overflow:auto;
+    background:rgba(10,14,14,.94); border:1px solid rgba(255,255,255,.12); border-radius:10px;
+    padding:8px; display:none; z-index:30; color:var(--text-1); font-size:11px; }
+  #srtedit.on { display:block; }
+  #srtedit .se-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+  #srtedit .se-title { font-weight:700; color:var(--teal); font-size:12px; }
+  #srtedit .se-actions { display:flex; gap:6px; }
+  #srtedit .se-btn { background:#182222; color:var(--text-1); border:1px solid rgba(255,255,255,.12); border-radius:6px; padding:4px 8px; cursor:pointer; font:inherit; }
+  #srtedit .se-btn:hover { border-color:var(--teal); }
+  #srtedit .se-list { display:flex; flex-direction:column; gap:6px; }
+  #srtedit .se-row { border:1px solid rgba(255,255,255,.08); border-radius:8px; padding:6px; background:rgba(255,255,255,.02); cursor:pointer; }
+  #srtedit .se-row.active { border-color:var(--teal); background:rgba(80,215,195,.08); }
+  #srtedit .se-meta { display:flex; gap:6px; align-items:center; margin-bottom:4px; flex-wrap:wrap; }
+  #srtedit .se-idx { color:var(--text-2); min-width:20px; }
+  #srtedit input[type=number] { width:88px; background:#0d1414; color:var(--text-1); border:1px solid rgba(255,255,255,.12); border-radius:5px; padding:3px 4px; font:inherit; }
+  #srtedit textarea { width:100%; min-height:38px; resize:vertical; background:#0d1414; color:var(--text-1); border:1px solid rgba(255,255,255,.12); border-radius:5px; padding:4px; font:inherit; }
+  #srtedit .se-small { color:var(--text-2); font-size:10px; }
 
   /* Desktop default is 16:9 fit-to-stage, never scroll: the canvas must not
      exceed the stage on either axis (JS equal-scale sizing sets the exact
@@ -312,7 +329,7 @@ export function livePage(reload: boolean, opts?: { srt?: boolean }): string {
       <span class="hint" id="hint">Loading the live composition.</span>
       <canvas id="c"></canvas>
       <button class="fitpill" id="fitpill" title="Cycle zoom: fit, 100%, 200%">Fit</button>
-      ${opts?.srt ? '<button class="fitpill ccpill on" id="ccpill" title="Toggle SRT captions (C)">CC</button>\n      <div id="srtcap"></div>' : ""}
+      ${opts?.srt ? '<button class="fitpill ccpill on" id="ccpill" title="Toggle SRT captions (C)">CC</button>\n      <button class="fitpill" id="srteditbtn" title="Edit caption timings" style="right:120px;display:inline-flex">Edit SRT</button>\n      <div id="srtcap"></div>\n      <div id="srtedit"><div class="se-head"><div class="se-title">Caption timings</div><div class="se-actions"><button class="se-btn" id="srtadd">+ Cue</button><button class="se-btn" id="srtsave">Save</button><button class="se-btn" id="srtclose">Close</button></div></div><div class="se-small" id="srtmeta">Load an SRT to edit.</div><div class="se-list" id="srtlist"></div></div>' : ""}
     </div>
   </div>
   <div class="tlpanel">
@@ -629,8 +646,88 @@ if (ccpillEl) {
   fetch("/api/captions.srt").then((r) => (r.ok ? r.text() : "")).then((txt) => {
     SRT_CUES = parseSrt(txt);
     if (SRT_CUES.length && srtOn) updateSrt(at);
+    if (typeof renderSrtEditor === "function" && srtEdit && srtEdit.classList.contains("on")) renderSrtEditor();
+    if (typeof srtMeta !== "undefined" && srtMeta) srtMeta.textContent = SRT_CUES.length ? (SRT_CUES.length + " cues") : "No cues loaded.";
   }).catch(() => {});
 }
+
+/* Caption timing editor (MVP): edit SRT cue start/end/text, seek, save. */
+const srtEditBtn = $("srteditbtn"), srtEdit = $("srtedit"), srtList = $("srtlist");
+const srtSaveBtn = $("srtsave"), srtCloseBtn = $("srtclose"), srtAddBtn = $("srtadd"), srtMeta = $("srtmeta");
+let srtDirty = false;
+function fmtSrtTime(sec) {
+  sec = Math.max(0, Number(sec) || 0);
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  const ms = Math.round((sec - Math.floor(sec)) * 1000);
+  return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0")+","+String(ms).padStart(3,"0");
+}
+function serializeSrt(cues) {
+  return cues.map((c, i) => (i+1) + "\n" + fmtSrtTime(c.start) + " --> " + fmtSrtTime(c.end) + "\n" + String(c.text || "").replace(/<br\s*\/?>/gi, "\n") + "\n").join("\n");
+}
+function renderSrtEditor() {
+  if (!srtList) return;
+  srtMeta.textContent = SRT_CUES.length ? (SRT_CUES.length + " cues" + (srtDirty ? " · unsaved" : "")) : "No cues loaded.";
+  srtList.innerHTML = "";
+  SRT_CUES.forEach((cue, i) => {
+    const row = document.createElement("div");
+    row.className = "se-row" + ((at >= cue.start && at < cue.end) ? " active" : "");
+    row.innerHTML = '<div class="se-meta"><span class="se-idx">#'+(i+1)+'</span>'
+      + '<label class="se-small">start <input type="number" step="0.05" min="0" value="'+cue.start.toFixed(3)+'" data-k="start"></label>'
+      + '<label class="se-small">end <input type="number" step="0.05" min="0" value="'+cue.end.toFixed(3)+'" data-k="end"></label>'
+      + '<button class="se-btn" data-act="seek">Seek</button>'
+      + '<button class="se-btn" data-act="del">Del</button></div>'
+      + '<textarea data-k="text"></textarea>';
+    row.querySelector("textarea").value = String(cue.text || "").replace(/<br\s*\/?>/gi, "\n");
+    row.addEventListener("click", (e) => { if (e.target.closest("input,textarea,button")) return; seek(cue.start, true); });
+    row.querySelectorAll("input,textarea").forEach((el) => {
+      el.addEventListener("input", () => {
+        const k = el.getAttribute("data-k");
+        if (k === "text") cue.text = el.value.replace(/\n/g, "<br>");
+        else cue[k] = Math.max(0, Number(el.value) || 0);
+        if (cue.end < cue.start) cue.end = cue.start;
+        srtDirty = true;
+        srtMeta.textContent = SRT_CUES.length + " cues · unsaved";
+        updateSrt(at);
+      });
+    });
+    row.querySelector('[data-act="seek"]').addEventListener("click", (e) => { e.stopPropagation(); seek(cue.start, true); });
+    row.querySelector('[data-act="del"]').addEventListener("click", (e) => {
+      e.stopPropagation(); SRT_CUES.splice(i, 1); srtDirty = true; renderSrtEditor(); updateSrt(at);
+    });
+    srtList.appendChild(row);
+  });
+}
+function openSrtEditor(on) {
+  if (!srtEdit) return;
+  srtEdit.classList.toggle("on", on);
+  if (on) renderSrtEditor();
+}
+if (srtEditBtn) srtEditBtn.addEventListener("click", () => openSrtEditor(!srtEdit.classList.contains("on")));
+if (srtCloseBtn) srtCloseBtn.addEventListener("click", () => openSrtEditor(false));
+if (srtAddBtn) srtAddBtn.addEventListener("click", () => {
+  const start = Math.max(0, at);
+  SRT_CUES.push({ start, end: Math.min(DURATION || start + 2, start + 2), text: "New caption" });
+  SRT_CUES.sort((a,b)=>a.start-b.start);
+  srtDirty = true; renderSrtEditor(); updateSrt(at);
+});
+if (srtSaveBtn) srtSaveBtn.addEventListener("click", async () => {
+  srtSaveBtn.textContent = "Saving...";
+  try {
+    const res = await fetch("/api/captions.srt", { method: "PUT", headers: { "Content-Type": "text/plain; charset=utf-8" }, body: serializeSrt(SRT_CUES) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success === false) throw new Error(data.error || ("HTTP " + res.status));
+    srtDirty = false;
+    srtSaveBtn.textContent = "Saved";
+    setTimeout(() => { srtSaveBtn.textContent = "Save"; }, 1200);
+    renderSrtEditor();
+  } catch (e) {
+    srtSaveBtn.textContent = "Error";
+    setTimeout(() => { srtSaveBtn.textContent = "Save"; }, 1500);
+    console.error(e);
+  }
+});
 
 async function drawAt(t) {
   updateSrt(t);
