@@ -170,6 +170,8 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .tlinner { position:relative; }
   .ruler { position:relative; height:22px; color:var(--text-3); font-family:ui-monospace,monospace; font-size:11px; }
   .ruler .tick { position:absolute; top:12px; width:1px; height:6px; background:var(--ink-500); }
+  .ruler .tlmarker { position:absolute; top:12px; width:2px; height:8px; background:var(--amber); opacity:.5; }
+  .ruler .tlmarker.on { opacity:1; box-shadow:0 0 4px var(--amber); }
   .ruler .ticklab { position:absolute; top:0; transform:translateX(3px); }
   .trackrow { position:relative; }
   .trackrow.cap { height:28px; } .trackrow.gfx { height:28px; }
@@ -178,15 +180,18 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .trackrow.vox { height:28px; } .trackrow.sfx { height:28px; }
   .chip-vox { background:#1d3a52; color:#bcd9f5; } .chip-sfx { background:#4a3517; color:#f5d9ae; }
   .chip-mus { background:rgba(35,84,58,.88); color:#c9f2dc; height:19px; line-height:19px; }
-  .chip { position:absolute; top:4px; height:20px; border-radius:4px; padding:0 8px; font-size:11px; line-height:20px;
-    overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .chip { position:absolute; top:4px; height:20px; border-radius:6px; padding:0 8px; font-size:11px; line-height:20px;
+    overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+    border:1px solid rgba(255,255,255,.14); box-shadow:0 1px 2px rgba(0,0,0,.35); }
+  .chip:hover { filter:brightness(1.25); box-shadow:0 2px 6px rgba(0,0,0,.5); }
   .chip-cap { background:#6a5bc0; color:#f2eefc; }
   .chip-gfx { background:#b45a7d; color:#f2eefc; }
   .chip-pending { background:var(--red); border:0; color:#fff; cursor:default; }
   .chip-pending.is-rendering { background:var(--amber); color:#121214; }
   .chip-pending.is-error { background:var(--red); color:#fff; }
   .chip-pending.is-done { background:var(--ink-400); color:var(--text-1); }
-  .vidblock { position:absolute; top:2px; height:68px; border-radius:4px; border-right:1px solid var(--ink-000);
+  .vidblock { position:absolute; top:2px; height:68px; border-radius:6px;
+    border:1px solid rgba(255,255,255,.14);
     background-color:#2b4a73; background-size:cover; background-position:center; overflow:hidden; }
   .vidblock span { position:absolute; left:8px; top:4px; font-size:11px; font-weight:600; color:#fff;
     text-shadow:0 1px 3px rgba(0,0,0,.9), 0 0 6px rgba(0,0,0,.7); white-space:nowrap; }
@@ -1041,6 +1046,27 @@ function layoutTimeline() {
     lab.style.left = (t * pxPerSec) + "px";
     lab.textContent = fmtSec(t);
     ruler.appendChild(lab);
+  }
+  // Scene + asset boundary markers (deduped by time). Hover shows the id/label.
+  const mkItems = [];
+  for (const sc of SCENES) if (sc.duration && sc.duration > 0) mkItems.push({ t: sc.start, e: sc.start + sc.duration, label: sc.id });
+  for (const w of CAPS) if (w.end > w.start) mkItems.push({ t: w.start, e: w.end, label: w.label });
+  for (const g of GFX) if (g.end > g.start) mkItems.push({ t: g.start, e: g.end, label: g.label });
+  for (const t of VOX) if (t.end > t.start) mkItems.push({ t: t.start, e: t.end, label: t.label });
+  for (const t of SFXL) if (t.end > t.start) mkItems.push({ t: t.start, e: t.end, label: t.label });
+  for (const p of PENDING) if (p.end > p.start) mkItems.push({ t: p.start, e: p.end, label: p.dataset.label || "TTS" });
+  const mkSeen = new Set();
+  for (const it of mkItems) {
+    for (const t of [it.t, it.e]) {
+      if (!isFinite(t) || t < 0 || t > DURATION || mkSeen.has(t)) continue;
+      mkSeen.add(t);
+      const d = document.createElement("div");
+      d.className = "tlmarker";
+      d.style.left = (t * pxPerSec) + "px";
+      d.title = it.label || "marker";
+      if (t === it.t && at >= it.t && at < it.e) d.classList.add("on");
+      ruler.appendChild(d);
+    }
   }
   const rowCap = $("rowCap"), rowGfx = $("rowGfx"), rowVid = $("rowVid"), rowTts = $("rowTts");
   const rowVox = $("rowVox"), rowSfx = $("rowSfx");
