@@ -92,6 +92,9 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
     background-size:cover; background-position:center; background-color:var(--ink-300); }
   .scenerow .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
   .scenerow .du { font-family:ui-monospace,monospace; font-size:11px; color:var(--text-3); font-variant-numeric:tabular-nums; }
+  .scenerow .cpy { display:none; margin-left:6px; font-size:11px; color:var(--text-3); cursor:pointer; user-select:none; }
+  .scenerow:hover .cpy { display:inline; }
+  .scenerow .cpy:hover { color:var(--text-1); }
   .rail .meta { margin-top:auto; padding:12px 16px; border-top:1px solid var(--ink-400); color:var(--text-3);
     font-size:12px; line-height:1.7; }
   .rail .meta b { color:var(--text-2); font-weight:500; }
@@ -152,6 +155,9 @@ function shell(opts: { title: string; nav: string; body: string; script: string;
   .tbtn:focus-visible { outline:2px solid var(--amber); outline-offset:1px; }
   .tbtn.on { color:var(--amber); }
   .tbtn svg { display:block; }
+  #gotot { background:var(--ink-300); border:1px solid var(--ink-400); border-radius:8px; color:var(--text-1);
+    font:inherit; font-size:12px; padding:0 8px; outline:none; }
+  #gotot:focus { border-color:var(--amber); }
   .trow input[type=range] { width:140px; accent-color:var(--amber); }
   .tlbody { display:flex; flex:1; min-height:0; padding:12px 16px 12px 0; }
   .thead-col { width:104px; flex:0 0 auto; padding-left:16px; overflow:hidden; }
@@ -343,7 +349,9 @@ export function livePage(reload: boolean, opts?: { srt?: boolean }): string {
         <button class="tbtn" id="nextF" title="Next frame (Right arrow)"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M5 2.8v10.4L12.5 8z"/></svg></button>
         <button class="tbtn" id="toEnd" title="Go to end (End)"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M11.2 2.5H13v11h-1.8z"/><path d="M2.5 2.8v10.4L10 8z"/></svg></button>
       </div>
+      <input id="gotot" placeholder="go to" title="Jump to time (seconds)" aria-label="Go to time" style="width:64px">
       <button class="tbtn" id="loop" title="Loop playback (L)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13.2 6.2A5 5 0 1 0 13.5 9"/><path d="M13.6 2.8v3.6h-3.6" fill="none"/></svg></button>
+      <button class="tbtn" id="speedBtn" title="Playback speed (click to cycle)">1×</button>
       <input type="range" id="zoom" min="6" max="160" step="1" value="24" title="Timeline zoom" aria-label="Timeline zoom">
     </div>
     <div class="tlbody">
@@ -376,6 +384,7 @@ export function livePage(reload: boolean, opts?: { srt?: boolean }): string {
 import { FrameDraw } from "/api/frame-draw.js";
 const c = $("c"), hint = $("hint"), stage = $("stage"), fitpill = $("fitpill");
 const playBtn = $("play"), tc = $("tc"), dur = $("dur");
+const speedBtn = $("speedBtn"), gotot = $("gotot");
 const tlinner = $("tlinner"), tlscroll = $("tlscroll"), head = $("head");
 // Fixed-height panel: tracks scroll internally; keep the header column
 // aligned by mirroring the vertical scroll (headers never scroll alone).
@@ -519,6 +528,8 @@ function setupPlayTracks(d) {
   voiceRanges = (d.audioTracks || []).filter((x) => x.kind === "voice").sort((a, b) => a.start - b.start);
 }
 let playing = false, looping = false, raf = 0, at = 0, lastTick = 0;
+const SPEED_CYCLE = [0.5, 1, 1.5, 2, 4];
+let speed = 1;
 let drawing = false, queuedDraw = false, failed = false;
 let drawMs = 0, lastStatus = 0;
 let SCENES = [], sceneRows = [], SECTIONS = [], CAPS = [], GFX = [], PENDING = [], VOX = [], SFXL = [], MUSL = [], zoomMode = 0, pxPerSec = 24;
@@ -781,7 +792,7 @@ function tick(now) {
   // dt accumulation before the context exists / after a re-anchor gap.
   if (actx && actx.state === "running" && schedAnchorCtx >= 0) {
     at = schedAnchor + (actx.currentTime - schedAnchorCtx);
-  } else at = at + dt;
+  } else at = at + dt * speed;
   if (at >= DURATION) {
     if (looping) { at = 0; syncTracks(0); }
     else { setPlaying(false); seek(DURATION); return; }
@@ -814,6 +825,20 @@ $("toEnd").addEventListener("click", () => { setPlaying(false); seek(DURATION); 
 $("loop").addEventListener("click", (e) => {
   looping = !looping;
   e.currentTarget.classList.toggle("on", looping);
+});
+$("speedBtn").addEventListener("click", () => {
+  const i = SPEED_CYCLE.indexOf(speed);
+  speed = SPEED_CYCLE[(i + 1) % SPEED_CYCLE.length];
+  speedBtn.textContent = speed + "\u00d7";
+});
+if (gotot) gotot.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  const raw = (gotot.value || "").trim();
+  let t = NaN;
+  if (/^\d+(\.\d+)?$/.test(raw)) t = Number(raw);
+  else { const m = raw.match(/^(\d+):(\d+)(?::(\d+(?:\.\d+)?))?$/); if (m) t = Number(m[1]) * 3600 + Number(m[2]) * 60 + (m[3] ? Number(m[3]) : 0); }
+  if (isFinite(t)) { seek(Math.max(0, Math.min(DURATION || t, t))); gotot.value = ""; }
+  gotot.blur();
 });
 
 addEventListener("keydown", (e) => {
@@ -1314,6 +1339,12 @@ async function init() {
       du.className = "du";
       du.textContent = s.duration.toFixed(1) + "s";
       b.appendChild(thumb); b.appendChild(nm); b.appendChild(du);
+      const cp = document.createElement("span");
+      cp.className = "cpy";
+      cp.textContent = "\u29C9";
+      cp.title = "Copy scene id";
+      cp.addEventListener("click", (e) => { e.stopPropagation(); try { navigator.clipboard.writeText(s.id); } catch {} cp.textContent = "\u2713"; setTimeout(() => { cp.textContent = "\u29C9"; }, 1200); });
+      b.appendChild(cp);
       b.addEventListener("click", () => { setPlaying(false); seek(s.start); });
       railScenes.appendChild(b);
       return b;
