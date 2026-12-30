@@ -680,7 +680,7 @@ function fmtSrtTime(sec) {
   return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0")+","+String(ms).padStart(3,"0");
 }
 function serializeSrt(cues) {
-  return cues.map((c, i) => (i+1) + "\n" + fmtSrtTime(c.start) + " --> " + fmtSrtTime(c.end) + "\n" + String(c.text || "").replace(/<br\s*\/?>/gi, "\n") + "\n").join("\n");
+  return cues.map((c, i) => (i+1) + "\\n" + fmtSrtTime(c.start) + " --> " + fmtSrtTime(c.end) + "\\n" + String(c.text || "").replace(/<br\\s*\\/?>/gi, "\\n") + "\\n").join("\\n");
 }
 function renderSrtEditor() {
   if (!srtList) return;
@@ -695,12 +695,12 @@ function renderSrtEditor() {
       + '<button class="se-btn" data-act="seek">Seek</button>'
       + '<button class="se-btn" data-act="del">Del</button></div>'
       + '<textarea data-k="text"></textarea>';
-    row.querySelector("textarea").value = String(cue.text || "").replace(/<br\s*\/?>/gi, "\n");
+    row.querySelector("textarea").value = String(cue.text || "").replace(/<br\\s*\\/?>/gi, "\\n");
     row.addEventListener("click", (e) => { if (e.target.closest("input,textarea,button")) return; seek(cue.start, true); });
     row.querySelectorAll("input,textarea").forEach((el) => {
       el.addEventListener("input", () => {
         const k = el.getAttribute("data-k");
-        if (k === "text") cue.text = el.value.replace(/\n/g, "<br>");
+        if (k === "text") cue.text = el.value.replace(/\\n/g, "<br>");
         else cue[k] = Math.max(0, Number(el.value) || 0);
         if (cue.end < cue.start) cue.end = cue.start;
         srtDirty = true;
@@ -1054,7 +1054,7 @@ function layoutTimeline() {
   for (const g of GFX) if (g.end > g.start) mkItems.push({ t: g.start, e: g.end, label: g.label });
   for (const t of VOX) if (t.end > t.start) mkItems.push({ t: t.start, e: t.end, label: t.label });
   for (const t of SFXL) if (t.end > t.start) mkItems.push({ t: t.start, e: t.end, label: t.label });
-  for (const p of PENDING) if (p.end > p.start) mkItems.push({ t: p.start, e: p.end, label: p.dataset.label || "TTS" });
+  for (const p of PENDING) if (p.end > p.start) mkItems.push({ t: p.start, e: p.end, label: p.label || "TTS" });
   const mkSeen = new Set();
   for (const it of mkItems) {
     for (const t of [it.t, it.e]) {
