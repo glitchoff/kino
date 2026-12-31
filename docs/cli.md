@@ -30,6 +30,7 @@ composition, `serve.ts` previews it, and media lives in conventional subfolders.
 npx kino new my-video
 npx kino my-video            # render (default output: renders/out.mp4)
 npx kino preview my-video    # live studio
+npx kino import ~/footage/clip.mp4 --dir my-video   # copies into clips/raw/, prints clips.raw.clip
 npx kino version save --dir my-video "first cut"
 npx kino version list --dir my-video
 npx kino version restore <commit> --dir my-video

@@ -354,6 +354,29 @@ async function main() {
     process.exit(result.exitCode);
   }
 
+  if (args[0] === "import") {
+    const dirIdx = args.findIndex((a) => a === "--dir" || a === "-C");
+    const toIdx = args.findIndex((a) => a === "--to");
+    const dir = dirIdx !== -1 && args[dirIdx + 1] ? args[dirIdx + 1] : process.cwd();
+    const to = toIdx !== -1 && args[toIdx + 1] ? args[toIdx + 1] : undefined;
+    const force = args.includes("--force") || args.includes("-f");
+    const files = args.slice(1).filter((a) => !a.startsWith("-") && a !== dir && a !== to);
+    if (!files.length) {
+      console.error("Usage: npx kino import <file...> [--dir <folder>] [--to <subdir>] [--force]");
+      process.exit(1);
+    }
+    try {
+      const { importMedia } = await import("./pipeline/project.js");
+      for (const r of importMedia(files, dir, { to, force })) {
+        console.log(`[kino] ${r.toRel}  ->  ${r.variable}`);
+      }
+      return;
+    } catch (err: any) {
+      console.error(`[kino] Error: ${err.message}`);
+      process.exit(1);
+    }
+  }
+
   if (args[0] === "version") {
     const sub = args[1];
     const dirIdx = args.findIndex((a) => a === "--dir" || a === "-C");
@@ -472,6 +495,7 @@ async function main() {
     preview <file>|<folder>  Serve the live preview at /live (browser-drawn frames, watched by default; Export renders the full-size MP4)
     new <folder>           Scaffold a folder composition (git repo + index.ts/serve.ts + assets/ clips/ tts/ renders/ cache/)
     version <save|list|restore>  Git-backed save points for a folder composition
+    import <file...> [--dir <folder>] [--to <subdir>] [--force]  Copy media into the project (prints the registry variable)
     doctor                 Check Kino, FFmpeg, browser, and optional tools; print pass/warn/fail with fixes
     setup [browser]        Download Chrome for HTML elements (no-op if already installed; also happens automatically on first HTML render)
     setup ffmpeg           Verify the ffmpeg kino will use (ffmpeg-static from node_modules, FFMPEG_PATH, or system ffmpeg)

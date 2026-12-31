@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 
 /**
  * Folder compositions: a composition is a project folder.
@@ -370,6 +370,83 @@ export function versionRestore(dir: string, ref: string): string {
   if (dirty) versionSave(root, "auto-save before restore");
   execFileSync("git", ["-C", root, "checkout", ref, "--", "."], { stdio: "ignore" });
   return gitIn(root, ["rev-parse", "--short", "HEAD"]);
+}
+
+// ── Managed import (`kino import`) ──────────────────────────────────────────
+
+const GROUP_BY_EXT: Record<string, string> = {
+  // images
+  ".jpg": "assets/images", ".jpeg": "assets/images", ".png": "assets/images",
+  ".webp": "assets/images", ".gif": "assets/images", ".svg": "assets/images",
+  ".avif": "assets/images",
+  // audio
+  ".mp3": "assets/audio", ".ogg": "assets/audio", ".m4a": "assets/audio",
+  ".flac": "assets/audio", ".aac": "assets/audio",
+  // voice renders (wav defaults to tts/ — synthesized speech is wav)
+  ".wav": "tts",
+  // video source clips
+  ".mp4": "clips/raw", ".mov": "clips/raw", ".mkv": "clips/raw",
+  ".webm": "clips/raw", ".avi": "clips/raw", ".m4v": "clips/raw",
+  // fonts
+  ".ttf": "assets/fonts", ".otf": "assets/fonts", ".woff": "assets/fonts", ".woff2": "assets/fonts",
+  // data sidecars
+  ".json": "assets/data", ".srt": "assets/data", ".vtt": "assets/data",
+  ".txt": "assets/data", ".csv": "assets/data",
+};
+
+/** Conventional group subdir for a media file, by extension. */
+export function mediaGroupFor(file: string): string {
+  return GROUP_BY_EXT[extname(file).toLowerCase()] ?? "assets";
+}
+
+/** Registry expression for a project-relative media path. */
+export function registryVarFor(relPath: string): string {
+  const parts = relPath.split("/");
+  const group = parts[0] === "tts" ? "ttsMedia" : parts[0];
+  const dirs = parts.slice(1, -1).map(mediaVarName);
+  const file = mediaVarName(basename(relPath).replace(/\.[^.]+$/, ""));
+  return [group, ...dirs, file].filter(Boolean).join(".");
+}
+
+export interface ImportMediaOptions {
+  /** Destination subdir (root-relative), overrides extension classification. */
+  to?: string;
+  /** Overwrite an existing destination file. */
+  force?: boolean;
+}
+
+export interface ImportedMedia {
+  from: string;
+  /** Destination path relative to the project root. */
+  toRel: string;
+  /** Registry variable expression, e.g. `clips.raw.myClip`. */
+  variable: string;
+}
+
+/**
+ * Copy media files into the project folder's conventional subdir (by type,
+ * or `opts.to`) and report the registry variable for each. Existing
+ * destinations are an error unless `force`.
+ */
+export function importMedia(files: string[], root: string, opts: ImportMediaOptions = {}): ImportedMedia[] {
+  const rootAbs = resolve(root);
+  const out: ImportedMedia[] = [];
+  for (const file of files) {
+    const from = resolve(file);
+    if (!existsSync(from) || !statSync(from).isFile()) {
+      throw new Error(`import: no such file: ${file}`);
+    }
+    const subdir = opts.to ? opts.to.replace(/^\//, "").replace(/\/$/, "") : mediaGroupFor(from);
+    const destAbs = join(rootAbs, subdir, basename(from));
+    if (existsSync(destAbs) && !opts.force) {
+      throw new Error(`import: ${relative(rootAbs, destAbs)} already exists (use --force to overwrite)`);
+    }
+    mkdirSync(dirname(destAbs), { recursive: true });
+    copyFileSync(from, destAbs);
+    const toRel = relative(rootAbs, destAbs).split(sep).join("/");
+    out.push({ from, toRel, variable: registryVarFor(toRel) });
+  }
+  return out;
 }
 
 /** List entries present in a resolved folder (for diagnostics). */

@@ -31,6 +31,22 @@ my-video/
 └── cache/         render/segment caches — gitignored
 ```
 
+## Importing media (`kino import`)
+
+`kino import <file…>` copies media into the right conventional subfolder
+(by type: video → `clips/raw/`, images → `assets/images/`, audio →
+`assets/audio/`, fonts → `assets/fonts/`, data → `assets/data/`, wav →
+`tts/`) and prints the registry variable to paste into your composition:
+
+```bash
+npx kino import ~/footage/My-Clip.mp4 poster.png --dir my-video
+# [kino] clips/raw/My-Clip.mp4  ->  clips.raw.myClip
+# [kino] assets/images/poster.png  ->  assets.images.poster
+```
+
+Options: `--dir <folder>` (default cwd), `--to <subdir>` (override the
+classification), `--force` (overwrite an existing destination).
+
 ## `index.ts` — settings + composition
 
 The entry exports the composition as default, and may export `settings`

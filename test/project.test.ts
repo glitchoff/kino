@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   COMPOSITION_SUBDIRS,
+  importMedia,
   initCompositionFolder,
   mediaVarName,
   registerProject,
@@ -72,6 +73,31 @@ describe("media registry scanning", () => {
     expect(mediaVarName("my-source_clip")).toBe("mySourceClip");
     expect(mediaVarName("en-us")).toBe("enUs");
     expect(mediaVarName("poster")).toBe("poster");
+  });
+});
+
+describe("importMedia", () => {
+  it("classifies by type, copies, and reports the registry variable", () => {
+    touch("inbox/My Clip.MP4");
+    touch("inbox/poster background.png");
+    touch("inbox/line.wav");
+    const res = importMedia(
+      [join(root, "inbox/My Clip.MP4"), join(root, "inbox/poster background.png"), join(root, "inbox/line.wav")],
+      root
+    );
+    expect(res[0].toRel).toBe("clips/raw/My Clip.MP4");
+    expect(res[0].variable).toBe("clips.raw.myClip");
+    expect(res[1].variable).toBe("assets.images.posterBackground");
+    expect(res[2].variable).toBe("ttsMedia.line");
+    expect(existsSync(join(root, "clips/raw/My Clip.MP4"))).toBe(true);
+  });
+
+  it("refuses to overwrite unless forced; --to overrides the group", () => {
+    touch("a.mp4");
+    importMedia([join(root, "a.mp4")], root);
+    expect(() => importMedia([join(root, "a.mp4")], root)).toThrow(/already exists/);
+    const res = importMedia([join(root, "a.mp4")], root, { to: "clips/selects", force: true });
+    expect(res[0].variable).toBe("clips.selects.a");
   });
 });
 
