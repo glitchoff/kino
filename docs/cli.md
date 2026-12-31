@@ -22,7 +22,8 @@ defaults resolve, and helpers such as `voice()` can be awaited.
 ## Folder compositions
 
 A composition can also be a project folder. `kino new <folder>` scaffolds one
-(a git repo, when git is available): `index.ts` holds the settings and the
+(it asks about initializing git for save points on a terminal; `--git` /
+`--no-git` decide upfront, non-interactive runs skip it): `index.ts` holds the settings and the
 composition, `serve.ts` previews it, and media lives in conventional subfolders.
 
 ```bash

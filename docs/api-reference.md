@@ -473,8 +473,10 @@ variable-name conversion (`my-clip.mp4` → `myClip`).
 
 Scaffolds a folder composition: conventional subdirectories
 (`assets/images|audio|fonts|data`, `clips/raw|selects`, `tts/`, `renders/`,
-`cache/`), starter `index.ts` + `serve.ts`, a `.gitignore`, and a git repo
-when git is available. Returns `{ root, createdDirs, starterEntry, gitInitialized }`.
+`cache/`), starter `index.ts` + `serve.ts`, and a `.gitignore`. A git repo is
+created **only** with `{ git: true }` — scaffolding never initializes one
+implicitly (the CLI asks on a TTY, honors `--git`/`--no-git`, and skips
+otherwise). Returns `{ root, createdDirs, starterEntry, gitInitialized }`.
 Backs `kino new <folder>`.
 
 ### `resolveCompositionInput(input)` / `compositionPaths(root)`

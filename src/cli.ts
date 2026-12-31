@@ -384,17 +384,29 @@ async function main() {
   }
 
   if (args[0] === "new" || args[0] === "init") {
-    const target = args[1];
+    const target = args.slice(1).find((a) => !a.startsWith("-"));
     if (!target) {
-      console.error("Usage: npx kino new <folder>");
+      console.error("Usage: npx kino new <folder> [--git|--no-git]");
       process.exit(1);
     }
     try {
-      const res = initCompositionFolder(target);
+      // Git is opt-in: --git forces it, --no-git skips it, otherwise ask on a
+      // TTY; non-interactive runs never create a repo implicitly.
+      let wantGit = args.includes("--git");
+      if (!wantGit && !args.includes("--no-git") && process.stdin.isTTY) {
+        const { createInterface } = await import("node:readline");
+        const rl = createInterface({ input: process.stdin, output: process.stdout });
+        const ans = await new Promise<string>((res) =>
+          rl.question(`Initialize a git repo in ${target} for save points? [y/N] `, res)
+        );
+        rl.close();
+        wantGit = /^y(es)?$/i.test(ans.trim());
+      }
+      const res = initCompositionFolder(target, { git: wantGit });
       console.log(`[kino] Composition folder ready at ${res.root}`);
       for (const d of COMPOSITION_SUBDIRS) console.log(`  ${d}/`);
       if (res.starterEntry) console.log(`  index.ts + serve.ts (starter)`);
-      console.log(`  git: ${res.gitInitialized ? "repo initialized (save points ready)" : "not a git repo (git unavailable or already one)"}`);
+      console.log(`  git: ${res.gitInitialized ? "repo initialized (save points ready)" : "skipped — run `git init` there later if you want save points"}`);
       console.log(`Render with: npx kino ${target}`);
       return;
     } catch (err: any) {

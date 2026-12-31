@@ -9,7 +9,7 @@ from there, so a project renders identically from any working directory.
 ## Scaffold one
 
 ```bash
-npx kino new my-video        # creates ./my-video (+ a git repo, if git exists)
+npx kino new my-video        # creates ./my-video (asks about git on a terminal; --git / --no-git to decide upfront)
 npx kino my-video            # render (default output: renders/out.mp4)
 npx kino preview my-video    # live studio (same /live as file compositions)
 ```
@@ -135,10 +135,13 @@ shows the current shape) when you want `node serve.ts` previewing.
 
 ## Save points are git
 
-`kino new` initializes a git repo, so save points are ordinary commits
-(git stores the diffs). `renders/` and `cache/` are gitignored.
+Save points are ordinary git commits (git stores the diffs), so the folder
+needs to be a git repo. `kino new` never creates one implicitly: it asks on
+a terminal (`--git` / `--no-git` decide upfront), and non-interactive runs
+skip it. `renders/` and `cache/` are gitignored either way.
 
 ```bash
+git init my-video                                    # once, if you skipped it at scaffold
 npx kino version save --dir my-video "first cut"     # commit sources
 npx kino version list --dir my-video                 # history
 npx kino version restore <commit> --dir my-video     # auto-saves current state first

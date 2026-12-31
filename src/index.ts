@@ -11,6 +11,7 @@ export {
   assets,
   clips,
   ttsMedia,
+  assertGitRepo,
   compositionPaths,
   gitIn,
   initCompositionFolder,
@@ -27,6 +28,7 @@ export {
 export type {
   CompositionDirKey,
   CompositionSettings,
+  InitCompositionFolderOptions,
   InitCompositionFolderResult,
   ResolvedCompositionInput,
 } from "./pipeline/project.js";

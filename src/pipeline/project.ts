@@ -259,6 +259,12 @@ const { default: comp } = await import("./index.ts");
 await serve(comp, { port: 3333 });
 `;
 
+export interface InitCompositionFolderOptions {
+  /** Initialize a git repo (save points need one). Default false — scaffolding
+   *  never creates a repo implicitly; the CLI asks (TTY) or honors --git. */
+  git?: boolean;
+}
+
 export interface InitCompositionFolderResult {
   root: string;
   createdDirs: string[];
@@ -269,9 +275,9 @@ export interface InitCompositionFolderResult {
 /**
  * Scaffold a folder composition: conventional subdirs, starter `index.ts`
  * (settings + composition) and `serve.ts`, a `.gitignore` for renders/cache,
- * and a git repo (save points are commits) when git is available.
+ * and — only when `opts.git` is set — a git repo (save points are commits).
  */
-export function initCompositionFolder(dir: string): InitCompositionFolderResult {
+export function initCompositionFolder(dir: string, opts: InitCompositionFolderOptions = {}): InitCompositionFolderResult {
   const root = resolve(dir);
   mkdirSync(root, { recursive: true });
   const createdDirs: string[] = [];
@@ -294,7 +300,7 @@ export function initCompositionFolder(dir: string): InitCompositionFolderResult 
   }
 
   let gitInitialized = false;
-  if (!existsSync(join(root, ".git"))) {
+  if (opts.git && !existsSync(join(root, ".git"))) {
     try {
       execFileSync("git", ["init", "-q", root], { stdio: "ignore" });
       gitInitialized = true;
@@ -312,8 +318,20 @@ export function gitIn(dir: string, args: string[]): string {
 
 const SAVE_PATHS = ["index.ts", "serve.ts", "comp.ts", "assets", "clips", "tts"];
 
+/** Throw a friendly error when `dir` is not inside a git repo. */
+export function assertGitRepo(dir: string): void {
+  try {
+    gitIn(resolve(dir), ["rev-parse", "--git-dir"]);
+  } catch {
+    throw new Error(
+      `${dir} is not a git repo, so save points are unavailable. Run \`git init ${dir}\` (or scaffold with \`kino new --git\`) first.`
+    );
+  }
+}
+
 /** Save point: commit current sources (and tracked media) to git. */
 export function versionSave(dir: string, message?: string): string {
+  assertGitRepo(dir);
   const root = resolve(dir);
   const existing = SAVE_PATHS.filter((p) => existsSync(join(root, p)));
   execFileSync("git", ["-C", root, "add", "-A", "--", ...existing], { stdio: "ignore" });
@@ -346,6 +364,7 @@ export function versionList(dir: string): string {
  * restoring the pre-restore commit.
  */
 export function versionRestore(dir: string, ref: string): string {
+  assertGitRepo(dir);
   const root = resolve(dir);
   const dirty = gitIn(root, ["status", "--porcelain", "--", ...SAVE_PATHS]);
   if (dirty) versionSave(root, "auto-save before restore");

@@ -85,5 +85,15 @@ describe("initCompositionFolder", () => {
     expect(existsSync(join(target, ".gitignore"))).toBe(true);
     const gi = readFileSync(join(target, ".gitignore"), "utf8");
     expect(gi).toContain("renders/");
+    // No git repo by default — scaffolding must not git-init implicitly.
+    expect(existsSync(join(target, ".git"))).toBe(false);
+    expect(res.gitInitialized).toBe(false);
+  });
+
+  it("creates a git repo only when asked", () => {
+    const target = join(root, "with-git");
+    const res = initCompositionFolder(target, { git: true });
+    // git may be unavailable in some environments; then it reports false.
+    if (res.gitInitialized) expect(existsSync(join(target, ".git"))).toBe(true);
   });
 });
