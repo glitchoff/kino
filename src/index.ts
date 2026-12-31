@@ -1,6 +1,35 @@
 // ── Render pipeline ──────────────────────────────────────────────────────────
 // The core loop: build a composition, render it, preview it live.
 export { render, compile, exportComposition } from "./pipeline/index.js";
+// ── Folder compositions ──────────────────────────────────────────────────────
+// A composition may be a folder (index.ts + assets/ clips/ tts/ renders/
+// cache/); assets/clips/ttsMedia auto-scan the project root. See project.ts.
+export {
+  COMPOSITION_DIRS,
+  COMPOSITION_ENTRY_CANDIDATES,
+  COMPOSITION_SUBDIRS,
+  assets,
+  clips,
+  ttsMedia,
+  compositionPaths,
+  gitIn,
+  initCompositionFolder,
+  listCompositionFolder,
+  mediaVarName,
+  projectRoot,
+  registerProject,
+  resolveCompositionInput,
+  scanMediaGroup,
+  versionList,
+  versionRestore,
+  versionSave,
+} from "./pipeline/project.js";
+export type {
+  CompositionDirKey,
+  CompositionSettings,
+  InitCompositionFolderResult,
+  ResolvedCompositionInput,
+} from "./pipeline/project.js";
 export { serve } from "./pipeline/serve.js";
 export type { ServeOptions, ServeHandle } from "./pipeline/serve.js";
 export { renderAudio, renderTts } from "./pipeline/render-audio.js";

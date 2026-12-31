@@ -840,8 +840,8 @@ if (gotot) gotot.addEventListener("keydown", (e) => {
   if (e.key !== "Enter") return;
   const raw = (gotot.value || "").trim();
   let t = NaN;
-  if (/^\d+(\.\d+)?$/.test(raw)) t = Number(raw);
-  else { const m = raw.match(/^(\d+):(\d+)(?::(\d+(?:\.\d+)?))?$/); if (m) t = Number(m[1]) * 3600 + Number(m[2]) * 60 + (m[3] ? Number(m[3]) : 0); }
+  if (/^\\d+(\\.\\d+)?$/.test(raw)) t = Number(raw);
+  else { const m = raw.match(/^(\\d+):(\\d+)(?::(\\d+(?:\\.\\d+)?))?$/); if (m) t = Number(m[1]) * 3600 + Number(m[2]) * 60 + (m[3] ? Number(m[3]) : 0); }
   if (isFinite(t)) { seek(Math.max(0, Math.min(DURATION || t, t))); gotot.value = ""; }
   gotot.blur();
 });

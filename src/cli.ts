@@ -2,12 +2,22 @@
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { readFileSync, watch } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { render, compile } from "./pipeline/index.js";
 import { renderTakumiElements } from "./pipeline/elements/takumi-elements.js";
 import { parseRenderArgs, RENDER_FLAGS, previewWatchEnabled, serveChildCommand } from "./cli-args.js";
 import { replaceTtsWithPlaceholders } from "./tts/resolve.js";
+import {
+  COMPOSITION_SUBDIRS,
+  initCompositionFolder,
+  registerProject,
+  resolveCompositionInput,
+  versionList,
+  versionRestore,
+  versionSave,
+  type CompositionSettings,
+} from "./pipeline/project.js";
 import type { KinoComposition } from "./types/index.js";
 
 async function setupBrowser(): Promise<void> {
@@ -154,7 +164,16 @@ async function setupCaptions(): Promise<void> {
  * that options are typed, defaults are resolved, and helper functions like
  * `voice()` can be awaited; a JSON file bypasses all of that.
  */
+interface LoadedComposition {
+  composition: KinoComposition;
+  settings?: CompositionSettings;
+}
+
 async function loadComposition(fullPath: string): Promise<KinoComposition> {
+  return (await loadCompositionModule(fullPath)).composition;
+}
+
+async function loadCompositionModule(fullPath: string): Promise<LoadedComposition> {
   const ext = fullPath.slice(fullPath.lastIndexOf("."));
   const isModule = [".ts", ".mts", ".js", ".mjs"].includes(ext);
 
@@ -184,7 +203,8 @@ async function loadComposition(fullPath: string): Promise<KinoComposition> {
     throw new Error(`${fullPath} did not resolve to a composition object with a \`scenes\` array.`);
   }
 
-  return value as KinoComposition;
+  const settings = mod.settings && typeof mod.settings === "object" ? (mod.settings as CompositionSettings) : undefined;
+  return { composition: value as KinoComposition, settings };
 }
 
 /**
@@ -334,6 +354,55 @@ async function main() {
     process.exit(result.exitCode);
   }
 
+  if (args[0] === "version") {
+    const sub = args[1];
+    const dirIdx = args.findIndex((a) => a === "--dir" || a === "-C");
+    const dir = dirIdx !== -1 && args[dirIdx + 1] ? args[dirIdx + 1] : ".";
+    const positional = args.slice(2).filter((a, i, arr) => !a.startsWith("-") && arr[i - 1] !== "--dir" && arr[i - 1] !== "-C");
+    try {
+      if (sub === "save") {
+        const msg = positional.join(" ") || undefined;
+        console.log(`[kino] save point ${versionSave(dir, msg)}`);
+      } else if (sub === "list" || sub === "ls") {
+        console.log(versionList(dir) || "(no save points yet)");
+      } else if (sub === "restore") {
+        const ref = positional[0];
+        if (!ref) {
+          console.error("Usage: npx kino version restore <commit> [--dir <folder>]");
+          process.exit(1);
+        }
+        versionRestore(dir, ref); console.log(`[kino] restored ${ref} (run \`kino version save\` to commit the restore)`);
+      } else {
+        console.error("Usage: npx kino version <save [msg] | list | restore <commit>> [--dir <folder>]");
+        process.exit(1);
+      }
+      return;
+    } catch (err: any) {
+      console.error(`[kino] Error: ${err.message}`);
+      process.exit(1);
+    }
+  }
+
+  if (args[0] === "new" || args[0] === "init") {
+    const target = args[1];
+    if (!target) {
+      console.error("Usage: npx kino new <folder>");
+      process.exit(1);
+    }
+    try {
+      const res = initCompositionFolder(target);
+      console.log(`[kino] Composition folder ready at ${res.root}`);
+      for (const d of COMPOSITION_SUBDIRS) console.log(`  ${d}/`);
+      if (res.starterEntry) console.log(`  index.ts + serve.ts (starter)`);
+      console.log(`  git: ${res.gitInitialized ? "repo initialized (save points ready)" : "not a git repo (git unavailable or already one)"}`);
+      console.log(`Render with: npx kino ${target}`);
+      return;
+    } catch (err: any) {
+      console.error(`[kino] Error: ${err.message}`);
+      process.exit(1);
+    }
+  }
+
   if (args[0] === "preview" || args[0] === "serve" || args[0] === "__serve") {
     const file = args.slice(1).find((a) => !a.startsWith("-"));
     if (!file) {
@@ -346,7 +415,19 @@ async function main() {
     const heightIdx = args.findIndex((a) => a === "--height");
     const height = heightIdx !== -1 && args[heightIdx + 1] ? Number(args[heightIdx + 1]) || 360 : 360;
 
-    const fullPath = resolve(file);
+    let fullPath = resolve(file);
+    try {
+      const resolved = resolveCompositionInput(fullPath);
+      fullPath = resolved.entry;
+      // Project root = the folder (file-mode: beside the file). Preset before
+      // importing the entry so the assets/clips/tts registry scans correctly.
+      registerProject(resolved.root);
+      process.env.KINO_PROJECT_ROOT = resolved.root;
+      process.chdir(resolved.root);
+    } catch (err: any) {
+      console.error(`[kino] Error: ${err.message}`);
+      process.exit(1);
+    }
 
     // The hidden __serve child is what the watcher (re)spawns; user-facing
     // `preview` goes through the watcher unless --no-watch is passed.
@@ -368,14 +449,17 @@ async function main() {
   Usage:
     npx kino <file> [options]
     npx kino render <file> [options]
-    npx kino preview <file> [--port <number>] [--height <px>] [--no-watch]
+    npx kino preview <file|folder> [--port <number>] [--height <px>] [--no-watch]
+    npx kino new <folder>   (alias: init)
     npx kino docs [topic] [--section <name>]
     npx kino doctor
     npx kino setup [all|browser|ffmpeg|tts|captions|gpucap|obscura]
 
   Commands:
     docs [topic]           Print a documentation page; no topic lists them all
-    preview <file>         Serve the live preview at /live (browser-drawn frames, watched by default; Export renders the full-size MP4)
+    preview <file>|<folder>  Serve the live preview at /live (browser-drawn frames, watched by default; Export renders the full-size MP4)
+    new <folder>           Scaffold a folder composition (git repo + index.ts/serve.ts + assets/ clips/ tts/ renders/ cache/)
+    version <save|list|restore>  Git-backed save points for a folder composition
     doctor                 Check Kino, FFmpeg, browser, and optional tools; print pass/warn/fail with fixes
     setup [browser]        Download Chrome for HTML elements (no-op if already installed; also happens automatically on first HTML render)
     setup ffmpeg           Verify the ffmpeg kino will use (ffmpeg-static from node_modules, FFMPEG_PATH, or system ffmpeg)
@@ -385,6 +469,7 @@ async function main() {
     render <file>          Render composition to video file
 
   File formats:
+    <folder>               Folder composition: index.ts (settings + composition), serve.ts, assets/ clips/ tts/ renders/ cache/
     .ts / .js / .mjs       Code composition, e.g. export default composition(...).build()
     .kino                  Pre-compiled .kino artifact (renders without recompiling)
 
@@ -404,7 +489,7 @@ async function main() {
   const parsed = parseRenderArgs(args);
   const inputPath = parsed.input ?? "";
   const opts = parsed.options;
-  const outputPath = opts.output ?? "./out.mp4";
+  let outputPath = opts.output ?? "./out.mp4";
   const isDryRun = parsed.dryRun;
   const isVerbose = opts.verbose ?? false;
   const isUnsafeInlineText = opts.unsafeInlineText ?? false;
@@ -414,7 +499,22 @@ async function main() {
     process.exit(1);
   }
 
-  const fullPath = resolve(process.cwd(), inputPath);
+  let fullPath: string;
+  let project: ReturnType<typeof resolveCompositionInput> | undefined;
+  let explicitOutput = outputPath !== "./out.mp4";
+  try {
+    const resolved = resolveCompositionInput(resolve(process.cwd(), inputPath));
+    fullPath = resolved.entry;
+    project = resolved;
+    registerProject(resolved.root);
+    process.env.KINO_PROJECT_ROOT = resolved.root;
+    if (explicitOutput) outputPath = resolve(outputPath);
+    process.chdir(resolved.root);
+    if (!explicitOutput && !resolved.isFolder) outputPath = join(resolved.root, "out.mp4");
+  } catch (err: any) {
+    console.error(`[kino] Error: ${err.message}`);
+    process.exit(1);
+  }
   const ext = fullPath.slice(-5);
   const isKinoFile = ext === ".kino";
 
@@ -431,7 +531,15 @@ async function main() {
       return;
     }
 
-    const composition = await loadComposition(fullPath);
+    const loaded = await loadCompositionModule(fullPath);
+    const composition = loaded.composition;
+    if (project?.isFolder && !explicitOutput) {
+      // Precedence: API opts / CLI -o > index.ts settings > renders/out.mp4
+      const st = loaded.settings;
+      outputPath = st?.output
+        ? resolve(project.root, st.output)
+        : join(project.root, st?.outputDir || "renders", "out.mp4");
+    }
 
     if (isUnsafeInlineText) {
       console.warn(

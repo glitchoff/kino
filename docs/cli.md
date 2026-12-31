@@ -19,6 +19,52 @@ The input can be:
 The CLI does not support JSON compositions. Author in code so options are typed,
 defaults resolve, and helpers such as `voice()` can be awaited.
 
+## Folder compositions
+
+A composition can also be a project folder. `kino new <folder>` scaffolds one
+(a git repo, when git is available): `index.ts` holds the settings and the
+composition, `serve.ts` previews it, and media lives in conventional subfolders.
+
+```bash
+npx kino new my-video
+npx kino my-video            # render (default output: renders/out.mp4)
+npx kino preview my-video    # live studio
+npx kino version save --dir my-video "first cut"
+npx kino version list --dir my-video
+npx kino version restore <commit> --dir my-video
+```
+
+```
+my-video/
+├── index.ts       settings (output dir) + the composition (default export)
+├── serve.ts       import { serve } …; await serve(comp)
+├── assets/        images/ audio/ fonts/ data/
+├── clips/         raw/ selects/
+├── tts/           per-voice subfolders
+├── renders/       finished MP4s (gitignored)
+└── cache/         render caches (gitignored)
+```
+
+Files under `assets/`, `clips/` and `tts/` are auto-detected and importable
+directly — folders mirror into nested objects, filenames are camelCased, and
+the values are paths relative to the folder (media is referenced, never copied):
+
+```ts
+import { assets, clips, composition, text } from "@glitchoff/kino";
+
+clips.raw.source;    // "clips/raw/source.mp4"
+assets.images.poster; // "assets/images/poster.jpg"
+```
+
+`index.ts` may export `settings: CompositionSettings` — `output` (default
+render path) or `outputDir` (default `renders/`). Precedence: `render()`
+options > CLI `-o` > settings > `renders/out.mp4`.
+
+Save points are git commits (`kino version save/list/restore`); restore
+auto-saves the current state first, so it is itself undoable. (TTS renders
+register as `ttsMedia` — `tts` is the builder function.) See
+[Folder compositions](./folder-compositions.md) for the full guide.
+
 ## Doctor
 
 `doctor` checks the local Kino setup and reports what is ready:

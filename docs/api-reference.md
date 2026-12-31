@@ -432,6 +432,74 @@ code.
 
 ---
 
+## Folder compositions
+
+A composition may be a project folder (see [Folder compositions](./folder-compositions.md)):
+`index.ts` holds settings and the composition, and files under `assets/`,
+`clips/` and `tts/` auto-register as importable variables. CLI equivalent:
+`kino new <folder>`, `kino <folder>`, `kino preview <folder>`.
+
+### `assets`, `clips`, `ttsMedia`
+
+Lazy media registries over the project root (see `registerProject`), scanned
+recursively on first access. Folders mirror into nested objects, filenames
+are camelCased, values are root-relative paths. Media is referenced, never
+copied. A name collision is a load-time error.
+
+```ts
+import { assets, clips, ttsMedia } from "@glitchoff/kino";
+
+clips.raw.source;          // "clips/raw/source.mp4"
+assets.images.poster;      // "assets/images/poster.jpg"
+ttsMedia.enUs.intro;       // "tts/en-us/intro.wav"
+```
+
+`ttsMedia` is named distinctly because `tts` is the TTS builder function.
+
+### `registerProject(dir)` / `projectRoot()`
+
+Set (or read) the active project root. The CLI/preview do this automatically
+before importing the entry — the folder itself, or a file's folder in
+single-file mode. In hand-written scripts, call it (or set
+`KINO_PROJECT_ROOT`) before importing anything that reads the registries.
+
+### `scanMediaGroup(root, group)` / `mediaVarName(name)`
+
+`scanMediaGroup` runs the scan for one group (`"assets" | "clips" | "tts"`)
+and returns the nested registry object. `mediaVarName` is the filename →
+variable-name conversion (`my-clip.mp4` → `myClip`).
+
+### `initCompositionFolder(dir)`
+
+Scaffolds a folder composition: conventional subdirectories
+(`assets/images|audio|fonts|data`, `clips/raw|selects`, `tts/`, `renders/`,
+`cache/`), starter `index.ts` + `serve.ts`, a `.gitignore`, and a git repo
+when git is available. Returns `{ root, createdDirs, starterEntry, gitInitialized }`.
+Backs `kino new <folder>`.
+
+### `resolveCompositionInput(input)` / `compositionPaths(root)`
+
+Resolve a file-or-folder input to `{ entry, root, isFolder }` (folder entries
+tried in order: `index.*`, `composition.*`, `main.*`). `compositionPaths`
+returns the absolute conventional locations under a root.
+
+### `CompositionSettings`
+
+What `index.ts` may export as `settings`: `output` (default render path,
+root-relative) and `outputDir` (default `"renders"`). Precedence: `render()`
+options > CLI `-o` > settings > `<outputDir>/out.mp4`.
+
+### `versionSave(dir, message?)` / `versionList(dir)` / `versionRestore(dir, ref)`
+
+Git-backed save points. `versionSave` commits current sources (index.ts,
+serve.ts, comp.ts, assets/, clips/, tts/) and returns the short hash (HEAD if
+nothing changed). `versionList` returns `git log --oneline` (empty on a fresh
+repo). `versionRestore` auto-saves dirty state first, then checks out the
+ref — commit the restore with `versionSave` to make it a new save point.
+CLI equivalents: `kino version save|list|restore [--dir <folder>]`.
+
+---
+
 ## Checking a composition
 
 ### `inspect(composition, options?)`
