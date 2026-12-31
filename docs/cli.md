@@ -63,7 +63,7 @@ options > CLI `-o` > settings > `renders/out.mp4`.
 Save points are git commits (`kino version save/list/restore`); restore
 auto-saves the current state first, so it is itself undoable. (TTS renders
 register as `ttsMedia` — `tts` is the builder function.) See
-[Folder compositions](./folder-compositions.md) for the full guide.
+[Folder structure guide](./folder-compositions.md) for the full guide.
 
 ## Doctor
 

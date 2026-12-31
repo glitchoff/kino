@@ -22,7 +22,7 @@ builder, reusable pieces), [Content](./content.md) (text, images, video,
 shapes, HTML, captions), [Look](./look.md) (grades, blends, masks, animation
 helpers, keyframes), [Sound](./sound.md) (narration from TTS, music tracks,
 ducking, loudnorm), [Checking your work](./checking.md) (`inspect()`,
-measurement and previews before a full encode), [Folder compositions](./folder-compositions.md) (project folders: scaffold, auto-registered media, git save points), [Rendering](./rendering.md)
+measurement and previews before a full encode), [Folder structure guide](./folder-compositions.md) (project folders: scaffold, auto-registered media, git save points), [Rendering](./rendering.md)
 (the frame and ffmpeg engines, incremental renders, post-render passes such as
 `loudnorm`, and low-level `ffmpeg()`), and the [Command line](./cli.md) (every
 flag, the segment cache, `kino docs`).

@@ -434,7 +434,7 @@ code.
 
 ## Folder compositions
 
-A composition may be a project folder (see [Folder compositions](./folder-compositions.md)):
+A composition may be a project folder (see [Folder structure guide](./folder-compositions.md)):
 `index.ts` holds settings and the composition, and files under `assets/`,
 `clips/` and `tts/` auto-register as importable variables. CLI equivalent:
 `kino new <folder>`, `kino <folder>`, `kino preview <folder>`.

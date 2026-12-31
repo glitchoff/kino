@@ -1,4 +1,5 @@
-# Folder compositions
+# Folder structure guide
+
 
 A composition can be a single file — or a whole project folder with a
 conventional layout. The folder is the project root: media, renders, caches
@@ -81,6 +82,56 @@ or a file's folder in single-file mode) before importing the entry. In
 hand-written scripts, set `process.env.KINO_PROJECT_ROOT` or call
 `registerProject(dir)` *before* importing the composition (the scaffolded
 `serve.ts` shows the pattern).
+
+## Where everything goes
+
+| Folder | Put in it | Registry access |
+| --- | --- | --- |
+| `assets/images/` | stills, posters, cutouts, logos | `assets.images.<name>` |
+| `assets/audio/` | music beds, SFX one-shots | `assets.audio.<name>` |
+| `assets/fonts/` | font files referenced by compositions | `assets.fonts.<name>` |
+| `assets/data/` | JSON, SRT sidecars, data the composition reads | `assets.data.<name>` |
+| `clips/raw/` | source footage (long, unedited) | `clips.raw.<name>` |
+| `clips/selects/` | chosen/trimmed takes you actually use | `clips.selects.<name>` |
+| `tts/<voice>/` | synthesized lines, one subfolder per voice | `ttsMedia.<voice>.<name>` |
+| `renders/` | **outputs only** — never import from here; gitignored | — (path only) |
+| `cache/` | render/segment caches — gitignored, safe to delete | — |
+
+Rules of thumb:
+
+- **Inputs on the left, outputs on the right.** `clips/` and `assets/` are
+  things you bring *in*; `renders/` is what kino produces. Never hand-edit
+  anything in `renders/` or `cache/` — both are regenerable.
+- **One level of grouping is enough.** Subfolders mirror into the registry,
+  so `assets/audio/sfx/whoosh.mp3` → `assets.audio.sfx.whoosh`. Deeper
+  nesting works but makes expressions long; group by purpose, not by date.
+- **Files at a group root are fine.** `clips/intro.mp4` → `clips.intro`.
+  You don't have to force everything into `raw/` or `selects/`.
+- **Names become variables.** Filenames are camelCased
+  (`my-source_clip.mp4` → `mySourceClip`). Two files producing the same
+  variable (`poster.jpg` + `poster.png`) are a load-time error — rename one.
+- **Nothing is copied.** Media can live anywhere (absolute paths, `../`
+  relatives) — the folders are the suggested home and the auto-scan roots,
+  not a requirement. Big source clips can stay outside the project.
+
+## Migrating a single file
+
+For an existing `comp.ts` with assets beside it, no code changes are needed
+beyond moving things into place — file mode already roots at the file's
+folder:
+
+```bash
+mkdir -p my-video/clips/raw my-video/assets/data
+mv comp.ts my-video/index.ts
+mv clip.mp4 my-video/clips/raw/
+mv captions.srt my-video/assets/data/
+npx kino my-video --dry-run   # verify, then render for real
+```
+
+Then replace hand-written paths with registry variables
+(`clips.raw.clip`, `assets.data.captionsSrt`) so renames stay refactorable.
+Add `serve.ts` from the scaffold template (`kino new` in a scratch folder
+shows the current shape) when you want `node serve.ts` previewing.
 
 ## Save points are git
 
